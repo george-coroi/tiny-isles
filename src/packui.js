@@ -1,0 +1,82 @@
+// The inventory: what is in his hands and bag, a chest's contents beside it, and things to make by hand. Also the pop-ups and the label over things in reach.
+// It works like Minecraft's: click to pick a pile up and put it down, right-click for half or one, shift-click to send it across.
+import { ITEMS, MORE, HOT, count, clickSlot, sendSlot, swap } from './items.js';
+import { RECIPES, ready, has } from './craft.js';
+
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+export function fill(b, o, pictures) {   // shows a pile in a slot button: picture, how many, how worn
+  const [img, n, wear] = b.children, it = o && ITEMS[o.kind]; img.style.visibility = o ? 'visible' : 'hidden'; if (o && img.dataset.kind !== o.kind) { img.dataset.kind = o.kind; img.src = pictures[o.kind]; } n.textContent = o && o.n > 1 ? o.n : '';
+  wear.style.width = it?.uses && o.wear < it.uses ? Math.max(6, Math.round(o.wear / it.uses * 84)) + '%' : 0; wear.style.background = o?.wear / it?.uses < 0.25 ? '#e2533a' : '#b6e04f'; b.classList.toggle('blunt', o?.wear === 0);
+}
+export const blank = (cls = '', props = {}) => make('button', { type: 'button', className: 'slot ' + cls, ...props }, make('img', { alt: '', draggable: false }), make('span'), make('i'));
+
+export function buildPackUi(pictures, act) {   // act: { make(recipe), throwOut(pile), canDrop(), portrait(), sound(), soundOn(), wipe(), toFile(), fromFile(), quit, close(), changed() }
+  const box = document.getElementById('pack'), pops = document.getElementById('got'), tag = document.getElementById('tag'), button = document.getElementById('open'), carried = document.getElementById('carried');
+  const cursor = { o: null }; let open = false, player = null, chest = null, sure = false, menu = false, saved = null, over = null, from = null;   // saved: when; null = not yet, 0 = refused
+  const face = make('img', { className: 'face', alt: '' }), note = make('span', { className: 'dim' }), name = make('b'), text = make('span');
+  // Every slot knows its bag and its place in it.
+  const slot = (bag, i, cls) => {
+    const b = blank(cls); b.bag = bag; b.i = i;
+    b.addEventListener('pointerdown', e => { if (e.button !== 0 && e.button !== 2) return; e.preventDefault(); b.focus(); if (e.shiftKey) { send(b); return; } const had = !!cursor.o; clickSlot(cursor, bag(), i, e.button === 2); from = !had && cursor.o ? b : null; done(e); });
+    b.addEventListener('pointerup', e => { if (from && from !== b && cursor.o) { clickSlot(cursor, bag(), i, false); done(e); } from = null; });   // dragging works too
+    b.addEventListener('pointerenter', () => { over = b; tell(); }); b.addEventListener('pointerleave', () => { if (over === b) { over = null; tell(); } }); b.addEventListener('focus', () => { over = b; tell(); });
+    b.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (e.shiftKey) send(b); else { clickSlot(cursor, bag(), i, false); const r = b.getBoundingClientRect(); done({ clientX: r.right, clientY: r.bottom }); } } });
+    return b;
+  };
+  const done = e => { if (e) move(e); draw(); act.changed(); };
+  // Shift-click: to the chest if one is open, else between the bar and the bag.
+  const send = b => { const mine = b.bag() === player.pack; if (chest) sendSlot(b.bag(), b.i, mine ? [[chest.store, 0, chest.store.length]] : [[player.pack, 0, player.pack.length]]); else if (mine) sendSlot(player.pack, b.i, b.i < HOT ? [[player.pack, HOT, player.pack.length]] : [[player.pack, 0, HOT]]); else sendSlot(b.bag(), b.i, [[player.pack, 0, player.pack.length]]); done(); };
+  const bag = () => player.pack, hot = Array.from({ length: HOT }, (_, i) => { const b = slot(bag, i, 'hot'); b.append(make('em', { textContent: (i + 1) % 10 })); return b; }), rest = Array.from({ length: MORE - HOT }, (_, i) => slot(bag, i + HOT)), off = slot(() => player.off, 0, 'off'), store = Array.from({ length: 30 }, (_, i) => slot(() => chest.store, i));
+  const tiles = RECIPES.filter(r => r.at === 'hand').map(r => { const b = make('button', { type: 'button', className: 'tile' }, make('img', { alt: '', src: pictures[r.make] })); b.r = r; b.addEventListener('click', () => { act.make(r); done(); }); for (const k of ['pointerenter', 'focus']) b.addEventListener(k, () => { over = b; tell(); }); b.addEventListener('pointerleave', () => { over = null; tell(); }); return b; });
+  const options = [['', () => { act.sound(); draw(); }], ['Save to a file', () => act.toFile()], ['Load from a file', () => act.fromFile()], ['', () => { if (!sure) { sure = true; draw(); return; } act.wipe(); }], ...(act.quit ? [['Leave the game', () => act.quit()]] : [])].map(([textContent, f]) => { const b = make('button', { type: 'button', textContent }); b.addEventListener('click', f); return b; });
+  const more = make('button', { type: 'button', textContent: 'Menu' }), shut = make('button', { type: 'button', textContent: 'Close', title: 'R or Esc' }), title = make('h2', { id: 'packname' }), makes = make('div', { className: 'makes' }, make('h3', { textContent: 'Make by hand' }), make('div', { className: 'tiles' }, ...tiles), make('small', { textContent: 'More at a workbench, furnace or fire.' }));
+  const who = make('div', { className: 'who' }, face, make('div', { className: 'offbox' }, off, make('small', { textContent: 'Off-hand' }))), top = make('div', { className: 'top' }, who, makes), hold = make('div', { className: 'slots store' }, ...store), away = make('button', { type: 'button', textContent: 'Pack up the chest' }), menuRow = make('div', { className: 'row menu' }, ...options);
+  away.addEventListener('click', () => { act.packUp(chest); act.close(); });
+  box.append(title, top, hold, make('div', { className: 'slots' }, ...rest), make('div', { className: 'slots bar' }, ...hot), make('p', { className: 'tell' }, name, text), make('div', { className: 'row foot' }, note, away, more, shut), menuRow);
+  more.addEventListener('click', () => { menu = !menu; sure = false; draw(); }); shut.addEventListener('click', () => act.close()); button.addEventListener('click', () => { button.blur(); act.close(); }); box.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('pointerup', () => { from = null; });
+  const move = e => { carried.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; }; addEventListener('pointermove', e => { if (open) move(e); });
+
+  // The line at the bottom: what the pointer is on, or how this works.
+  function tell() {
+    if (!open) return; const b = over; let o = null; if (b?.r) { const it = ITEMS[b.r.make]; name.textContent = it.name + '. '; text.textContent = `${it.text} Needs ${Object.entries(b.r.from).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()} (you have ${has(player.pack, k)})`).join(', ')}.`; return; }
+    if (b?.bag) o = b.bag()[b.i]; const it = o && ITEMS[o.kind]; name.textContent = it ? it.name + '. ' : ''; text.textContent = it ? it.text + (it.food ? ` Gives back ${it.food / 20} hearts.` : '') + (it.uses ? o.wear ? ` ${o.wear} uses left.` : ' It is blunt: mend it at a workbench.' : '') : b === off ? 'Anything here stays in your other hand. A torch or lantern lights the way while you use something else.' : cursor.o ? 'Click a slot to put it down. Right-click puts down one. Click outside to drop it.' : 'Click to pick up, right-click for half, Shift-click to send it across.';
+  }
+  function draw() {
+    if (!open) return; title.textContent = chest ? 'Chest' : 'Inventory'; top.hidden = !!chest; hold.hidden = !chest; away.hidden = !chest || chest.fixed; if (chest) away.disabled = chest.store.some(Boolean);
+    for (const b of [...hot, ...rest, off, ...store]) { const all = b.bag === bag || b === off || chest ? b.bag() : null; b.hidden = !all || b.i >= all.length; if (b.hidden) continue; const o = all[b.i]; fill(b, o, pictures); b.setAttribute('aria-label', (b === off ? 'Off-hand: ' : '') + (o ? `${ITEMS[o.kind].name}, ${o.n}` : 'empty')); if (b.bag === bag && b.i < HOT) b.classList.toggle('on', b.i === player.hand); }
+    for (const b of tiles) { const can = ready(player, b.r); b.classList.toggle('can', can); b.setAttribute('aria-label', `Make ${ITEMS[b.r.make].name}`); b.setAttribute('aria-disabled', !can); }
+    carried.hidden = !cursor.o; if (cursor.o) { carried.firstElementChild.src = pictures[cursor.o.kind]; carried.lastElementChild.textContent = cursor.o.n > 1 ? cursor.o.n : ''; }
+    menuRow.hidden = !menu; options[0].textContent = act.soundOn() ? 'Sound: on' : 'Sound: off'; options[3].textContent = sure ? 'Yes, wipe everything' : 'Start again'; options[3].classList.toggle('danger', sure);
+    const ago = (Date.now() - saved) / 1000; note.textContent = sure ? 'This clears every island.' : saved === null ? 'Not saved yet' : !saved ? 'Not saved: storage is switched off here' : ago < 20 ? 'Saved just now' : `Saved ${Math.round(ago / 60) || 1} min ago`; tell();
+  }
+  // Whatever is on the pointer goes back in the bag, or on the ground if there is no room.
+  function letGo() { if (!cursor.o) return; const o = cursor.o; cursor.o = null; const bags = [o]; sendSlot(bags, 0, [[player.pack, 0, player.pack.length]]); if (bags[0]) act.throwOut(bags[0]); }
+  return {
+    get open() { return open; }, cursor,
+    show(on, p, box_ = null) { player = p; if (on === open) return; if (!on) { letGo(); act.changed(); } open = on; sure = menu = false; chest = on ? box_ : null; over = from = null; box.hidden = !on; carried.hidden = true; if (on) { face.src = act.portrait(); draw(); hot[p.hand].focus(); over = null; tell(); } else document.activeElement?.blur?.(); },
+    // A click outside the window: drop what is on the pointer, or close.
+    outside(right) { if (!cursor.o) return false; if (!act.canDrop()) return true; const o = cursor.o; if (right && o.n > 1) { o.n--; act.throwOut({ ...o, n: 1 }); } else { cursor.o = null; act.throwOut(o); } draw(); act.changed(); return true; },
+    key(e) {
+      const b = over?.bag ? over : null, n = /^Digit\d$/.test(e.code) ? (+e.code[5] + 9) % 10 : -1; if (n >= 0) { if (b) { const all = b.bag(); if (all === player.pack) swap(player.pack, b.i, n, true); else { const o = all[b.i]; all[b.i] = player.pack[n]; player.pack[n] = o; } done(); } return true; }
+      if (e.code === 'KeyX') { if (b && b !== off) { const all = b.bag(), o = all[b.i]; all[b.i] = player.off[0]; player.off[0] = o; done(); } return true; }
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -10, ArrowDown: 10 }[e.code]; if (!step) return false; const line = [...(chest ? store.filter(s => !s.hidden) : []), ...rest.filter(s => !s.hidden), ...hot], at = line.indexOf(document.activeElement); if (at < 0) return false; line[Math.max(0, Math.min(line.length - 1, at + step))].focus(); return true;
+    },
+    draw, saved(ok) { saved = ok ? Date.now() : 0; draw(); },
+    got(kind, p) {
+      let el = pops.querySelector(`[data-kind=${kind}]`); if (!el) { el = make('div', { className: 'pop' }, make('img', { alt: '', src: pictures[kind] }), make('b'), make('span')); el.dataset.kind = kind; el.n = 0; pops.append(el); while (pops.children.length > 4) pops.firstChild.remove(); }
+      el.n++; el.children[1].textContent = `+${el.n} ${ITEMS[kind].name}`; el.children[2].textContent = count(p.pack, kind); clearTimeout(el.timer); el.classList.remove('gone'); el.timer = setTimeout(() => { el.classList.add('gone'); el.timer = setTimeout(() => el.remove(), 350); }, 2400);
+    },
+    tag(word, x, y, key = 'F') { if (tag.firstChild.textContent !== key) tag.firstChild.textContent = key; tag.style.opacity = word ? 1 : 0; if (word) { if (tag.lastChild.textContent !== word) tag.lastChild.textContent = word; tag.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`; } },
+  };
+}
+
+// The ten things in reach of his hand along the bottom of the screen, with the off-hand beside them.
+export function buildBar(pictures, pickSlot, pickOff) {
+  const bar = document.getElementById('bar'), slots = Array.from({ length: HOT }, (_, i) => { const b = blank('', { tabIndex: -1 }); b.append(make('em', { textContent: (i + 1) % 10 })); b.addEventListener('click', () => { pickSlot(i); b.blur(); }); return b; }), off = blank('off', { tabIndex: -1, title: 'Off-hand. X swaps it with what you are holding.' }), word = document.getElementById('holding'); off.append(make('em', { textContent: 'X' })); off.addEventListener('click', () => { pickOff(); off.blur(); }); bar.append(off, ...slots); let was = '', heldWas = '', timer = 0;
+  return p => {
+    const now = [...p.off, ...p.pack.slice(0, HOT)].map(o => o ? o.kind + o.n + ',' + (o.wear ?? '') : '-').join() + p.hand; if (now === was) return; was = now;
+    slots.forEach((b, i) => { const o = p.pack[i]; fill(b, o, pictures); b.classList.toggle('on', i === p.hand); b.setAttribute('aria-label', `${(i + 1) % 10}: ${o ? ITEMS[o.kind].name : 'your stick'}`); }); fill(off, p.off[0], pictures); off.setAttribute('aria-label', 'Off-hand: ' + (p.off[0] ? ITEMS[p.off[0].kind].name : 'empty'));
+    const o = p.pack[p.hand], h = p.hand + (o?.kind ?? ''); if (h !== heldWas) { if (heldWas) { word.textContent = o ? ITEMS[o.kind].name : ''; word.style.opacity = 1; clearTimeout(timer); timer = setTimeout(() => { word.style.opacity = 0; }, 1300); } heldWas = h; }   // says what you just switched to
+  };
+}

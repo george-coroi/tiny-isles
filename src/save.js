@@ -1,0 +1,51 @@
+// Saving. Everything is kept in this browser, on this computer. Pure rules: the caller hands in the storage, so tests can too.
+import { ID, ISLES } from './isles.js';
+import { trees, fruit } from './trees.js';
+import { rocks, MOST, HITS } from './glow.js';
+import { SITES, KEYS, DONE, CROPS } from './sites.js';
+import { finds, loose, makePack, EXTRA, ITEMS, SLOTS, MORE, HOT, stackOf } from './items.js';
+import { RECIPES, LINE, timeOf } from './craft.js';
+import { height, underRoof, waterAt, clamp, HALF, CAVE } from './world.js';
+
+export const KEY = 'isles-save', SPARE = 'isles-save-old', VERSION = 1;
+const num = (v, a, b, or) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : or, tidy = v => Math.round(v * 100) / 100, list = v => Array.isArray(v) ? v : [];
+
+export function pack(p, now = Date.now()) {
+  const at = p.shelter ? p.shelter : p.mode === 'ground' && p.y > waterAt(p.x, p.z) - 0.3 ? p : p.safe, inside = !!p.shelter || p.mode === 'ground' && at === p && underRoof(p.x, p.y, p.z);   // shelter: the cave, while he is down the mine. Never saved half-way up a cliff or out at sea
+  const bag = list => list.map(o => o && (o.wear === undefined ? [o.kind, o.n] : [o.kind, o.n, o.wear])), job = j => j ? [j.make, j.n, tidy(j.left), j.done] : 0, rows = (all, key) => all.map((o, i) => o[key] > 0 ? [i, Math.ceil(o[key])] : 0).filter(Boolean);
+  const here = { at: now, x: tidy(at.x), z: tidy(at.z), inside, built: p.built.map(b => [b.kind, tidy(b.x), tidy(b.z), tidy(b.turn), job(b.job), b.store ? bag(b.store) : 0]), hearth: job(p.hearth.job), opened: p.opened, sites: p.sites, larder: p.larder ? bag(p.larder) : 0, beds: p.beds ? p.beds.map(b => b && [b.kind, Math.ceil(b.left)]) : 0, gone: rows(finds, 'gone'), fruit: rows(fruit, 'gone'), trees: rows(trees, 'rest'), rocks: rocks.map(b => b.on ? 1 : 0).join(''), loose: loose.map(o => o.wear === undefined ? [o.kind, tidy(o.x), tidy(o.z)] : [o.kind, tidy(o.x), tidy(o.z), o.wear]) };
+  return JSON.stringify({ v: VERSION, isle: p.sailing || ID, health: tidy(p.health), max: p.max, stones: p.stones, pack: bag(p.pack), off: bag(p.off), hand: p.hand, deepest: p.deepest, boat: p.boat, perks: p.perks, buff: p.buff && [p.buff.kind, tidy(p.buff.left)], isles: { ...p.others, [ID]: here } });
+}
+// Puts a saved game back. Anything missing or odd is skipped, never trusted. Returns false, and changes nothing, if it is not a save at all.
+export function unpack(text, p, now = Date.now()) {
+  let s; try { s = JSON.parse(text); } catch { return false; } if (!s || typeof s !== 'object' || s.v !== VERSION) return false;
+  const plain = o => o && typeof o === 'object' && !Array.isArray(o), old = !plain(s.isles), all = old ? {} : s.isles, h = old ? (ID === 'home' ? s : {}) : plain(all[ID]) ? all[ID] : {};   // saves from before there were other islands kept Home at the top
+  p.others = {}; for (const k of Object.keys(ISLES)) if (k !== ID && plain(all[k])) p.others[k] = all[k]; if (old && ID !== 'home') p.others.home = { ...s };
+  const away = Math.max(0, (now - num(h.at, 0, 9e15, now)) / 1000), x = num(h.x, -HALF + 3, HALF - 3, null), z = num(h.z, -HALF + 3, HALF - 3, null);   // things grow back, and dinner cooks, while you are away
+  if (x !== null && z !== null && height(x, z) > waterAt(x, z) - 0.6) { const y = h.inside === true && underRoof(x, CAVE.floor, z) ? CAVE.floor : height(x, z); Object.assign(p, { x, z, y, vx: 0, vy: 0, vz: 0, mode: 'ground', safe: { x, z } }); }
+  p.max = Math.round(num(s.max, 100, MOST, 100) / 20) * 20; p.health = num(s.health, 20, p.max, p.max); p.stones = Math.round(num(s.stones, 0, 9999, 0));
+  const wear = (kind, v) => ITEMS[kind].uses ? { wear: Math.round(num(v, 0, ITEMS[kind].uses, ITEMS[kind].uses)) } : {}, known = k => typeof k === 'string' && Object.hasOwn(ITEMS, k);
+  const bag = (rows, size) => { const out = makePack(size); list(rows).slice(0, size).forEach((o, i) => { if (!Array.isArray(o) || !known(o[0])) return; const n = Math.round(num(o[1], 0, stackOf(o[0]), 0)); if (n) out[i] = { kind: o[0], n, ...wear(o[0], o[2]) }; }); return out; };
+  const job = (j, at) => { if (!Array.isArray(j) || !RECIPES.some(r => r.time && r.at === at && r.make === j[0])) return null; const T = timeOf(j[0]), o = { make: j[0], n: Math.round(num(j[1], 0, LINE, 0)), left: num(j[2], 0, T, T) - away, done: Math.round(num(j[3], 0, LINE, 0)) }; while (o.n && o.left <= 0) { o.n--; o.done++; o.left += T; } if (o.left <= 0) o.left = T; return o.n || o.done ? o : null; };
+  p.pack = bag(s.pack, list(s.pack).length > SLOTS || list(s.pack).length === 20 ? MORE : SLOTS); p.off = bag(s.off, 1);   // 20: a bigger backpack from before bags grew
+  p.hand = Math.round(num(s.hand, 0, HOT - 1, 0)); p.deepest = Math.round(num(s.deepest, 0, 9999, 0)); p.boat = Math.round(num(s.boat, 0, 2, 0));
+  { const k = Array.isArray(s.buff) && typeof s.buff[0] === 'string' ? s.buff[0] : '', e = known(k) ? ITEMS[k] : Object.hasOwn(EXTRA, k) ? EXTRA[k] : null; p.buff = e?.effect ? { kind: k, left: num(s.buff[1], 0, e.lasts, 0) } : null; }
+  p.perks = list(s.perks).filter((k, i, a) => KEYS.includes(k) && a.indexOf(k) === i); p.sites = {}; if (plain(h.sites)) for (const q of SITES) p.sites[q.key] = Math.round(num(h.sites[q.key], 0, DONE, 0));
+  p.larder = p.sites.hut === DONE ? bag(h.larder, SLOTS) : null; p.beds = p.sites.garden === DONE ? Array.from({ length: 6 }, (_, i) => { const b = list(h.beds)[i]; return Array.isArray(b) && Object.hasOwn(CROPS, b[0]) ? { kind: b[0], left: Math.max(0, num(b[1], 0, CROPS[b[0]].secs, 0) - away) } : null; }) : null;
+  p.hearth = { job: job(h.hearth, 'fire') }; p.opened = list(h.opened).filter(k => Number.isInteger(k) && k >= 0 && k < 20);
+  p.built = []; for (const b of list(h.built).slice(0, 60)) if (Array.isArray(b) && known(b[0]) && ITEMS[b[0]].place) { const X = num(b[1], -HALF, HALF, null), Z = num(b[2], -HALF, HALF, null); if (X !== null && Z !== null && p.built.every(q => Math.hypot(q.x - X, q.z - Z) > 0.5)) { const o = { kind: b[0], x: X, z: Z, y: height(X, Z), turn: num(b[3], -99, 99, 0) }; if (b[0] === 'furnace') o.job = job(b[4], 'furnace'); if (b[0] === 'chest') o.store = bag(b[5], SLOTS); p.built.push(o); } }
+  const left = (rows, all, set) => { for (const o of all) set(o, 0); for (const row of list(rows)) if (Array.isArray(row) && all[row[0]]) set(all[row[0]], Math.max(0, num(row[1], 0, 3600, 0) - away)); };
+  left(h.gone, finds, (o, v) => { o.gone = v; }); left(h.trees, trees, (o, v) => { o.rest = v; }); left(h.fruit, fruit, (o, v) => { o.gone = v; }); p.eaten.length = 0; p.eaten.push(...fruit.filter(f => f.gone > 0).sort((a, b) => a.gone - b.gone));
+  if (typeof h.rocks === 'string' && h.rocks.length === rocks.length) rocks.forEach((b, i) => { b.on = h.rocks[i] === '1'; b.hits = HITS; b.fall = 0; b.hurt = 9; });
+  loose.length = 0; for (const o of list(h.loose).slice(0, 40)) if (Array.isArray(o) && known(o[0])) { const X = num(o[1], -HALF, HALF, null), Z = num(o[2], -HALF, HALF, null); if (X !== null && Z !== null) loose.push({ kind: o[0], x: X, z: Z, y: height(X, Z), vx: 0, vy: 0, vz: 0, age: 9, still: true, turn: X * 7, ...wear(o[0], o[3]) }); }
+  return true;
+}
+// Which island a save was left on, for the page to load the right one. Anything odd means Home.
+export function isleOf(text) { try { const k = JSON.parse(text)?.isle; return Object.hasOwn(ISLES, k) ? k : 'home'; } catch { return 'home'; } }
+// Never throws: a browser may refuse storage, or be full.
+export const store = (box, p) => { try { box.setItem(KEY, pack(p)); return true; } catch { return false; } };
+export function restore(box, p) {
+  let text = null; try { text = box.getItem(KEY); } catch { return 'none'; } if (!text) return 'none';
+  if (unpack(text, p)) return 'back'; try { box.setItem(SPARE, text); } catch {} return 'broken';   // a save we cannot read is put aside, not thrown away
+}
+export function forget(box) { try { const t = box.getItem(KEY); if (t) box.setItem(SPARE, t); box.removeItem(KEY); return true; } catch { return false; } }

@@ -1,0 +1,366 @@
+// Run with: node tools/check.mjs   Walks, climbs, glides and swims the island with no graphics.
+import assert from 'node:assert';
+import { ID, ISLES, HOME, LAVA } from '../src/isles.js';
+import * as W from '../src/world.js';
+import { trees, fruit } from '../src/trees.js';
+import { makePlayer, step, HEIGHT } from '../src/player.js';
+import { makeCam, follow as film, heading, steer, sees, TOP_SPEED, WAIT } from '../src/camera.js';
+import { ITEMS, KINDS, SLOTS, MORE, HOT, STACK, stackOf, finds, loose, makePack, count, add, take, swap, spend, held, force, nearest, stepPick, stepStrike, eat, boons, clickSlot, sendSlot, throwDown, drop as putDown } from '../src/items.js';
+import { RECIPES, FIRE, ready, make, mend, putDown as build, packUp, stepBuilt, station, spotFor, stepJobs, collect, shift, timeOf, LINE } from '../src/craft.js';
+import { cast, pull, stepFish, waterAhead, BITE } from '../src/fish.js';
+import * as MINE from '../src/mine.js';
+import { isleOf, pack as saveText, unpack, store, restore, forget, KEY, SPARE } from '../src/save.js';
+import * as R from '../src/sites.js';
+import { rocks, shards, stepGlow, drop, PER_HEART, MOST } from '../src/glow.js';
+const DT = 1 / 60, TAU = Math.PI * 2, none = { x: 0, z: 0, run: false, jump: false, jumpHeld: false, drop: false };
+const seen = new Set();
+// Plays until stop(p) or the time is up. Checks on every step that nothing impossible happened.
+function play(p, input, secs, stop) {
+  let last = p.mode, flips = 0;
+  for (let t = 0; t < secs; t += DT) {
+    const y0 = p.y, m0 = p.mode, caved = W.inCave(p.x, p.y, p.z);
+    const keys = { ...none, ...(typeof input === 'function' ? input(p, t) : input) }; step(p, keys, DT); stepPick(p, keys, DT); stepGlow(p, keys, DT); stepStrike(p); stepBuilt(p);
+    const where = () => `${p.mode} at ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`;
+    assert(Number.isFinite(p.x + p.y + p.z + p.vx + p.vy + p.vz + p.stamina + p.health + p.face + p.n[0]), 'numbers went wrong: ' + where());
+    assert(p.y >= W.ground(p.x, p.y, p.z) - 1e-6, 'below ground: ' + where());
+    assert(!W.inCave(p.x, p.y, p.z) || p.y + HEIGHT <= W.caveCeil(p.x, p.z) + 0.05, 'head in the cave roof: ' + where());
+    assert(!W.inCave(p.x, p.y, p.z) || W.caveS(p.x, p.z) < -0.1, 'in the cave wall: ' + where());
+    assert(Math.abs(p.x) <= W.HALF && Math.abs(p.z) <= W.HALF, 'left the world');
+    if (!p.events.includes('wash') && (m0 === 'ground' && p.mode === 'ground' || m0 === 'climb' && p.mode === 'climb')) assert(Math.abs(p.y - y0) < 0.3, `hop of ${(p.y - y0).toFixed(2)}: ` + where());
+    assert(!(caved && p.mode === 'climb'), 'climbed out through the cave roof: ' + where());
+    if (m0 !== 'climb' && p.mode === 'climb') assert(Math.abs(p.y - y0) < 0.6, `grab moved ${(p.y - y0).toFixed(2)}: ` + where());
+    if (p.mode !== last) { if ([last, p.mode].sort().join() === 'climb,ground') flips++; last = p.mode; }
+    p.events.forEach(e => seen.add(e)); p.log = (p.log || []).concat(p.events); p.events.length = 0; p.flips = flips;
+    if (stop?.(p)) return true;
+  }
+  return !stop;
+}
+const dry = p => p.mode === 'ground' && p.y > W.waterAt(p.x, p.z) + 0.1;
+const toward = (p, x, z) => { const d = Math.hypot(x - p.x, z - p.z) || 1; return { x: (x - p.x) / d, z: (z - p.z) / d }; };
+const spot = (x, z, y) => { const p = makePlayer(x, z); if (y !== undefined) { p.y = y; p.mode = 'air'; } p.log = []; Object.assign(p, { pack: makePack(), hand: 0, built: [], deepest: 0, gains: [], off: [null], sites: {}, perks: [], larder: null, beds: null, swing: 9, boat: 0, buff: null, hearth: { job: null }, opened: [], others: {} }); return p; };
+function follow(p, points, run) { for (const [x, z] of points) assert(play(p, q => ({ ...toward(q, x, z), run }), 40, q => Math.hypot(q.x - x, q.z - z) < 0.8), `could not walk to ${x},${z}: stuck at ${p.x.toFixed(1)},${p.z.toFixed(1)} ${p.mode}`); }
+
+// Places at the foot of the mountain's cliffs, all the way round: where to stand and which way the wall faces.
+const feet = [];
+if (HOME) for (let i = 0; i < 40; i++) {
+  const a = i / 40 * TAU, dx = Math.cos(a), dz = Math.sin(a); let r = 50; const h = d => W.height(W.MOUNTAIN.x + dx * d, W.MOUNTAIN.z + dz * d);
+  while (h(r) < 6.2) r -= 0.1;
+  while (h(r) - h(r + 0.5) > 0.25) r += 0.1;   // back down to the flat
+  const x = W.MOUNTAIN.x + dx * r, z = W.MOUNTAIN.z + dz * r, g = [1.5, 2.5].map(e => W.gradient(x - dx * 0.8, z - dz * 0.8, W.height, e)), u = g[0][0] + g[1][0], v = g[0][1] + g[1][1], l = Math.hypot(u, v);
+  if (W.caveS(x, z) > 3) feet.push({ i, x, z, ux: u / l, uz: v / l });
+}
+// These are about things only Home has: its mountain, cave, lake and stream, or lists written for it.
+const AT_HOME = new Set(['walk the paths', 'climb the first cliff from 40 sides, straight and 45 degrees off', 'climbing keys', 'summit, resting on ledges', 'glide', 'jumps', 'brush along walls without grabbing', 'the camera keeps you in view, softly', 'the ground knows what it is made of', 'every mine level can be walked and dug', 'you can make everything, starting with nothing', 'the backpack counts properly', 'saving brings everything back, and survives rubbish', 'falls hurt, water does not']);
+const tests = {
+  'walk the paths'() {
+    const start = [[36, 38], [27, 29], [15, 27]], cave = [[3, 25], [-7, 17], [-9.3, 8], [-13.5, -3], [-14, -7]], pond = [[20, 12], [19, 0], [21, -9]];
+    for (const run of [false, true]) {
+      const a = spot(W.SPAWN.x, W.SPAWN.z); follow(a, [...start, ...cave], run); assert(W.inCave(a.x, a.y, a.z) && a.y === 3); assert(!a.log.includes('grab'), 'no climbing on the way to the cave');
+      follow(a, [[-17, -7], [-14, -4], [-9.3, 8], [-7, 17]], run);
+      const b = spot(W.SPAWN.x, W.SPAWN.z); follow(b, [...start, ...pond], run); assert(!b.log.includes('grab'), 'no climbing on the way to the pond');
+      const c = spot(-7, 17); follow(c, [[-16, 15]], run); assert(!c.log.includes('grab'));
+    }
+    const p = spot(30, 32); play(p, { x: -0.7, z: -0.7 }, 1); const v = Math.hypot(p.vx, p.vz); play(p, none, 0.2); assert(v > 4 && Math.hypot(p.vx, p.vz) < 0.2, 'starts and stops crisply');
+  },
+  'swim out and back, everywhere'() {
+    let longest = 0;
+    for (let i = 0; i < 72; i++) for (const off of [0, 0.6, -0.6]) {
+      const a = i / 72 * TAU, dx = Math.cos(a), dz = Math.sin(a);
+      let r = 80; while (W.height(dx * r, dz * r) < 0.5) r -= 0.25; if (ID === 'ring' && r < 40) continue;   // one of the gaps in the ring
+      for (const s of W.solids) if (Math.hypot(s.x - dx * r, s.z - dz * r) < s.r + 0.5) r += s.r + 1;   // start on the sea side of the raft or boat
+      const p = spot(dx * r, dz * r);
+      assert(play(p, { x: dx, z: dz }, 25, q => q.mode === 'swim'), `never reached deep water at ${i * 5} degrees`);
+      play(p, { x: dx, z: dz }, 3);
+      let secs = 0; const b = a + Math.PI + off;
+      assert(play(p, () => { secs += DT; return { x: Math.cos(b), z: Math.sin(b) }; }, 60, dry), `could not leave the sea at ${i * 5} degrees: ${p.mode} ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`);
+      assert(!p.log.includes('wash'), 'made it without washing up'); longest = Math.max(longest, secs);
+    }
+    if (HOME) for (let i = 0; i < 24; i++) {
+      const p = spot(W.POND.x, W.POND.z, W.POND.level); play(p, none, 1); assert.equal(p.mode, 'swim');
+      const falls = [...Array(120).keys()].some(k => W.inFalls(W.POND.x + Math.cos(i / 24 * TAU) * (6 + k * 0.1), W.POND.z + Math.sin(i / 24 * TAU) * (6 + k * 0.1)));
+      if (falls) { assert.equal(i, 11, 'only one way out is blocked by the waterfall'); play(p, { x: Math.cos(i / 24 * TAU), z: Math.sin(i / 24 * TAU) }, 15, q => { assert(q.y < 7, 'climbed the waterfall'); return false; }); assert(play(p, { x: 0, z: 1 }, 15, dry), 'could not leave the foot of the waterfall'); continue; }
+      assert(play(p, { x: Math.cos(i / 24 * TAU), z: Math.sin(i / 24 * TAU) }, 15, dry), `could not leave the pond, direction ${i * 15}`);
+    }
+    return `longest way back ${longest.toFixed(0)} s`;
+  },
+  'climb the first cliff from 40 sides, straight and 45 degrees off'() {
+    let tries = 0, most = 0, total = 0, slowest = 0; const missed = [];
+    for (const { i, x, z, ux, uz } of feet) {
+      for (const off of [0, 0.785, -0.785]) {
+        const c = Math.cos(off), s = Math.sin(off), dir = { x: ux * c - uz * s, z: uz * c + ux * s }, p = spot(x - ux * 0.8, z - uz * 0.8); let secs = 0;
+        const ok = play(p, () => { secs += DT; return dir; }, 14, q => q.mode === 'ground' && q.y > 7.2);
+        if (!ok) missed.push(`side ${i}, ${off}: ${p.mode} at ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)} ${p.log.join(' ')}`);
+        tries++; most = Math.max(most, p.flips); total += p.flips; slowest = Math.max(slowest, secs);
+      }
+    }
+    // Straight on must always work. At 45 degrees a few slide past the end of a wall, as they should.
+    assert(!missed.some(m => m.includes(', 0:')) && missed.length <= tries * 0.06, `${missed.length} of ${tries} missed\n      ` + missed.join('\n      '));
+    assert(most <= 4, `climb flickers: ${most} changes`);
+    return `${tries - missed.length} of ${tries} climbs, changes of mode: ${(total / tries).toFixed(1)} on average, ${most} at most, slowest ${slowest.toFixed(1)} s`;
+  },
+  'climbing keys'() {
+    const p = spot(-24.5, 14), up = { x: 0, z: -1 };
+    assert(play(p, up, 8, q => q.mode === 'climb' && q.y > 5.5), 'on the wall');
+    const at = { ...p }, put = () => Object.assign(p, at, { events: [], log: [], stamina: 100, n: [...at.n], wall: [...at.wall] });
+    const [ux, uz] = p.wall;
+    put(); play(p, { x: ux, z: uz }, 0.5); assert(p.y > at.y + 0.9, 'towards the wall goes up');
+    put(); play(p, { x: -ux, z: -uz }, 0.4); assert(p.y < at.y - 0.7 && p.mode === 'climb', 'away goes down');
+    for (const s of [1, -1]) { put(); play(p, { x: -uz * s, z: ux * s }, 0.7); assert((p.x - at.x) * -uz * s + (p.z - at.z) * ux * s > 0.8, 'along goes sideways'); }
+    put(); play(p, none, 1); assert(p.mode === 'climb' && Math.abs(p.y - at.y) < 0.01 && p.stamina > 96, 'letting go of the keys just hangs');
+    put(); play(p, (q, t) => ({ jump: t === 0, jumpHeld: true }), 0.35); assert(p.y > at.y + 1.4, 'jump leaps up');
+    put(); play(p, (q, t) => ({ x: -ux, z: -uz, jump: t === 0, jumpHeld: true }), 0.3); assert(p.mode === 'air' && (p.x - at.x) * -ux + (p.z - at.z) * -uz > 1, 'jump while pressing away jumps off');
+    put(); play(p, (q, t) => ({ drop: t === 0 }), 0.2); assert.equal(p.mode, 'air');
+    put(); assert(play(p, { x: -ux, z: -uz }, 6, q => q.mode === 'ground') && p.y < 5, 'climbs down to the ground');
+    put(); p.stamina = 3; assert(play(p, { x: ux, z: uz }, 6, q => q.mode === 'ground') && p.tired && p.y < 6, 'worn out: slides to the bottom'); assert(p.health > 60);
+  },
+  'summit, resting on ledges'() {
+    for (const [x, z] of [[-24.5, 14], [14, -30], [-50, -20]]) {
+      const p = spot(x, z); let resting = false, secs = 0;
+      assert(play(p, q => { secs += DT; if (q.mode === 'ground') resting = resting ? q.stamina < 99 : q.stamina < 60; return resting && q.mode === 'ground' ? none : toward(q, W.MOUNTAIN.x, W.MOUNTAIN.z); }, 90, q => q.y > 23 && q.mode === 'ground'), `summit from ${x},${z}: ${p.mode} ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`);
+      assert(p.log.includes('mantle'));
+    }
+  },
+  'glide'() {
+    const p = spot(W.MOUNTAIN.x, W.MOUNTAIN.z + 4), dir = { x: 0.7, z: 0.7 };
+    assert(play(p, { ...dir, run: true }, 6, q => q.mode === 'air'), 'ran off the summit');
+    p.stamina = 100; play(p, (q, t) => ({ ...dir, jump: t > 0.2 && t < 0.2 + DT }), 0.4); assert.equal(p.mode, 'glide');
+    const s = [p.x, p.z]; assert(play(p, dir, 30, q => q.mode !== 'glide')); const far = Math.hypot(p.x - s[0], p.z - s[1]);
+    assert(far > 40 && p.health === 100);
+    const q = spot(-7, 17, 20); play(q, { jumpHeld: true }, 0.6); assert.equal(q.mode, 'glide', 'holding jump opens the leaf');
+    play(q, (r, t) => ({ jump: t === 0, jumpHeld: true }), 0.1); assert.equal(q.mode, 'air', 'press again closes it');
+    const j = spot(30, 32); play(j, (r, t) => ({ jump: t === 0, jumpHeld: true }), 1.2); assert(j.mode === 'ground' && !j.log.includes('hurt'), 'a held jump on flat ground just lands');
+    return `${far.toFixed(0)} units from the summit`;
+  },
+  'jumps'() {
+    const top = held => { const p = spot(30, 32), y = p.y; let best = 0; play(p, (q, t) => { best = Math.max(best, q.y - y); return { jump: t === 0, jumpHeld: held || t < 0.05 }; }, 1); return best; };
+    assert(top(true) > 1.35 && top(false) < 0.95, 'tap for a hop, hold for a jump');
+    const p = spot(30, 32); p.y += 1; p.mode = 'air'; p.vy = -2; play(p, (q, t) => ({ jump: q.y - W.height(q.x, q.z) < 0.4 && !q.log.includes('jump'), jumpHeld: true }), 0.4); assert(p.log.includes('jump'), 'an early press still jumps');
+  },
+  'brush along walls without grabbing'() {
+    let tries = 0; const bad = [];
+    for (const { i, x, z, ux, uz } of feet) {
+      for (const s of [1, -1]) {   // always 17 degrees into the wall, whichever way the wall bends
+        const p = spot(x - ux * 0.4, z - uz * 0.4), x0 = p.x, z0 = p.z;
+        play(p, q => { const h = W.gradient(q.x, q.z, W.height, 1.5), m = Math.hypot(...h) || 1, u = m > 0.5 ? [h[0] / m, h[1] / m] : [ux, uz]; return { x: -u[1] * s + u[0] * 0.3, z: u[0] * s + u[1] * 0.3 }; }, 2);
+        const far = Math.hypot(p.x - x0, p.z - z0); if (trees.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 1.5)) continue;   // wedged behind a tree, climbing is the way out
+        if (p.log.includes('grab') || far < 3) bad.push(`side ${i}, ${s}: ${p.log.join(' ')} moved ${far.toFixed(1)}, now ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`); tries++;
+      }
+    }
+    assert(bad.length <= tries * 0.05, `${bad.length} of ${tries}\n      ` + bad.join('\n      '));
+    return `${tries} walls, ${bad.length} grabbed (inside corners)`;
+  },
+  'falls hurt, water does not'() {
+    const loss = drop => { const p = spot(30, 32); p.y += drop; p.mode = 'air'; play(p, none, 4, q => q.mode === 'ground'); return p.log.includes('wash') ? 100 : Math.round(100 - p.health); };
+    const at = [3, 8, 9, 13, 18, 21, 30].map(loss); assert(at[0] === 0 && at[1] === 0 && at[2] <= 3 && at[3] > 15 && at[4] > 45 && at[6] === 100, 'fall damage ' + at);
+    const p = spot(W.POND.x, W.POND.z, 24); play(p, none, 3); assert(p.mode === 'swim' && p.health === 100 && p.log.includes('splash'));
+    const s = spot(W.SKYLIGHT.x, W.SKYLIGHT.z, 18); play(s, (q, t) => ({ jumpHeld: true }), 9, q => q.mode === 'ground'); assert(s.y === 3 && s.health === 100, 'glide down the skylight');
+    play(s, { x: 1, z: 0 }, 1); assert(W.inCave(s.x, s.y, s.z), 'and walk on into the cave');
+    return 'damage for drops of 3, 8, 9, 13, 18, 21, 30: ' + at.join(', ');
+  },
+  'cannot walk through trees, the raft, the barrel or the boat'() {
+    for (const s of [...W.solids, ...trees.filter(t => t.y < 6).slice(0, 40)]) for (let a = 0; a < 6.28; a += 0.785) {
+      const p = spot(s.x + Math.cos(a) * (s.r + 1.5), s.z + Math.sin(a) * (s.r + 1.5)); if (Math.abs(p.y - s.y) > 1) continue;
+      play(p, { x: -Math.cos(a), z: -Math.sin(a) }, 1.5, q => { assert(q.mode !== 'ground' || Math.hypot(q.x - s.x, q.z - s.z) > s.r, `inside something at ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`); return false; });
+    }
+  },
+  'health, fire, fruit and washing ashore'() {
+    const p = spot(W.SPAWN.x + 5, W.SPAWN.z - 2); play(p, { x: -1, z: 0 }, 1, q => q.log.includes('hurt')); assert(p.health < 95 && p.hurt > 0, 'the fire burns');
+    play(p, none, 7); const low = p.health; play(p, none, 5); assert(p.health > low, 'heals after a rest'); play(p, none, 60); assert.equal(p.health, 100);
+    p.health = 5; p.y += 20; p.mode = 'air'; p.vy = 0; p.log = []; play(p, none, 3, q => q.log.includes('wash')); assert(p.health === 100 && Math.hypot(p.x - W.SPAWN.x, p.z - W.SPAWN.z) < 0.5, 'back at the beach with full health'); p.max = 160; p.health = 5; p.y += 20; p.mode = 'air'; p.vy = 0; p.log = []; play(p, none, 3, q => q.log.includes('wash')); assert(p.health === 160 && p.max === 160, 'keeps the extra hearts');
+    const w = spot(60, 40, -0.5); play(w, { x: 1, z: 1 }, 25, q => q.mode === 'swim'); w.safe = { x: W.MOUNTAIN.x, z: W.MOUNTAIN.z }; w.stamina = 4; const sea = [w.x, w.z]; w.health = 100; assert(play(w, { x: 1, z: 1 }, 10, q => q.log.includes('wash'))); assert(w.health === 80 && dry(w), 'worn out at sea: ashore, minus 20'); assert(w.y < 2.5 && Math.hypot(w.x - sea[0], w.z - sea[1]) < 40, 'on the nearest beach, not the last dry spot: ' + [w.x, w.y, w.z]);
+  },
+  'glow rocks break, pay out and come back'() {
+    assert(rocks.filter(b => b.on).length >= (HOME ? 12 : 6) && rocks.some(b => b.on && Math.hypot(b.x - W.SPAWN.x, b.z - W.SPAWN.z) < (HOME ? 12 : 18)), 'one near the start');
+    const p = spot(W.SPAWN.x, W.SPAWN.z); let broken = 0;
+    for (const b of rocks) {
+      if (!b.on) { drop(b.x, b.z); assert(b.on && b.fall > 0, 'an empty place can be filled'); }
+      const a = [0, 1, 2, 3, 4, 5, 6, 7].map(k => k * 0.785).find(a => { const x = b.x + Math.cos(a) * 1.9, z = b.z + Math.sin(a) * 1.9; return Math.abs(W.ground(x, b.y + 0.5, z) - b.y) < 0.7 && !W.solids.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.4) && !trees.some(s => Math.hypot(s.x - x, s.z - z) < s.r + 0.4); });
+      assert(a !== undefined, `no room to stand by the rock at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`);
+      Object.assign(p, makePlayer(b.x + Math.cos(a) * 1.9, b.z + Math.sin(a) * 1.9), { stones: p.stones, max: p.max, health: p.max - 10, log: [], events: [] }); p.y = W.ground(p.x, b.y + 0.5, p.z); p.face = a;   // looking away: a swing turns you round
+      const had = p.stones, max = p.max;
+      assert(play(p, (q, t) => ({ hit: Math.floor(t / 0.5) !== Math.floor((t - DT) / 0.5) }), 8, () => !b.on), `rock at ${b.x.toFixed(1)}, ${b.z.toFixed(1)} did not break`);
+      assert.equal(p.log.filter(e => e === 'crack').length, 2, 'three hits'); play(p, none, 4); assert.equal(p.stones, had + 3, `stones come to you at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`); assert.equal(shards.length, 0);
+      if (Math.floor(p.stones / PER_HEART) > Math.floor(had / PER_HEART) && max < MOST) { assert.equal(p.max, max + 20); assert(p.health === p.max, 'a new heart fills them all'); } broken++;
+    }
+    assert.equal(p.max, Math.min(MOST, 100 + 20 * Math.floor(p.stones / PER_HEART)), 'a heart for every few stones, up to fifteen');
+    const b = rocks[0]; drop(b.x, b.z); const q = spot(b.x + 3, b.z); play(q, none, 3); assert(b.on && b.fall === 0); play(q, { x: -1, z: 0 }, 2, r => { assert(Math.hypot(r.x - b.x, r.z - b.z) > b.r, 'walked into a glow rock'); return false; });
+    for (const b of rocks) b.on = false; const s = spot(W.SPAWN.x, W.SPAWN.z); play(s, none, 76); const back = rocks.filter(b => b.on);
+    assert(back.length === 1 && back[0].fall === 0 && Math.hypot(back[0].x - s.x, back[0].z - s.z) > 30, 'one comes back, far from you');
+    return `${broken} rocks`;
+  },
+  'everything lying about can be picked up'() {
+    const tally = {}, all = [...finds.map(f => ['finds', f]), ...fruit.map(f => ['fruit', f])];
+    for (const [from, f] of all) {
+      tally[f.kind] = (tally[f.kind] || 0) + 1; const cave = f.y === W.CAVE.floor && W.caveS(f.x, f.z) < 0;
+      const way = [...Array(16).keys()].map(k => k / 16 * TAU).find(a => { const p = makePlayer(f.x + Math.cos(a) * 1.05, f.z + Math.sin(a) * 1.05); p.y = W.ground(p.x, f.y + 0.4, p.z); p.log = []; p.pack = makePack(); if (Math.abs(p.y - f.y) > 0.9 || !cave && p.y < W.waterAt(p.x, p.z) - 1.1) return false; p.gotAt = nearest(p); if (p.gotAt?.thing !== f) return false; play(p, (q, s) => ({ pick: s === 0 }), 0.1); const ok = count(p.pack, f.kind) === 1 && f.gone > 0 && p.log.includes('got:' + f.kind); f.gone = 0; return ok; });
+      assert(way !== undefined, `cannot pick up the ${f.kind} at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}`);
+    }
+    for (const [k, least] of Object.entries({ home: { stick: 24, stone: 16, fibre: 16, clay: 6, metal: 5, coconut: 5, banana: 3, mango: 3, shell: 6, seagrass: 6 }, castle: { yam: 10, pineapple: 6, pepper: 4, metal: 2, shell: 4 }, ring: { shell: 14, pearl: 5, seagrass: 12, coconut: 5 }, fire: { obsidian: 7, pepper: 8, shell: 3 } }[ID])) assert((tally[k] || 0) >= least, `only ${tally[k]} of ${k}`);
+    if (HOME) { const close = finds.filter(f => Math.hypot(f.x - W.SPAWN.x, f.z - W.SPAWN.z) < 14); assert(new Set(close.map(f => f.kind)).size >= 3, 'the first things are near the camp'); } return JSON.stringify(tally);
+  },
+  'the backpack counts properly'() {
+    const p = makePack(), r = W.rng(5), total = {}; let put = 0;
+    for (let n = 0; n < 6000; n++) { const k = KINDS[Math.floor(r() * KINDS.length)], act = r(); if (act < 0.5) { const w = 1 + Math.floor(r() * 5), g = add(p, k, w); assert(g >= 0 && g <= w); total[k] = (total[k] || 0) + g; put += g; } else if (act < 0.7) { const o = take(p, Math.floor(r() * SLOTS), 1 + Math.floor(r() * 4)); if (o) total[o.kind] -= o.n; } else if (act < 0.85) swap(p, Math.floor(r() * SLOTS), Math.floor(r() * SLOTS)); else { const w = 1 + Math.floor(r() * 9); if (spend(p, k, w)) total[k] -= w; }
+      for (const o of p) assert(!o || o.n > 0 && o.n <= stackOf(o.kind) && (o.wear === undefined) === !ITEMS[o.kind].uses, JSON.stringify(o)); for (const c of KINDS) assert.equal(count(p, c), total[c] || 0, c); }
+    const full = makePack(); assert.equal(add(full, 'stick', 9999), SLOTS * STACK); assert.equal(add(full, 'stone'), 0);
+    const q = spot(finds[0].x + 0.8, finds[0].z); q.pack = full; play(q, { pick: true }, 0.05); assert(q.log.includes('full') && finds[0].gone === 0, 'a full pack leaves it lying there');
+    const e = spot(34, 36); add(e.pack, 'mango', 2); assert(!eat(e, 0) && count(e.pack, 'mango') === 2, 'no wasted food'); e.health = 50; assert(eat(e, 0) && e.health === 75 && count(e.pack, 'mango') === 1); assert(!eat(e, 5));
+    loose.length = 0; e.face = 0; putDown(e, 0, 99); play(e, none, 1.5); assert.equal(count(e.pack, 'mango'), 0); assert(loose.length === 1 && loose[0].still); play(e, q => ({ ...toward(q, loose[0]?.x ?? q.x, loose[0]?.z ?? q.z), pickHeld: true }), 2, () => count(e.pack, 'mango') === 1); assert.equal(count(e.pack, 'mango'), 1, 'what you drop you can pick up again');
+    const w = spot(34, 36); add(w.pack, 'axe'); w.pack[0].wear = 7; loose.length = 0; putDown(w, 0); play(w, none, 1.5); play(w, q => ({ ...toward(q, loose[0]?.x ?? q.x, loose[0]?.z ?? q.z), pickHeld: true }), 2, () => count(w.pack, 'axe') === 1); assert.equal(w.pack[0]?.wear, 7, 'a dropped tool keeps its wear'); return put + ' moved';
+  },
+  'you can make everything, starting with nothing'() {
+    // Everything a recipe needs must come from somewhere, in an order that works.
+    const have = new Set(['stick', 'stone', 'fibre', 'clay', 'metal', 'coconut', 'banana', 'mango', 'shell', 'seagrass']), places = new Set(['hand', 'fire', 'raft']); let steps = 0;
+    for (let go = true; go && steps < 30; steps++) { go = false; for (const r of RECIPES) if (!have.has(r.make) && places.has(r.at) && Object.keys(r.from).every(k => have.has(k))) { have.add(r.make || r.special); if (ITEMS[r.make]?.place) places.add(r.make); go = !!r.make || go; }
+      const power = Math.max(0, ...[...have].map(k => ITEMS[k]?.tool === 'pick' ? ITEMS[k].power : 0)); const gain = (k, ok) => { if (ok && !have.has(k)) { have.add(k); go = true; } }; gain('wood', [...have].some(k => ITEMS[k]?.tool === 'axe')); gain('coal', power >= 1); gain('copper', power >= 1); gain('iron', power >= 2); gain('crystal', power >= 3); gain('mushroom', true); for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft')); for (const k of ['obsidian', 'embercharm']) gain(k, have.has('hull')); if (have.has('rod')) for (const k of ['bream', 'parrotfish', 'carp', 'catfish', 'goldcarp', '@fish']) gain(k, true); }
+    for (const k of KINDS) assert(have.has(k), 'there is no way to get ' + k); assert(have.has('pockets') && have.has('raft') && have.has('hull'));
+    for (const r of RECIPES) { const p = spot(34, 36), st = {}; if (r.special === 'hull') p.boat = 1; assert(!ready(p, r) && !make(p, r)); for (const [k, n] of Object.entries(r.from)) add(p.pack, k === '@fish' ? 'carp' : k, n); if (r.time) assert(!make(p, r), 'needs a fire'); assert(ready(p, r) && make(p, r, st), 'cannot make ' + (r.make || r.special)); if (r.time) { assert(p.pack.every(o => !o) && st.job.n === 1); p.hearth = st; stepJobs(p, r.time - 0.1); assert(!collect(p, st)); stepJobs(p, 0.2); assert(collect(p, st) === 1 && !st.job); } if (r.special === 'raft') assert.equal(p.boat, 1); else if (r.special === 'hull') assert.equal(p.boat, 2); else if (r.make) assert.equal(p.pack.reduce((s, o) => s + (o ? o.n : 0), 0), 1, 'uses up exactly what it says'); else assert.equal(p.pack.length, MORE); }
+    const f = spot(34, 36); f.pack = f.pack.map(() => ({ kind: 'stick', n: 12 })); f.pack[0] = { kind: 'fibre', n: 12 }; const before = JSON.stringify(f.pack); assert(!make(f, RECIPES[0]) && JSON.stringify(f.pack) === before && f.events.includes('full'), 'nothing is lost if it will not fit');
+    const m = spot(34, 36); add(m.pack, 'pick'); m.pack[0].wear = 0; assert.equal(force(m.pack[0], 'pick'), 0.5); assert(!mend(m, 0)); add(m.pack, 'stone'); assert(mend(m, 0) && m.pack[0].wear === 60 && count(m.pack, 'stone') === 0 && !mend(m, 0)); return RECIPES.length + ' recipes';
+  },
+  'cooking takes its time, and nothing is lost'() {
+    const p = spot(34, 36), fire = p.hearth, R = k => RECIPES.find(r => r.make === k); add(p.pack, 'carp', 12); add(p.pack, 'yam', 3); for (let i = 0; i < 12; i++) make(p, R('grilled'), fire); assert.equal(fire.job.n, LINE); assert.equal(count(p.pack, 'carp'), 2, 'a full fire takes no more'); assert(!make(p, R('bakedyam'), fire) && p.events.includes('busy') && count(p.pack, 'yam') === 3);
+    let t = 0; while (fire.job.n) { stepJobs(p, DT); t += DT; } assert(Math.abs(t - LINE * timeOf('grilled')) < 0.5, 'ten fish take ten times as long as one'); p.pack = p.pack.map(() => ({ kind: 'stick', n: 12 })); p.pack[3] = { kind: 'grilled', n: 9 }; assert.equal(collect(p, fire), 3, 'takes what fits'); assert.equal(fire.job.done, 7); p.pack[4] = null; assert.equal(collect(p, fire), 7); assert.equal(fire.job, null);
+    const store = makePack(), bag = makePack(); add(bag, 'axe'); bag[0].wear = 5; add(bag, 'stone', 30); for (let i = 0; i < bag.length; i++) shift(bag, i, store); assert(bag.every(o => !o) && count(store, 'stone') === 30 && store.find(o => o?.kind === 'axe').wear === 5); return 'ok';
+  },
+  'dishes and charms do what they say'() {
+    const race = (set, secs = 2) => { const p = spot(34, 36); set(p); let d = 0; for (let t = 0; t < secs; t += DT) { boons(p, DT); const x = p.x, z = p.z; step(p, { ...none, x: Math.sin(t * 2), z: Math.cos(t * 2), run: true }, DT); d += Math.hypot(p.x - x, p.z - z); } return [d, 100 - p.stamina]; }, plain = race(() => {}), hot = race(p => { p.buff = { kind: 'skewer', left: 99 }; }), curry = race(p => { p.buff = { kind: 'curry', left: 99 }; }), charm = race(p => add(p.pack, 'pearlcharm'));
+    assert(hot[0] > plain[0] * 1.2 && Math.abs(curry[1] / plain[1] - 0.5) < 0.05 && Math.abs(charm[1] / plain[1] - 0.75) < 0.05, JSON.stringify([plain, hot, curry, charm]));
+    const p = spot(34, 36); add(p.pack, 'soup'); assert(eat(p, 0) && p.buff.kind === 'soup', 'dishes with an effect can be eaten on full hearts'); boons(p, 1); assert.equal(p.buoyant, 0); boons(p, 200); assert(!p.buff && p.events.includes('faded')); boons(p, 0); assert(p.buoyant === 1 && p.quick === 1);
+    const s = spot(34, 36); let k = 34; while (W.height(k, k * 1.06) > -1.6) k += 0.5; Object.assign(s, { x: k, z: k * 1.06, y: -1, mode: 'swim' }); s.buff = { kind: 'soup', left: 999 }; for (let t = 0; t < 40; t += DT) { boons(s, DT); step(s, { ...none, x: 0.7, z: 0.7 }, DT); } assert(s.mode === 'swim' && s.stamina > 99 && !s.events.includes('wash') && Math.max(s.x, s.z) > W.HALF - 7, 'sea soup gets you to the edge of the chart'); return 'ok';
+  },
+  'benches go down, block the way, and pack up again'() {
+    const r = W.rng(3); let put = 0, refused = 0; for (let n = 0; n < 300; n++) { const p = spot((r() - 0.5) * 90, (r() - 0.5) * 90); p.face = r() * 6; if (!dry(p) || W.slope(p.x, p.z) > 0.6) continue; add(p.pack, 'bench'); if (!build(p)) { refused++; assert(count(p.pack, 'bench') === 1 && p.events.includes('noroom')); continue; } put++; const b = p.built[0]; assert(count(p.pack, 'bench') === 0 && Math.abs(b.y - W.height(b.x, b.z)) < 1e-9 && W.slope(b.x, b.z) < 0.3); play(p, q => ({ ...toward(q, b.x, b.z) }), 1.2, q => { assert(Math.hypot(q.x - b.x, q.z - b.z) > 0.9 || q.mode === 'climb', 'walked into the bench'); return false; }); if (p.mode === 'ground' && Math.hypot(p.x - b.x, p.z - b.z) < 2) assert.equal(station(p)?.at, 'bench'); assert(packUp(p, b) && count(p.pack, 'bench') === 1 && !p.built.length); }
+    assert(put > 60, 'only ' + put + ' fitted'); const f = spot(FIRE.x + 1.6, FIRE.z); assert.equal(station(f)?.at, 'fire'); return put + ' put down, ' + refused + ' places refused';
+  },
+  'fishing works from every shore'() {
+    let shores = 0, landed = 0; const got = {}, r = W.rng(12);
+    const go = (x, z, face) => { const p = spot(x, z); p.face = face; add(p.pack, 'rod'); if (!waterAhead(p)) return false; assert(cast(p, r)); let bit = 0; for (let t = 0; t < 40 && p.fish; t += DT) { stepFish(p, DT, true); if (p.fish?.state === 'bite' && p.fish.t > 0.3) { pull(p, r); bit = 1; } if (!bit) p.events.length = 0; } assert(bit, 'no bite in 40 seconds'); const c = p.events.find(e => e.startsWith('caught:')); assert(c && count(p.pack, c.slice(7)) === 1 && p.pack[0].wear === 79); got[c.slice(7)] = (got[c.slice(7)] || 0) + 1; landed++; return true; };
+    for (let i = 0; i < 48; i++) { const a = i / 48 * TAU; let d = 80; while (W.height(Math.cos(a) * d, Math.sin(a) * d) < 0.4) d -= 0.25; shores++; go(Math.cos(a) * d, Math.sin(a) * d, Math.atan2(Math.cos(a), Math.sin(a))); if (!HOME) continue; d = W.POND.r - 1; while (W.height(W.POND.x + Math.cos(a) * d, W.POND.z + Math.sin(a) * d) < W.POND.level + 0.1 && d < 16) d += 0.2; shores++; go(W.POND.x + Math.cos(a) * d, W.POND.z + Math.sin(a) * d, Math.atan2(-Math.cos(a), -Math.sin(a))); }
+    assert(landed > shores * 0.75, landed + ' of ' + shores); assert(Object.keys(got).length >= (HOME ? 4 : 2)); if (!HOME) return JSON.stringify(got);
+    const p = spot(0, 0); p.face = 0; add(p.pack, 'rod'); assert(!cast(p) && p.events.includes('nowater')); const q = spot(W.POND.x, W.POND.z + W.POND.r + 1.6); q.face = Math.PI; add(q.pack, 'rod'); assert(cast(q, () => 0.9)); play(q, none, 0.1); pull(q); assert(q.fish, 'cannot pull before it lands'); for (let t = 0; t < 1; t += DT) stepFish(q, DT, true); pull(q); assert(!q.fish && q.events.includes('reel') && q.pack.filter(Boolean).length === 1, 'pulling early gets nothing');
+    cast(q, () => 0.1); q.x += 2; stepFish(q, DT, true); assert(!q.fish, 'walking off reels it in'); q.x -= 2; cast(q, () => 0.9); let fled = false; for (let t = 0; t < 12 && !fled; t += DT) { stepFish(q, DT, true); fled = q.events.includes('gone'); } assert(fled && q.fish, 'too slow: it gets away but the line stays out'); return JSON.stringify(got);
+  },
+  'every mine level can be walked and dug'() {
+    const { N, C, FULL, OPEN, ROCK, EDGE, TOUGH, NEEDS, ORES } = MINE; const seenOre = {}; let far = 0, times = 0;
+    for (let depth = 1; depth <= 40; depth++) for (const seed of [1, 99, 123456]) {
+      const t0 = performance.now(), L = MINE.makeLevel(depth, seed); times = Math.max(times, performance.now() - t0); const at = (x, z) => MINE.cellAt(L, x, z); assert(at(L.up.x, L.up.z) === OPEN && at(L.down.x, L.down.z) === OPEN); assert.deepEqual([...MINE.makeLevel(depth, seed).cell], [...L.cell], 'the same level twice');
+      for (let k = 0; k < N; k++) for (const c of [k, (N - 1) * N + k, k * N, k * N + N - 1]) assert.equal(L.cell[c], EDGE); for (const c of L.cell) if (ORES[c]) { seenOre[ORES[c]] = (seenOre[ORES[c]] || 0) + 1; if (c === 4) assert(depth >= 4); if (c === 5) assert(depth >= 7); }
+      // Walk from one ladder to the other, following the open cells, with the real walking rules.
+      const id = (x, z) => Math.floor(z / C) * N + Math.floor(x / C), goal = id(L.down.x, L.down.z), dist = new Int32Array(N * N).fill(-1), list = [goal]; dist[goal] = 0; for (let k = 0; k < list.length; k++) for (const d of [1, -1, N, -N]) { const n = list[k] + d; if (!L.cell[n] && dist[n] < 0) { dist[n] = dist[list[k]] + 1; list.push(n); } } const start = dist[id(L.up.x, L.up.z)]; assert(start >= 15, 'ladders too close: ' + start); far = Math.max(far, start);
+      const p = makePlayer(0, 0); Object.assign(p, { pack: makePack(), hand: 0, gains: [], built: [] }); MINE.arrive(L, p, 'down'); assert.equal(MINE.ladder(L, p), 'up'); let left = start * 1.2 + 25; for (; left > 0 && MINE.ladder(L, p) !== 'down'; left -= DT) { let k = id(p.x, p.z), best = k; for (const d of [1, -1, N, -N]) if (dist[k + d] >= 0 && (dist[k] < 0 || dist[k + d] < dist[best])) best = k + d; const gx = (best % N + 0.5) * C, gz = (Math.floor(best / N) + 0.5) * C; MINE.stepMine(L, p, { ...none, ...toward(p, gx, gz) }, DT); assert(Number.isFinite(p.x + p.z + p.y) && MINE.stuff(L, p.x, p.z) < 0.5, 'inside the rock'); } assert(left > 0, `stuck on level ${depth}, trip ${seed}, at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); }
+    // Push at random for a while: never inside the rock. Then dig a long tunnel.
+    const L = MINE.makeLevel(9, 5), r = W.rng(4), p = makePlayer(0, 0); Object.assign(p, { pack: makePack(), hand: 0, gains: [], built: [], swing: 9 }); MINE.arrive(L, p, 'down'); let k = none; for (let i = 0; i < 9000; i++) { if (i % 40 === 0) { const a = r() * TAU; k = { ...none, x: Math.cos(a), z: Math.sin(a), run: r() < 0.5, jump: r() < 0.3 }; } MINE.stepMine(L, p, k, DT); k.jump = false; assert(MINE.stuff(L, p.x, p.z) < 0.5); }
+    MINE.arrive(L, p, 'down'); add(p.pack, 'ironpick'); let dug = 0; const x0 = p.x, dir = p.x < FULL / 2 ? 1 : -1; for (let i = 0; i < 60 * 90 && dug < 12; i++) { MINE.stepMine(L, p, { ...none, x: dir }, DT); p.face = dir * Math.PI / 2; const v = L.version; MINE.stepDig(L, p, { hit: true }, DT); if (L.version > v) dug++; p.events.length = 0; } assert(dug >= 8 && Math.abs(p.x - x0) > 9, `dug ${dug}, moved ${(p.x - x0).toFixed(1)}`); assert.equal(p.pack[0].wear, 400 - dug);
+    // Each ore asks for the right pick, and is never lost on a full backpack.
+    for (const [kind, ore] of Object.entries(ORES)) for (const [tool, power] of [['pick', 1], ['copperpick', 2], ['ironpick', 3], [null, 0]]) { const l = MINE.makeLevel(3, 7), q = makePlayer(0, 0); Object.assign(q, { pack: makePack(), hand: 0, gains: [], stones: 0, max: 100, swing: 9 }); l.cell.fill(1); const c = 10 * N + 10; l.cell[c] = 0; l.cell[c + 1] = +kind; Object.assign(q, { x: 10.5 * C, z: 10.5 * C, y: 0, face: Math.PI / 2 }); if (tool) add(q.pack, tool); let secs = 0; for (; secs < 12 && l.cell[c + 1]; secs += DT) MINE.stepDig(l, q, { hit: true }, DT); const can = power >= Math.max(1, NEEDS[kind] || 0); assert.equal(!l.cell[c + 1], can, ore + ' with ' + tool); if (can) assert(ore === 'glow' ? q.stones === 1 : count(q.pack, ore) === 1); }
+    const f = MINE.makeLevel(3, 7), q = makePlayer(0, 0); Object.assign(q, { pack: makePack().fill(null).map(() => ({ kind: 'stick', n: 12 })), hand: 0, gains: [], swing: 9 }); q.pack[0] = { kind: 'pick', n: 1, wear: 60 }; f.cell.fill(1); f.cell[10 * N + 10] = 0; f.cell[10 * N + 11] = 3; Object.assign(q, { x: 10.5 * C, z: 10.5 * C, face: Math.PI / 2 }); for (let s = 0; s < 8; s += DT) MINE.stepDig(f, q, { hit: true }, DT); assert(f.cell[10 * N + 11] === 3 && q.events.includes('full')); return `120 levels, up to ${far} steps between ladders, slowest to make ${times.toFixed(0)} ms, ${JSON.stringify(seenOre)}`;
+  },
+  'trees drop things when hit, then rest'() {
+    const seenKinds = {}; for (const t of trees.filter((t, i) => i % 9 === 0)) {
+      const a = [...Array(12).keys()].map(k => k / 12 * TAU).find(a => { const x = t.x + Math.cos(a) * (t.r + 0.9), z = t.z + Math.sin(a) * (t.r + 0.9); return Math.abs(W.height(x, z) - t.y) < 0.5 && W.slope(x, z) < 0.6 && W.height(x, z) > W.waterAt(x, z) && !trees.some(o => o !== t && Math.hypot(o.x - x, o.z - z) < o.r + 0.6) && !finds.some(f => Math.hypot(f.x - x, f.z - z) < 1.7) && !fruit.some(f => Math.hypot(f.x - x, f.z - z) < 1.7) && !rocks.some(b => Math.hypot(b.x - x, b.z - z) < 3); }); if (a === undefined) continue;
+      const p = spot(t.x + Math.cos(a) * (t.r + 0.9), t.z + Math.sin(a) * (t.r + 0.9)); p.face = Math.atan2(t.x - p.x, t.z - p.z); p.pack = makePack(); loose.length = 0; t.rest = 0; t.hits = 0;
+      play(p, (q, s) => ({ hit: Math.floor(s / 0.6) !== Math.floor((s - DT) / 0.6) }), 1.9, () => loose.length > 0); assert(loose.length > 0, `nothing fell from the ${t.kind} at ${t.x.toFixed(1)}, ${t.z.toFixed(1)}`); assert(p.struck.rest > 200); play(p, none, 4); for (const o of loose) { assert(o.still && Number.isFinite(o.x + o.y + o.z)); seenKinds[o.kind] = (seenKinds[o.kind] || 0) + 1; } const n = loose.length; t.hits = 2; p.face = Math.atan2(t.x - p.x, t.z - p.z); play(p, (q, s) => ({ hit: s === 0 }), 0.5); assert(loose.length <= n, 'it needs a rest'); t.rest = 0; t.hits = 0;
+    } loose.length = 0; return JSON.stringify(seenKinds);
+  },
+  'this island makes sense'() {
+    assert(dry(spot(W.SPAWN.x, W.SPAWN.z)) && W.slope(W.SPAWN.x, W.SPAWN.z) < 0.4, 'a dry place to land'); assert(station(Object.assign(spot(W.SPAWN.x + 5, W.SPAWN.z + 1)))?.at === 'raft', 'the raft can be reached');
+    for (const [i, c] of W.CHESTS.entries()) { const a = [...Array(16).keys()].map(k => k / 16 * TAU).find(a => { const x = c.x + Math.cos(a) * 1.3, z = c.z + Math.sin(a) * 1.3; return Math.abs(W.height(x, z) - W.height(c.x, c.z)) < 0.9 && W.slope(x, z) < 1 && W.height(x, z) > 0 && !W.solids.some(b => Math.hypot(b.x - x, b.z - z) < b.r + 0.2); }); assert(a !== undefined, 'nowhere to stand by chest ' + i); for (const k of Object.keys(c.loot)) assert(ITEMS[k]); }
+    // Walk from the raft to every chest, climbing and wading like a person would: head straight for it, and round things when stuck.
+    const seek = (p, x, z, secs) => { let side = 0, best = 1e9, since = 0; const r = W.rng(6); return play(p, q => { const d = Math.hypot(q.x - x, q.z - z); if (d < best - 0.3) { best = d; since = 0; } else if ((since += DT) > 1.5) { side = (r() - 0.5) * 3; since = 0; best = d + 1; } const a = Math.atan2(z - q.z, x - q.x) + side; side *= 1 - DT * 0.5; if (q.stamina < 25 && q.mode === 'ground') return none; return { x: Math.cos(a), z: Math.sin(a), jump: r() < 0.01 }; }, secs, q => Math.hypot(q.x - x, q.z - z) < 1.8); };
+    for (const c of W.CHESTS) { let ok = false; for (let k = 0; k < 4 && !ok; k++) { const p = spot(W.SPAWN.x + k - 2, W.SPAWN.z - k); p.max = p.health = 200; ok = seek(p, c.x, c.z, 200); } assert(ok, `never reached the chest at ${c.x}, ${c.z}`); }
+    if (LAVA) { const p = spot(W.POND.x + 1, W.POND.z, W.POND.level + 1), q = spot(W.POND.x + 1, W.POND.z, W.POND.level + 1); play(p, none, 1.2); assert(p.log.includes('sizzle') && p.log.includes('hurt') && p.health < 80, 'lava hurts'); add(q.pack, 'embercharm'); boons(q, 0); play(q, none, 1.2); assert(q.log.includes('sizzle') && !q.log.includes('hurt'), 'unless you carry the ember charm'); }
+    return ISLES[ID].name + ', ' + W.CHESTS.length + ' chests';
+  },
+  'axes give wood and picks break boulders'() {
+    const give = (kind, list, want) => { let n = 0; for (const t of list) { const a = [...Array(12).keys()].map(k => k / 12 * TAU).find(a => { const x = t.x + Math.cos(a) * (t.r + 0.8), z = t.z + Math.sin(a) * (t.r + 0.8); return Math.abs(W.height(x, z) - t.y) < 0.6 && W.slope(x, z) < 0.6 && W.height(x, z) > W.waterAt(x, z) && ![...trees, ...W.boulders].some(o => o !== t && Math.hypot(o.x - x, o.z - z) < o.r + 1.4) && !rocks.some(b => Math.hypot(b.x - x, b.z - z) < 3); }); if (a === undefined) continue; const p = spot(t.x + Math.cos(a) * (t.r + 0.8), t.z + Math.sin(a) * (t.r + 0.8)); p.face = Math.atan2(t.x - p.x, t.z - p.z); add(p.pack, kind); loose.length = 0; Object.assign(t, { rest: 0, logs: 0, hits: 0, cuts: 0, cracks: 0 }); play(p, (q, s) => ({ hit: Math.floor(s / 0.6) !== Math.floor((s - DT) / 0.6) }), 4); assert(loose.filter(o => o.kind === want).length >= 2, `no ${want} from the ${t.kind || 'boulder'}: ${p.log}`); assert(p.pack[0].wear < ITEMS[kind].uses); Object.assign(t, { rest: 0, logs: 0 }); if (++n > 11) break; } assert(n > (list.length > 20 ? 3 : 0), 'only tried ' + n); return n; };
+    const a = give('axe', trees.filter(t => t.kind !== 'fern' && t.kind !== 'banana'), 'wood'), b = give('pick', W.boulders, 'stone'); loose.length = 0; return a + ' trees, ' + b + ' boulders';
+  },
+  'piles move about without losing or making anything'() {
+    const r = W.rng(4), bag = makePack(), box = makePack(), off = [null], c = { o: null }, bags = [bag, box, off], total = () => { const t = {}; for (const o of [...bag, ...box, ...off, c.o]) if (o) { assert(o.n > 0 && o.n <= stackOf(o.kind), 'too big a pile'); t[o.kind] = (t[o.kind] || 0) + o.n; } return JSON.stringify(Object.entries(t).sort()); };
+    for (const [k, n] of [['stick', 30], ['stone', 25], ['mango', 14], ['axe', 1], ['torch', 2], ['bench', 1]]) add(bag, k, n); const was = total();
+    for (let n = 0; n < 20000; n++) { const b = bags[Math.floor(r() * 3)], i = Math.floor(r() * b.length); if (r() < 0.75) clickSlot(c, b, i, r() < 0.4); else if (r() < 0.6) sendSlot(b, i, [[bags[Math.floor(r() * 2)], 0, 30]]); else swap(bag, Math.floor(r() * 30), Math.floor(r() * 10), r() < 0.5); if (n % 50 === 0) assert.equal(total(), was); }
+  },
+  'every ruin can be rebuilt, and does its job'() {
+    const out = []; for (const s of R.SITES) {
+      const p = spot(s.x + s.sign[0] * 1.2, s.z + s.sign[1] * 1.2); if (s.key === 'lift') p.y = W.CAVE.floor; play(p, none, 0.5); let got = null; for (let a = 0; a < 24 && !got; a++) for (const d of [1, 0.8, 0.6]) { const x = s.x + Math.cos(a / 24 * TAU) * s.reach * d, z = s.z + Math.sin(a / 24 * TAU) * s.reach * d, y = s.key === 'lift' ? W.CAVE.floor : W.height(x, z); const q = R.siteNear({ x, y, z }); if (q?.key === s.key && W.solids.every(o => Math.hypot(o.x - x, o.z - z) > o.r + 0.3)) { got = q; break; } } assert(got, 'cannot get near the ' + s.key);
+      const X = s.x + s.sign[0], Z = s.z + s.sign[1]; assert(R.siteNear({ x: X, z: Z, y: s.key === 'lift' ? W.CAVE.floor : W.height(X, Z) })?.key === s.key, 'the signpost of the ' + s.key + ' is out of reach');
+      for (let k = 0; k < 3; k++) { assert(!R.build(p, s), 'nothing is free'); for (const [kind, n] of Object.entries(R.needs(p, s))) { assert(ITEMS[kind], kind); assert.equal(add(p.pack, kind, n), n); } assert(R.build(p, s) && p.pack.every(o => !o) && R.stage(p, s.key) === k + 1); }
+      assert(R.finished(p, s.key) && p.max === 120 && !R.build(p, s) && p.events.includes('restored')); if (s.perk) assert(p.perks.includes(s.key)); if (s.key === 'hut') { assert(p.larder.length === SLOTS); p.health = 5; R.rest(p); boons(p, 1); assert(p.health === p.max && p.thrift < 1); }
+      if (s.key === 'garden') { for (let i = 0; i < 6; i++) { const b = R.bedAt(i); assert.equal(R.bedNear({ ...p, x: b.x, z: b.z }), i); } for (const kind of Object.keys(R.CROPS)) { p.pack = makePack(); add(p.pack, kind, 1); assert(R.plant(p, 0, kind) && !R.pick(p, 0) && !R.plant(p, 0, kind)); R.growBeds(p, R.CROPS[kind].secs + 1); assert(R.pick(p, 0) && count(p.pack, kind) === R.CROPS[kind].n && !p.beds[0]); } }
+      if (s.key === 'hall') { add(p.pack, 'axe'); p.pack[0].wear = 0; assert(R.mendAll(p) === 1 && p.pack[0].wear === ITEMS.axe.uses && !R.mendAll(p)); } out.push(s.key);
+    } return out.join(', ');
+  },
+  'saving brings everything back, and survives rubbish'() {
+    const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m }; }, clean = () => { for (const f of [...finds, ...fruit]) f.gone = 0; for (const t of trees) t.rest = 0; rocks.forEach(b => { b.on = true; }); loose.length = 0; };
+    clean(); const a = spot(3, 25); Object.assign(a, { health: 65, max: 140, stones: 11 }); a.pack = makePack(); add(a.pack, 'stick', 15); add(a.pack, 'mango', 2); add(a.pack, 'axe'); a.pack.find(o => o?.kind === 'axe').wear = 33; a.hand = 2; a.deepest = 6; a.built = [{ kind: 'bench', x: 6, z: 25, y: 0, turn: 1 }, { kind: 'furnace', x: 9, z: 25, y: 0, turn: 1, job: { make: 'copperbar', n: 3, left: 4, done: 1 } }, { kind: 'chest', x: 12, z: 25, y: 0, turn: 1, store: makePack() }]; add(a.built[2].store, 'pearl', 5); Object.assign(a, { boat: 1, buff: { kind: 'curry', left: 50 }, hearth: { job: { make: 'stew', n: 1, left: 30, done: 0 } }, others: { ring: { x: 10, z: 40, opened: [0] } } }); finds[3].gone = 100; finds[5].gone = 20; fruit[2].gone = 90; trees[7].rest = 200; rocks[1].on = false; loose.push({ kind: 'clay', x: 5, z: 24, y: 0, vx: 0, vy: 0, vz: 0, age: 1 });
+    a.off[0] = { kind: 'torch', n: 1 }; a.sites = { hut: 3, garden: 3, gate: 1 }; a.perks = ['shack']; a.larder = makePack(); add(a.larder, 'clay', 9); a.beds = [{ kind: 'yam', left: 80 }, null, { kind: 'fibre', left: 20 }, null, null, null];
+    const s = box(), text = saveText(a, 1000000); s.setItem(KEY, text); clean(); const b = spot(34, 36); b.pack = makePack(); assert(unpack(text, b, 1000000 + 50000));
+    assert(Math.abs(b.x - 3) < 0.02 && Math.abs(b.z - 25) < 0.02 && b.health === 65 && b.max === 140 && b.stones === 11 && count(b.pack, 'stick') === 15 && count(b.pack, 'mango') === 2 && JSON.stringify(b.pack) === JSON.stringify(a.pack) && b.hand === 2 && b.deepest === 6 && b.built.length === 3 && b.built[0].y === W.height(6, 25)); assert(b.off[0].kind === 'torch' && b.sites.hut === 3 && b.sites.gate === 1 && b.perks[0] === 'shack' && count(b.larder, 'clay') === 9 && b.beds[0].left === 30 && b.beds[2].left === 0 && !b.beds[1], 'the ruins, the garden and the off-hand come back'); assert(b.built[1].job.done === 4 && !b.built[1].job.n, 'the furnace went on working: ' + JSON.stringify(b.built[1].job)); assert(count(b.built[2].store, 'pearl') === 5 && b.boat === 1 && b.buff.left === 50 && b.hearth.job.done === 1 && b.others.ring.opened[0] === 0); assert.equal(isleOf(text), 'home'); a.sailing = 'ring'; assert.equal(isleOf(saveText(a)), 'ring'); a.sailing = null; for (const bad of ['', '{', 'null', '{"isle":"constructor"}', '{"isle":7}']) assert.equal(isleOf(bad), 'home');
+    { const v9 = JSON.stringify({ v: 1, at: 1000000, x: 3, z: 25, inside: false, health: 65, max: 100, stones: 2, pack: [['stick', 4], ['axe', 1, 20]], hand: 1, deepest: 3, built: [['bench', 6, 25, 1]], gone: [[3, 100]], fruit: [], trees: [], rocks: '1'.repeat(rocks.length), loose: [] }), o = spot(34, 36); assert(unpack(v9, o, 1000000) && o.built.length === 1 && count(o.pack, 'stick') === 4 && o.pack[1].wear === 20 && finds[3].gone === 100 && o.boat === 0, 'saves from before the islands still work'); assert(unpack(text, b, 1000000 + 50000)); } assert(finds[3].gone === 50 && finds[5].gone === 0 && fruit[2].gone === 40 && trees[7].rest === 150 && !rocks[1].on && rocks[0].on && loose.length === 1, 'the island is as you left it, and grew while you were away');
+    // Saved while climbing, gliding, swimming or in the cave
+    const c = spot(-14, -7); c.y = W.CAVE.floor; assert.equal(saveText(c, 5), saveText(c, 5)); const d = spot(0, 0); d.pack = makePack(); unpack(saveText(c), d); assert(W.inCave(d.x, d.y, d.z), 'wakes in the cave, not on its roof'); const g = spot(20, 30); play(g, none, 0.2); g.mode = 'glide'; g.y += 9; g.x = 60; unpack(saveText(g), d); assert(dry(d) && Math.hypot(d.x - 20, d.z - 30) < 1, 'wakes at the last safe spot');
+    const m = spot(0, 0); m.shelter = { x: W.SHAFT.x + 1.1, z: W.SHAFT.z + 1.1 }; m.x = 5; m.z = 5; unpack(saveText(m), d); assert(W.inCave(d.x, d.y, d.z) && Math.hypot(d.x - W.SHAFT.x, d.z - W.SHAFT.z) < 2, 'saved down the mine: wakes by the shaft');
+    // Rubbish must never crash, and never give a broken game
+    const r = W.rng(8), junk = [null, -1, 1e99, NaN, 'x', '__proto__', [], {}, [[]], [['stick', 1e9]], [['constructor', 3]], [['axe', 1, -5]], [['bench', 1e9, 'x']], [['axe', 5]], [[1e9, 5]], true, '1'.repeat(23)]; let good = 0;
+    for (let n = 0; n < 3000; n++) { let bad; if (n % 3) { const whole = JSON.parse(text), o = whole; for (let k = 0; k < 1 + r() * 4; k++) { const o = r() < 0.6 ? whole.isles?.home && typeof whole.isles.home === 'object' ? whole.isles.home : whole : whole, keys = Object.keys(o); o[keys[Math.floor(r() * keys.length)]] = junk[Math.floor(r() * junk.length)]; } bad = JSON.stringify(o); } else { const i = Math.floor(r() * text.length); bad = text.slice(0, i) + (r() < 0.5 ? '' : String.fromCharCode(32 + r() * 90)) + text.slice(i + 1 + r() * 9); }
+      const p = spot(34, 36); p.pack = makePack(); if (unpack(bad, p, 2000000)) good++; assert(Number.isFinite(p.x + p.y + p.z + p.health + p.max + p.stones) && p.health >= 20 && p.health <= p.max && p.max <= MOST && p.max >= 100 && (p.pack.length === SLOTS || p.pack.length === MORE) && p.pack.every(o => !o || Object.hasOwn(ITEMS, o.kind) && o.n > 0 && o.n <= stackOf(o.kind) && (!ITEMS[o.kind].uses || o.wear >= 0)) && p.off.length === 1 && (!p.larder || p.larder.length === SLOTS) && (!p.beds || p.beds.length === 6 && p.beds.every(b => !b || R.CROPS[b.kind] && b.left >= 0)) && Object.values(p.sites).every(v => v >= 0 && v <= 3 && v % 1 === 0) && p.perks.every(k => R.KEYS.includes(k)) && p.hand >= 0 && p.hand < HOT && p.built.every(b => ITEMS[b.kind].place && Number.isFinite(b.x + b.y + b.z + b.turn) && (!b.job || b.job.n + b.job.done > 0 && b.job.left > 0) && (b.kind !== 'chest' || b.store.length === SLOTS)), 'broke on ' + bad.slice(0, 200)); if (n % 40 === 0) play(p, { x: 1, z: 0 }, 0.3); }
+    const x = box(); x.setItem(KEY, '{oops'); const e = spot(34, 36); assert.equal(restore(x, e), 'broken'); assert.equal(x.getItem(SPARE), '{oops', 'the unreadable save is kept'); assert.equal(restore(box(), e), 'none'); e.pack = makePack(); assert(store(x, e) && restore(x, e) === 'back' && forget(x) && restore(x, e) === 'none' && x.getItem(SPARE)); assert.equal(store({ setItem() { throw new Error('full'); } }, e), false); assert.equal(restore({ getItem() { throw new Error('no'); } }, e), 'none');
+    clean(); return `${text.length} letters long; ${good} of 3000 damaged saves were still usable`;
+  },
+  'the camera keeps you in view, softly'() {
+    // Films someone as they walk, and counts: time hidden, time hidden with no window open, fastest turn, changes of turning direction.
+    const film1 = (c, p, r) => { const was = c.yaw, w0 = c.turn; film(c, p, DT); r.n++; const seen = W.inCave(p.x, p.y + 0.5, p.z) || sees(p.x, p.y, p.z, c.yaw, c.pitch);
+      if (!seen) { r.hid++; r.run++; if (c.open < 0.5) r.blind++; r.worst = Math.max(r.worst, r.run); } else r.run = 0;
+      const v = Math.abs(c.yaw - was) / DT; r.fast = Math.max(r.fast, v); r.jerk = Math.max(r.jerk, Math.abs(c.turn - w0) / DT);
+      if (Math.abs(c.turn) > 0.1 && Math.sign(c.turn) !== r.way) { if (r.way) r.flips++; r.way = Math.sign(c.turn); } };
+    const fresh = () => ({ n: 0, hid: 0, run: 0, worst: 0, blind: 0, fast: 0, jerk: 0, way: 0, flips: 0 }), out = [];
+    for (const way of [1, -1]) {
+      const ring = way > 0 ? feet : [...feet].reverse(), p = spot(ring[0].x, ring[0].z), c = makeCam(), r = fresh(); for (let i = 0; i < 300; i++) film(c, p, DT);
+      let fixed = 0; for (const f of ring.slice(1)) { const x = f.x - f.ux * 1.5, z = f.z - f.uz * 1.5; play(p, q => { film1(c, q, r); if (!sees(q.x, q.y, q.z, Math.PI / 4, 0.56)) fixed++; return toward(q, x, z); }, 12, q => Math.hypot(q.x - x, q.z - z) < 1); }
+      out.push(`round the mountain: hidden ${(r.hid / r.n * 100).toFixed(1)}% (v3: ${(fixed / r.n * 100).toFixed(0)}%), longest ${(r.worst * DT).toFixed(1)} s, never shown ${(r.blind / r.n * 100).toFixed(1)}%, fastest ${(r.fast * 57.3).toFixed(0)} deg/s, jerk ${r.jerk.toFixed(1)}, ${r.flips} changes of direction in ${(r.n * DT).toFixed(0)} s`);
+      assert(r.fast <= TOP_SPEED + 1e-6, 'turned too fast'); 
+    }
+    const all = fresh();
+    for (let n = 0; n < 12; n++) { const g = W.rng(n * 31 + 5), p = spot((g() - 0.5) * 80, (g() - 0.5) * 80), c = makeCam(); for (let i = 0; i < 300; i++) film(c, p, DT); let f = 1, s = 0, until = 0; all.way = all.run = 0; play(p, (q, t) => { film1(c, q, all); if (t > until) { until = t + 0.5 + g() * 3; f = Math.floor(g() * 3) - 1; s = Math.floor(g() * 3) - 1; } return { ...heading(c, f, s), run: g() < 0.5, jumpHeld: false }; }, 90); }
+    out.push(`wandering: hidden ${(all.hid / all.n * 100).toFixed(1)}%, longest ${(all.worst * DT).toFixed(1)} s, never shown ${(all.blind / all.n * 100).toFixed(1)}%, fastest ${(all.fast * 57.3).toFixed(0)}, ${(all.flips / (all.n * DT) * 60).toFixed(1)} changes a minute`);
+    return out.join('\n      ');
+  },
+  'the ground knows what it is made of'() {
+    const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z), count = {};
+    assert.equal(at(W.SPAWN.x, W.SPAWN.z), 'sand'); assert.equal(at(3, 25), 'path'); assert.equal(at(W.CAVE.x, W.CAVE.z, W.CAVE.floor), 'stone'); assert.equal(at(W.POND.x, W.POND.z, W.POND.level - 1), 'water');
+    const b = W.boulders[0]; assert.equal(at(b.x, b.z, W.height(b.x, b.z)), 'stone');
+    for (let x = -90; x <= 90; x += 3) for (let z = -90; z <= 90; z += 3) { const s = W.surface(x, W.height(x, z), z); count[s] = (count[s] || 0) + 1; }
+    assert.deepEqual(Object.keys(count).sort(), ['grass', 'path', 'sand', 'stone', 'water']); return JSON.stringify(count);
+  },
+  'half an hour of wandering without flicker'() {
+    let flickers = 0;
+    for (let n = 0; n < 10; n++) {
+      const r = W.rng(n * 77 + 1), p = spot((r() - 0.5) * 90, (r() - 0.5) * 90), when = []; let k = none, i = 0, until = 0, mode = p.mode;
+      play(p, q => {
+        if (q.mode !== mode) { mode = q.mode; when.push(i); if (when.length > 3 && i - when.at(-4) < 30) flickers++; }
+        if (i++ > until) { until = i + 10 + r() * 150; const a = Math.floor(r() * 8) / 8 * TAU + 0.785; k = { x: Math.cos(a), z: Math.sin(a), run: r() < 0.5 }; }
+        return k;
+      }, 180);
+    }
+    assert(flickers <= 1, `${flickers} flickers`); return `${flickers} flickers`;
+  },
+  'ten minutes of random keys'() {
+    const r = W.rng(5), modes = {}; let k = {}, washed = 0;
+    for (const [x, z] of [[-7, 14], [34, 36], [-18, -20], [21, -10], [-14, -7], [-9, 8]]) {
+      const p = spot(x, z); let n = 0;
+      play(p, q => { if (n++ % 40 === 0) { const a = r() * TAU; k = { x: Math.cos(a), z: Math.sin(a), run: r() > 0.5, jumpHeld: r() > 0.5 }; if (r() < 0.15) k.x = k.z = 0; } modes[q.mode] = (modes[q.mode] || 0) + 1; return { ...k, jump: r() < 0.02, drop: r() < 0.003 }; }, 120);
+      washed += p.log.filter(e => e === 'wash').length;
+    }
+    return JSON.stringify(modes) + ` washed ashore ${washed}`;
+  },
+};
+const only = process.argv[2]; let failed = 0;
+for (const [name, test] of Object.entries(tests)) {
+  if (only && !name.includes(only) || !HOME && AT_HOME.has(name)) continue;
+  const t = performance.now();
+  try { const note = test(); console.log(`ok    ${name} (${Math.round(performance.now() - t)} ms)${note ? ': ' + note : ''}`); }
+  catch (e) { failed++; console.log(`FAIL  ${name}: ${e.message}`); }
+}
+console.log(`trees ${trees.length}, fruit ${fruit.length}, events seen: ${[...seen].sort().join(' ')}`);
+console.log(failed ? `${failed} FAILED on ${ISLES[ID].name}` : `all checks passed on ${ISLES[ID].name}`); process.exitCode = failed ? 1 : 0;
