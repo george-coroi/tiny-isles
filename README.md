@@ -6,13 +6,13 @@ You wash up on a tropical island with nothing. Explore, climb, glide, fish, cook
 
 ## Download (Windows)
 
-1. Get **Tiny-Isles.zip** from the [latest release](https://github.com/george-coroi/tiny-isles/releases/latest).
-2. Right-click the zip and choose **Extract All**. The game will not run from inside the zip.
-3. Open the new folder and double-click **Tiny Isles**.
+1. Download **[Tiny-Isles-Setup.exe](https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe)**.
+2. Double-click it. The game installs in a few seconds and starts by itself.
+3. Next time, use the **Tiny Isles** icon on your Desktop or in the Start menu.
 
-Windows may say it "protected your PC". That is because the game is home-made and not signed (signing costs money). If you are happy to run it, choose **More info**, then **Run anyway**.
+Your browser or Windows may warn you about the file. That is because the game is home-made and not signed (signing costs money). If you are happy to run it, choose **Keep** in the browser, and **More info**, then **Run anyway** in Windows.
 
-You need 64-bit Windows 10 or 11. Nothing is installed, and the game saves itself on your own computer.
+You need 64-bit Windows 10 or 11. The game saves itself on your own computer. To remove it, use Settings, Apps; your save is kept.
 
 ## Controls
 
