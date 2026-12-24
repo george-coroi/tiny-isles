@@ -1,7 +1,7 @@
 // Props and wildlife: camp and wreck, boulders, crystals, beach finds, the reef, and some calm animals.
 // Everything is smooth shapes with a colour per vertex, merged into a handful of meshes.
 import * as THREE from 'three';
-import { material, col } from './look.js';
+import { material, col, alight } from './look.js';
 import { settle } from './critters.js';
 import { buildCritters } from './critterlook.js';
 import { ID as ISLE, HOME, LAVA, COLD } from './isles.js';
@@ -813,7 +813,7 @@ function flames(scene, at) {
   });
   const g = s.geometry(),
     rest = Float32Array.from(s.pos),
-    mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    mesh = new THREE.Mesh(g, alight(new THREE.MeshBasicMaterial({ vertexColors: true })));
   mesh.position.setFromMatrixPosition(at);
   mesh.position.y += 0.12;
   mesh.frustumCulled = false;
@@ -971,7 +971,7 @@ export class Zoo {
     this.geo = this.all.geometry();
     this.p = this.geo.attributes.position;
     this.n = this.geo.attributes.normal;
-    const m = (this.mesh = new THREE.Mesh(this.geo, material({ vertexColors: true })));
+    const m = (this.mesh = new THREE.Mesh(this.geo, material({ vertexColors: true }, { smooth: true })));
     m.castShadow = m.receiveShadow = true;
     m.frustumCulled = false;
     scene.add(m);

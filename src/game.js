@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, pixelPass, calmPass, HERO, FEET } from './look.js';
+import { U, pixelPass, calmPass, glowPass, HERO, FEET } from './look.js';
 import { ID, ISLES, HOME, LAVA, COLD } from './isles.js';
 import {
   MOUNTAIN,
@@ -244,7 +244,9 @@ const drizzle = buildRain(scene, bits),
 const RANGE = 220,
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, RANGE);
 const calm = calmPass(),
+  halo = glowPass(),
   plain = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+let effects = likes.effects;
 let turn = 0,
   grain = 1,
   most = 2; // samples across one pixel: more only while the view turns, fewer on a slow computer
@@ -289,6 +291,7 @@ function resize() {
   fine3 = null;
   grain = 1;
   plain.setSize(W, H);
+  halo.size(W, H);
   calm.uniforms.size.value.set(W, H);
   U.uSize.value.set(W, H);
   turn = 0;
@@ -696,6 +699,14 @@ function settingsList() {
       get: () => likes.shadows,
       set: set('shadows', (v) => {
         sun.castShadow = v;
+      }),
+    },
+    {
+      label: 'Extra light and shade',
+      note: () => 'Glow, dark corners, bright edges, dents and ripples. Turn it off on a slow computer.',
+      get: () => likes.effects,
+      set: set('effects', (v) => {
+        effects = v;
       }),
     },
     {
@@ -2641,6 +2652,11 @@ function draw(dt) {
   c.range.value = RANGE;
   c.calm.value = turn;
   c.fine.value = grain;
+  U.uFx.value = c.fx.value = effects ? 1 : 0;
+  c.ppu.value = U.uPpu.value;
+  // Gentle by day, a little more after dark and underground.
+  c.glow.value = 6 + 14 * Math.max(U.uNight.value, U.uCave.value, mine ? 1 : 0);
+  if (effects) c.tG.value = halo.draw(renderer, postCam, shot.texture, grain);
   renderer.setRenderTarget(plain);
   renderer.render(calm.scene, postCam);
   post.uniforms.calm.value = turn;
@@ -2730,6 +2746,7 @@ function drawHero(u, sa, sb, a, b) {
 }
 
 // Slow computers: bigger pixels first, then no shadows, rather than run like treacle.
+// Slow computers lose the extra effects first.
 let measured = 0,
   manual = false;
 function frame(now) {
@@ -2743,7 +2760,8 @@ function frame(now) {
     if (measured > 300 && lag > 0.03) {
       measured = 0;
       lag = 0;
-      if (coarse) sun.castShadow = false;
+      if (effects) effects = false;
+      else if (coarse) sun.castShadow = false;
       else {
         coarse = 1;
         resize();
@@ -2766,6 +2784,13 @@ if (!HOME || Object.keys(player.others).length) banner(ISLES[ID].name);
 if (returned === 'broken') say('I could not read your last save, so this is a fresh start.');
 // Handle for tests: tick(n) runs n frames by hand at exactly 60 a second.
 window.__isles = {
+  set effects(v) {
+    effects = v;
+  },
+  halo,
+  get effects() {
+    return effects;
+  },
   player,
   view,
   cam,

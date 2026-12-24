@@ -1,6 +1,6 @@
 // Draws the glow rocks, the glowstones that fall out, and loose bits: chips, splashes, sparkles.
 import * as THREE from 'three';
-import { material, col, U, COMMON } from './look.js';
+import { material, col, U, COMMON, alight } from './look.js';
 import { rocks, shards, HITS } from './glow.js';
 import { Shape, crystal, M, V, tones } from './life.js';
 import { gradient, height, noise, rng, CAVE } from './world.js';
@@ -183,7 +183,7 @@ export function buildGlow(scene, bits) {
       }
   }
   const gemGeo = gemShape.geometry(),
-    gemLook = new THREE.MeshBasicMaterial({ vertexColors: true }),
+    gemLook = alight(new THREE.MeshBasicMaterial({ vertexColors: true })),
     gems = Array.from({ length: 18 }, () => {
       const m = new THREE.Mesh(gemGeo, gemLook);
       m.castShadow = true;

@@ -1,6 +1,6 @@
 // What the player likes: sound, controls and picture. Kept apart from the saved game, so starting again does not lose it.
 const KEY = 'isles-settings',
-  START = { volume: 80, nature: 100, wheel: 'items', turn: 100, auto: true, shadows: true, chunky: false, gentle: false };
+  START = { volume: 80, nature: 100, wheel: 'items', turn: 100, auto: true, shadows: true, effects: true, chunky: false, gentle: false };
 export function readSettings(box) {
   const s = { ...START };
   try {

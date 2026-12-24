@@ -1,7 +1,7 @@
 // Everything about how it looks: colours, light, ground, water, leaves, and the final pixel-art pass.
 // Steady-picture rule: every texture and dot pattern is tied to the world, never to the screen, and things sway by whole pixels.
 import * as THREE from 'three';
-import { ICE, GN, HALF, RES, at, hollow, caveCeil, splat, CAVE, POND, stream } from './world.js';
+import { SPAWN, ICE, GN, HALF, RES, at, hollow, caveCeil, splat, CAVE, POND, stream } from './world.js';
 import { ID, LAVA, COLD, TINTS, LEAF_TINTS } from './isles.js';
 
 THREE.ColorManagement.enabled = false; // before any colour is made: the hex codes here are exactly what reaches the screen
@@ -159,6 +159,7 @@ export const U = {
   uWarm: { value: 0 },
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) }, // uLamps: where light falls at night, and how far
   uCut: { value: 99 },
+  uFx: { value: 1 }, // the extra light and shade, on or off
   uCave: { value: 0 },
   uOpen: { value: 0 },
   uWet: { value: 0 },
@@ -172,7 +173,7 @@ export const U = {
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uFx, uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -216,10 +217,24 @@ const SLABS = `vec4 pillars(vec2 p){
 const PART = `if (size.w < 1.5) { vec3 off = spot - uPlayer - vec3(0., .9, 0.); vec2 across = vec2(dot(off, uRight), dot(off, uUp)); float near = dot(off, cross(uRight, uUp));
         float keep = mix(1., smoothstep(1.3, 2.5, length(across)), step(1., near)); transformed = mix(spot, transformed, keep); if (keep < .02) transformed.y -= 500.; }`;
 
+// Normal mapping for wood, stone and cloth: small dents that catch the light. Fixed to the world, so only for things that stay put.
+const GRAINY = `if (uFx > .5) { vec3 g = floor(vW * 20.) / 20.; vec2 a = vec2(g.x * 5. + g.y * 3.4, g.z * 5. - g.y * 2.6); float h = vn(a); normal = normalize(normal + (viewMatrix * vec4(vec3(h - vn(a + vec2(.7, 0.)), (vn(a * 1.7 + 9.) - .5) * .5, h - vn(a + vec2(0., .7))) * .75, 0.)).xyz); }`;
 // Adds our extras to a standard three.js Lambert material (which supplies light and shadow).
 export function material(
   opts,
-  { vertexHead = '', vertex = '', world = '', after = '', head = '', cut = '', colour = '', bump = '', plain = false } = {},
+  {
+    vertexHead = '',
+    vertex = '',
+    world = '',
+    after = '',
+    head = '',
+    cut = '',
+    colour = '',
+    bump = '',
+    plain = false,
+    glows = !plain,
+    smooth = false,
+  } = {},
 ) {
   const m = new THREE.MeshLambertMaterial(opts);
   const patch = (s, depth) => {
@@ -244,14 +259,17 @@ export function material(
           '#include <color_fragment>',
           `#include <color_fragment>\n${plain ? '' : 'if (vW.y > uCut + .02) discard; if (uOpen > 0. && windowed(vW)) discard;'}\n${cut}\n${colour}`,
         )
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump}`)
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>\n${bump || (opts.vertexColors && !plain && !smooth ? GRAINY : '')}`,
+        )
         .replace(
           '#include <opaque_fragment>',
-          `${plain ? '' : 'outgoingLight = nightly(undersea(weather(outgoingLight, vW), vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`,
+          `${plain ? '' : 'outgoingLight = nightly(undersea(weather(outgoingLight, vW), vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>${glows && !opts.transparent ? '\ngl_FragColor.a = 1. - clamp(max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 1.3 - .25, 0., 1.);' : ''}`,
         );
   };
   m.onBeforeCompile = (s) => patch(s, false);
-  m.customProgramCacheKey = () => vertexHead + vertex + world + after + cut + colour + bump + plain;
+  m.customProgramCacheKey = () => vertexHead + vertex + world + after + cut + colour + bump + plain + glows + smooth;
   if (vertex || cut) {
     m.userData.depth = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
@@ -288,6 +306,7 @@ const ICY = `
       vec3 ice = mix(${v3('#6fa8c8')}, ${v3('#a4d2e2')}, step(.42, big * .6 + mid * .4)); ice = mix(ice, ${v3('#4f8bb2')}, smoothstep(3., 0., rim) * .35);
       ice = mix(ice, ${v3('#d6f0f6')}, step(a1, .022)); ice = mix(ice, ${v3('#c2e4ee')}, step(a2, .014) * step(.5, mid));
       ice = mix(ice, ${v3('#f2f8fb')}, step(.66, vn(q * vec2(.34, .8) + 33.) * .7 + small * .3 + smoothstep(${(ICE.r - 2).toFixed(1)}, ${ICE.r.toFixed(1)}, rim) * .3));
+      if (uFx > .5) ice = mix(ice, vec3(1.), step(.7, vn(q * vec2(.5, 1.6) + 60.)) * .22 + step(.8, vn(q * vec2(.5, 1.6) + 60.)) * .25);
       c = ice;
     }
 `;
@@ -332,10 +351,13 @@ export const terrainMaterial = () =>
     c *= mix(vec3(.50, .57, .68), vec3(1.), clamp(vInfo.y + (fine - .5) * .06, 0., 1.));   // tucked-in corners are darker
     c = mix(c, c * vec3(.76, .71, .68), isSand * (1. - steep) * step(vW.y + (small - .5) * .12, .24) * step(-.4, vW.y));     // wet sand
     float lake = step(length(vW.xz - vec2(${POND.x}., ${POND.z}.)), ${(POND.r + 2.5).toFixed(1)});   // beds are tinted here, so shallow water stays clear
+    // Wet sand shines in patches: the only ground that does, with the ice.
+    if (uFx > .5) { float wet = smoothstep(.42, .1, vW.y + (small - .5) * .1) * step(.02, vW.y) * isSand * (1. - steep) * (1. - lake), pool = vn(q * vec2(.9, .9) + 14.) * .7 + small * .3; c = mix(c, vec3(.80, .88, .88), wet * (step(.5, pool) * .1 + step(.6, pool) * .12)); }
     c = mix(c, shade(6., .72 + t * .25), step(vW.y, -.02) * (1. - lake) * .72);
     c = mix(c, shade(7., .5 + t * .3), step(vW.y, ${(POND.level - 0.08).toFixed(2)}) * lake * .75);
 ${COLD ? ICY : ''}    diffuseColor.rgb = mix(c, ${v3('#0d1120')}, step(.5, vCap));`,
       bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * hard); }
+    if (uFx > .5) { vec2 g = q * 1.9 + vec2(0., vn(q * .7) * 1.6), k = vec2(vn(g + vec2(.35, 0.)) - vn(g - vec2(.35, 0.)), vn(g + vec2(0., .35)) - vn(g - vec2(0., .35))); normal = normalize(normal - (viewMatrix * vec4(k.x, 0., k.y, 0.)).xyz * (1. - steep) * ${COLD ? '.22 * step(' + (ICE.r + 0.6).toFixed(1) + ', length(vW.xz - vec2(' + ICE.x.toFixed(1) + ', ' + ICE.z.toFixed(1) + ')))' : 'mix(.3, .62, max(isPath, isTop)) * mix(1., .75, isSand) * smoothstep(3., 10., length(vW.xz - vec2(' + (SPAWN.x + 3).toFixed(1) + ', ' + (SPAWN.z - 2).toFixed(1) + ')))'}); }   // low firelight would turn every dent into a stripe
     if (vCap > .5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);`,
     },
   );
@@ -502,6 +524,7 @@ export const waterMaterial = () =>
       float web = abs(vn(q * .95 + vec2(t * .10, t * .06)) - vn(q * .95 + vec2(-t * .06, t * .09) + 31.));
       float net = step(web, .035) * step(d, 1.7) * step(.12, d);
       c = mix(c, shade(6. + lake, min(.99, (tone + 1.5) / 6.)), net);
+      if (uFx > .5) { vec2 w = q * 1.7 + (n2 - .5) * .5; float a1 = abs(vn(w + vec2(t * .13, -t * .08)) - vn(w + vec2(-t * .09, t * .11) + 17.)), a2 = abs(vn(w * 1.9 + vec2(-t * .15, t * .1) + 40.) - vn(w * 1.9 + vec2(t * .1, t * .13) + 71.)), lit = smoothstep(2.4, .5, d) * step(.1, d); c = mix(c, min(c * 1.22 + .07, vec3(1.)), lit * max(step(a1, .05) * .85, step(a2, .035) * .5)); }
       // glints: short level dashes that come and go
       vec2 g = vec2(dot(q, uRight.xz) * 1.3, dot(q, vec2(-uRight.z, uRight.x)) * 2.4), id = floor(g), r = vec2(hash(id), hash(id + 9.));
       float life = fract(r.x * 9. + t * .16), open = sin(min(life / .22, 1.) * 3.1416) * .36;
@@ -531,6 +554,62 @@ export const waterMaterial = () =>
 // While the view turns, every pixel lands on a new bit of ground each frame, and fine texture boils like TV static.
 // So a turning frame is drawn with FINE x FINE samples in every pixel, and they are averaged here. Nothing is kept from the last frame: that left smears.
 // calm: 0 = the middle sample alone, exactly the still picture. 1 = the average.
+// For plain bright things such as flames: marks them as giving light.
+export const alight = (m) => {
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.;');
+  };
+  return m;
+};
+// Glow: whatever marked itself as giving light (see material) is shrunk to a quarter, blurred, and laid back over the picture by the pass below.
+export function glowPass() {
+  const make = (body, uniforms) => {
+      const m = new THREE.ShaderMaterial({
+          depthTest: false,
+          depthWrite: false,
+          uniforms,
+          vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
+          fragmentShader: body,
+        }),
+        s = new THREE.Scene();
+      s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m));
+      s.children[0].frustumCulled = false;
+      return { s, u: uniforms };
+    },
+    small = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType }),
+    a = small(),
+    b = small(),
+    pick = make(
+      `uniform sampler2D t; uniform int fine; void main(){ ivec2 p = ivec2(gl_FragCoord.xy) * 4 * fine; vec3 s = vec3(0.); for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) { vec4 c = texelFetch(t, p + ivec2(x, y) * fine, 0); float g = 1. - c.a;${LAVA ? ' g = max(g, smoothstep(.45, .8, c.r - c.b) * step(.62, c.r) * .5);' : ''} s += c.rgb * g; } gl_FragColor = vec4(s / 16., 1.); }`,
+      { t: { value: null }, fine: { value: 1 } },
+    ),
+    blur = make(
+      'uniform sampler2D t; uniform vec2 way; void main(){ vec3 s = vec3(0.); float n = 0.; for (int i = -9; i <= 9; i++) { float w = exp(-float(i * i) / 26.); s += texelFetch(t, clamp(ivec2(gl_FragCoord.xy + way * float(i)), ivec2(0), textureSize(t, 0) - 1), 0).rgb * w; n += w; } gl_FragColor = vec4(s / n, 1.); }',
+      { t: { value: null }, way: { value: new THREE.Vector2() } },
+    );
+  return {
+    size: (w, h) => [a, b].forEach((r) => r.setSize(Math.ceil(w / 4), Math.ceil(h / 4))),
+    draw(renderer, cam, picture, fine) {
+      pick.u.t.value = picture;
+      pick.u.fine.value = fine;
+      renderer.setRenderTarget(a);
+      renderer.render(pick.s, cam);
+      for (const [from, to, x, y] of [
+        [a, b, 1, 0],
+        [b, a, 0, 1],
+        [a, b, 2, 0],
+        [b, a, 0, 2],
+      ]) {
+        blur.u.t.value = from.texture;
+        blur.u.way.value.set(x, y);
+        renderer.setRenderTarget(to);
+        renderer.render(blur.s, cam);
+      }
+      return a.texture;
+    },
+    a,
+  };
+}
 export function calmPass() {
   const m = new THREE.ShaderMaterial({
     depthTest: false,
@@ -542,16 +621,35 @@ export function calmPass() {
       range: { value: 1 },
       calm: { value: 0 },
       fine: { value: 1 },
+      tG: { value: null },
+      ppu: { value: 24 },
+      fx: { value: 0 }, // the extra light and shade, on or off
+      glow: { value: 0 },
     },
     vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform sampler2D tC, tD; uniform vec2 size; uniform float range, calm; uniform int fine;
+    fragmentShader: `uniform sampler2D tC, tD, tG; uniform vec2 size; uniform float range, calm, ppu, fx, glow; uniform int fine;
     ivec2 mid(ivec2 p){ return clamp(p, ivec2(0), ivec2(size) - 1) * fine + fine / 2; }
     float D(ivec2 p){ return texelFetch(tD, mid(p), 0).r * range; }
+    vec3 at(ivec2 p){ return vec3(vec2(p) / ppu, -D(p)); }
+    // How shut in a spot is by what stands round it: darker where things meet. Always the same sixteen places, so it never crawls.
+    float creases(ivec2 p){
+      vec3 o = at(p), l = o - at(p - ivec2(1,0)), r = at(p + ivec2(1,0)) - o, b = o - at(p - ivec2(0,1)), t = at(p + ivec2(0,1)) - o;
+      vec3 n = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t)); float shut = 0.;
+      for (int i = 0; i < 16; i++) { float a = float(i) * 2.4, far = (.08 + .042 * float(i)) * ppu; vec3 v = at(p + ivec2(floor(vec2(cos(a), sin(a)) * far + .5))) - o; float d = length(v), up = dot(v, n) / max(d, .001); shut += step(.2, up) * up * max(0., 1. - d / 1.05); }
+      return 1. - min(shut / 16. * 2.1, .42); }
     void main(){
       ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = texelFetch(tC, mid(p), 0).rgb;
       if (calm > .01 && fine > 1) { vec3 all = vec3(0.); for (int x = 0; x < fine; x++) for (int y = 0; y < fine; y++) all += texelFetch(tC, p * fine + ivec2(x, y), 0).rgb; c = mix(c, all / float(fine * fine), calm); }
       float d = D(p), h = D(p + ivec2(1,0)) + D(p - ivec2(1,0)) - 2.*d, v = D(p + ivec2(0,1)) + D(p - ivec2(0,1)) - 2.*d, e = max(h, v);
-      gl_FragColor = vec4(e > .7 ? c * mix(vec3(.46,.53,.64), vec3(.62,.68,.76), calm) : e > .13 && e < .55 ? c * (1.12 - .06 * calm) + .015 : c, 1.);
+      c = e > .7 ? c * mix(vec3(.46,.53,.64), vec3(.62,.68,.76), calm) : e > .13 && e < .55 ? c * (1.12 - .06 * calm) + .015 : c;
+      if (fx > .5) {
+        float shut = creases(p); c *= mix(vec3(shut), vec3(1.), vec3(0., .06, .14));
+        // A bright edge on the side the light comes from. Leaves get less of it, or every blade would have one.
+        float edge = max(step(.45, D(p + ivec2(0,1)) - d), .8 * step(.45, D(p - ivec2(1,0)) - d)), leafy = step(max(c.r, c.b * 1.1), c.g) * step(.05, c.g);
+        c = mix(c, min(c * 1.3 + vec3(.24, .21, .15) * (.3 + dot(c, vec3(.5))), vec3(1.)), edge * mix(.8, .22, leafy) * (1. - calm * .5));
+        vec3 g = .36 * (1. - exp(-texture2D(tG, gl_FragCoord.xy / size).rgb * glow)); c = 1. - (1. - min(c, vec3(1.))) * (1. - g);   // it levels off, so nothing is ever washed out
+      }
+      gl_FragColor = vec4(c, 1.);
     }`,
   });
   const scene = new THREE.Scene();
