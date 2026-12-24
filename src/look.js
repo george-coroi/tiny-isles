@@ -306,11 +306,11 @@ export const terrainMaterial = () =>
     vec3 N = normalize(vN);
     vec2 q = floor(vW.xz * ${GRAIN}.) / ${GRAIN}.;
     float fine = hash(q * ${GRAIN}.), big = vn(q * .2 + 3.), mid = vn(q * 1.05), small = vn(q * 3.1 + 20.);
-    vec2 j = vec2(vn(q * 2.3 + 9.), vn(q * 2.3 + 51.)) - .5 + (vec2(fine, hash(q * ${GRAIN}. + 7.)) - .5) * .45;   // ragged borders
+    vec2 j = vec2(vn(q * 2.3 + 9.), vn(q * 2.3 + 51.)) - .5 + (vec2(fine, hash(q * ${GRAIN}. + 7.)) - .5) * ${COLD ? '.1' : '.45'};   // ragged borders
     vec4 s = textureLod(uSplat, mapUv(vW.xz + j * 1.1), 0.);
     float isSand = step(.5, s.r), isPath = step(.5, s.b) * (1. - isSand), isTop = step(.55, s.a);
     float row = mix(mix(mix(mix(1., 2., step(.5, s.g)), 3., isPath), 4., isTop), 0., isSand);
-    float t = big * .46 + mid * .34 + small * .2 + (fine - .5) * .2;
+    float t = big * .46 + mid * .34 + small * ${COLD ? '.1' : '.2'} + (fine - .5) * ${COLD ? '.04' : '.2'}${COLD ? ' + .05' : ''};
     // sand: wind ripples and scattered grit. path: pebbles. grass: blades catch the light in little dashes
     float drift = q.x * .55 + q.y * .35 + big * 5.;
     float ripple = smoothstep(.72, .98, sin(drift * 3.1)) * smoothstep(.35, .6, mid);

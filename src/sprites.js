@@ -1,6 +1,7 @@
 // Every leaf, blade and flower is painted here, dot by dot, into one sheet. Red = tone 0-7, green = use the plant's second colour.
 import * as THREE from 'three';
 import { rng } from './world.js';
+import { COLD } from './isles.js';
 
 const SIZE = 512,
   data = new Uint8Array(SIZE * SIZE * 4),
@@ -323,6 +324,38 @@ paint('bananas', 14, 13, (d) =>
   }),
 );
 times(4, () => paint('litter', 12, 7, (d) => times(3, () => leaf(d, 2 + r() * 8, 2 + r() * 3, r() * 3, 2.2, 1, 3 + r() * 2))));
+
+// Pine branches: one ring of the tree seen from above and in front. Drooping boughs with snow on their backs and dark needles at the tips.
+export const TIERS = [14, 20, 28, 36, 46, 56, 68, 80];
+if (COLD)
+  for (const wide of TIERS)
+    times(2, () =>
+      paint('tier' + wide, wide, Math.round(wide * 0.62) + 5, (d, w, h) => {
+        const n = Math.max(3, Math.round(w / 10)) | 1,
+          mid = (n - 1) / 2,
+          boughs = Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.abs(b - mid) - Math.abs(a - mid)); // the front ones last
+        for (const i of boughs) {
+          const f = (i - mid) / mid,
+            tx = w / 2 + f * (w / 2 - 3),
+            ty = h - 4 - Math.pow(Math.abs(f), 1.6) * h * 0.34 - r() * 2,
+            fat = (w / n) * 0.86,
+            snow = 0.5 + r() * 0.24,
+            light = f < 0.1 ? 0.5 : -0.35;
+          for (let k = 0; k <= h * 2; k++) {
+            const t = k / (h * 2),
+              x = w / 2 + (tx - w / 2) * t,
+              y = 1 + (ty - 1) * Math.pow(t, 1.12),
+              half = fat * (t < 0.74 ? 0.3 + t * 0.95 : (1 - t) * 3.85) + 0.4;
+            for (let q = -Math.ceil(half); q <= half; q++) {
+              const u = q / half,
+                white = t > 0.04 && t < snow && u < 0.55;
+              d(x + q, y + 1.4, 0.6);
+              d(x + q, y, white ? 5.9 + (u < 0 ? 0.6 : 0) + light : u > 0.6 ? 1 : 2.6 + light + (u < -0.2 ? 0.8 : 0));
+            }
+          }
+        }
+      }),
+    );
 
 export const sheet = (() => {
   const t = new THREE.DataTexture(data, SIZE, SIZE);

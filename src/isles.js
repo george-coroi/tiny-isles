@@ -16,8 +16,8 @@ export const ID = Object.hasOwn(ISLES, asked ?? '') ? asked : 'home',
 export const LEAF_TINTS = {
   pine: {
     broad: ['#0e2026', '#153238', '#1e4644', '#2c5d50', '#4b7d6a', '#a3c4cc', '#e2eff5', '#ffffff'], // pine needles, with snow on the bright side
-    grass: ['#33403f', '#465651', '#5f6f62', '#828d72', '#a8ab84', '#c8c69c', '#e2debc', '#f6f4e4'],
-    wild: ['#25383a', '#345049', '#4a6858', '#688468', '#8ea082', '#b4be9e', '#d6dcc6', '#f2f6ee'],
+    grass: ['#5c6a6a', '#728078', '#8a9684', '#a1aa92', '#b7bda4', '#cbcfb8', '#dcdfcd', '#ebede0'],
+    wild: ['#4c5e5e', '#5e726c', '#738878', '#8a9c88', '#a2b09a', '#b9c3ae', '#cfd6c4', '#e2e7da'],
   },
 };
 // Ground colours that differ from Home, dark to light.

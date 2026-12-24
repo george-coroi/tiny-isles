@@ -31,7 +31,7 @@ import {
 } from './world.js';
 import { trees, fruit, solidAt } from './trees.js';
 import { cardMaterial, frondMaterial, woodMaterial, ROW, col } from './look.js';
-import { ART, sheet, DOTS } from './sprites.js';
+import { ART, sheet, DOTS, TIERS } from './sprites.js';
 
 export const SUN = new THREE.Vector3(-0.52, 0.7, 0.62).normalize();
 const TAU = Math.PI * 2,
@@ -268,47 +268,23 @@ export function buildPlants(scene) {
       bend = small ? 0.22 : 0.04,
       at = (f) => [t.x + Math.cos(a) * bend * f * f * t.h, t.y + t.h * f, t.z + Math.sin(a) * bend * f * f * t.h],
       w = small ? 0.09 : 0.21,
-      tiers = small ? 4 : Math.round(3.5 + t.h * 0.62),
-      wide = small ? 0.42 + t.h * 0.16 : 0.95 + t.h * 0.12;
+      tiers = small ? 4 : Math.round(3 + t.h * 0.7),
+      wide = small ? 0.36 + t.h * 0.13 : 0.86 + t.h * 0.1;
     tube([[t.x, t.y - 0.3, t.z], at(0.35), at(0.89)], [w * 1.3, w, 0.04], '#2c2228', '#80604c', { phase: ph, sway: small ? 0.5 : 0.7 });
     for (let i = 0; i < tiers; i++) {
-      const f = i / (tiers - 0.3),
-        q = at((small ? 0.25 : 0.2) + (small ? 0.68 : 0.74) * f),
-        L = wide * Math.pow(1 - f, 0.75) + 0.3,
-        n = Math.max(5, Math.round(small ? 5 : 5 + L * 2.2)),
-        turn = r() * TAU;
-      for (let k = 0; k < n; k++) {
-        if (small && r() < 0.18) continue;
-        blade(q[0], q[1], q[2], turn + (k / n) * TAU + (r() - 0.5) * 0.2, {
-          L: L * (0.88 + r() * 0.26),
-          W: 0.24 + L * 0.13,
-          rise: 0.1 + L * 0.1,
-          drop: 0.18 + L * 0.42,
-          fold: 0.5,
-          art: 'fern',
-          row: 'broad',
-          tone: T + 0.55 + f * 1.1 + (r() - 0.5) * 1.5,
-          phase: ph,
-          sway: small ? 0.5 : 0.7,
-          seg: 3,
-        });
-      }
-    }
-    const top = at(0.87);
-    for (let k = 0; k < 4; k++)
-      blade(top[0], top[1], top[2], ph + k * 1.57, {
-        L: small ? 0.22 : 0.34,
-        W: 0.13,
-        rise: small ? 0.32 : 0.6,
-        drop: 0.2,
-        fold: 0.6,
-        art: 'fern',
+      const f = i / (tiers - 1),
+        q = at((small ? 0.42 : 0.36) + 0.64 * f),
+        dots = (wide * (1 - f * 0.86) + 0.12) * 2 * DOTS * (small ? 0.8 + r() * 0.35 : 0.95 + r() * 0.1),
+        size = TIERS.reduce((m, v) => (Math.abs(v - dots) < Math.abs(m - dots) ? v : m));
+      crown.add('tier' + size, r, q[0], q[1], q[2], {
+        base: 1,
+        sway: small ? 0.5 : 0.7,
         row: 'broad',
-        tone: T + 1.9,
+        tone: T * 0.8,
         phase: ph,
-        sway: 0.7,
-        seg: 3,
+        near: 0.1,
       });
+    }
   };
   const draw = {
     pine: (t, T, ph) => conifer(t, T, ph, false),
