@@ -289,7 +289,16 @@ export function stepWild(dt, p, night, r = Math.random) {
       vz = gz - o.z;
       const far = hyp(vx, vz);
       pace = follow ? (far > 0.5 ? clamp(far * 1.8, 1, 7) : 0) : far > 9 ? 2.4 : far > 0.5 ? 1 : 0; // friends keep up, even when he runs
-      if (far < 1.6 && !follow) {
+      // Calves chase about while the others eat.
+      if (small && !follow && wild.calm > 0.1) {
+        o.romp = (o.romp ?? 5) - dt;
+        if (o.romp < 0) {
+          const a = o.romp * 1.9 + o.phase;
+          [vx, vz, pace] = [Math.cos(a) * 2 + vx * 0.25, Math.sin(a) * 2 + vz * 0.25, 4.2];
+          if (o.romp < -4) o.romp = 8 + r() * 14;
+        }
+      }
+      if (far < 1.6 && !follow && !(o.romp < 0)) {
         o.eating = q.l > ROOTS;
         if (o.eating) q.l = Math.max(ROOTS, q.l - (small ? 0.4 : 1) * EATS * d);
         dung(q, d);

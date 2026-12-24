@@ -2,6 +2,8 @@
 // Everything is smooth shapes with a colour per vertex, merged into a handful of meshes.
 import * as THREE from 'three';
 import { material, col } from './look.js';
+import { settle } from './critters.js';
+import { buildCritters } from './critterlook.js';
 import { ID as ISLE, HOME, LAVA, COLD } from './isles.js';
 import {
   MOUNTAIN,
@@ -1051,7 +1053,7 @@ const wing = (inner, outer, paintIn, paintOut) =>
     ),
   );
 
-function animals(scene, r, perches) {
+function animals(scene, r) {
   const zoo = new Zoo(),
     near = (a, p, d = 45) => Math.abs(a.x - p.x) < d && Math.abs(a.z - p.z) < d;
   // A smooth loop round the island at a set distance from the coast.
@@ -1070,479 +1072,6 @@ function animals(scene, r, perches) {
       return [Math.cos(a) * d, Math.sin(a) * d];
     };
   };
-
-  // Crabs: sidle about, run from the player, dig in, peep out again.
-  // Facing +z. A wide flat shell with a point at each side, eyes on stalks, big curved pincers and thin arched legs.
-  const crabKind = (dark, mid, light, pale) => {
-    const T = tones(dark, mid, light),
-      P = tones(mid, pale, '#fff6e6'),
-      INK = col('#1c1622'),
-      side = (f) => [1, -1].map(f);
-    const body = new Shape().add(ball(16, 9), M(0, 0.23, -0.02, 0.1, 0, 0, 0.37, 0.125, 0.245), (l, n) =>
-      n.y < -0.25
-        ? P(0.6)
-        : T(
-            0.3 +
-              n.y * 0.42 +
-              l.z * 0.12 +
-              (Math.abs(Math.hypot(l.x * 1.3, l.z + 0.3) - 0.5) < 0.09 ? -0.2 : 0) +
-              (Math.hypot(Math.abs(l.x) - 0.45, l.z - 0.25) < 0.17 ? 0.38 : 0),
-          ),
-    );
-    for (const s of [1, -1])
-      body
-        .add(
-          tube(
-            [
-              [s * 0.29, 0.24, 0.04],
-              [s * 0.37, 0.25, 0.09],
-              [s * 0.45, 0.27, 0.16],
-            ],
-            [0.09, 0.055, 0.008],
-            6,
-          ),
-          ID,
-          (l, n) => T(0.45 + n.y * 0.3),
-        )
-        .add(
-          tube(
-            [
-              [s * 0.1, 0.28, 0.16],
-              [s * 0.115, 0.4, 0.215],
-            ],
-            [0.034, 0.028],
-            6,
-          ),
-          ID,
-          T(0.55).clone(),
-        )
-        .add(ball(9, 7), M(s * 0.12, 0.455, 0.225, 0, 0, 0, 0.078, 0.084, 0.074), col('#fffaf0'))
-        .add(ball(7, 6), M(s * 0.115, 0.462, 0.272, 0, 0, 0, 0.042, 0.055, 0.038), INK);
-    body.add(
-      tube(
-        [
-          [-0.06, 0.2, 0.215],
-          [0, 0.185, 0.225],
-          [0.06, 0.2, 0.215],
-        ],
-        [0.012, 0.016, 0.012],
-        5,
-      ),
-      ID,
-      INK,
-    );
-    const legs = side((s) =>
-      new Shape().add(
-        tube(
-          [
-            [0, 0, 0],
-            [s * 0.13, 0.13, 0],
-            [s * 0.25, 0.1, 0],
-            [s * 0.33, -0.05, 0],
-            [s * 0.37, -0.2, 0],
-          ],
-          [0.042, 0.046, 0.038, 0.027, 0.007],
-          6,
-        ),
-        ID,
-        (l) =>
-          Math.abs(l.x) > 0.325
-            ? T(0).clone().multiplyScalar(0.6)
-            : T(0.62 - Math.abs(l.x) * 0.9 + (Math.abs(Math.abs(l.x) - 0.2) < 0.03 ? 0.3 : 0)),
-      ),
-    );
-    // An arm, a fat palm, and two fingers that nearly meet. The right one is the bigger.
-    const claws = side((s) => {
-      const k = s > 0 ? 1.16 : 0.94,
-        c = new Shape(),
-        at = M(s * 0.17, 0.05, 0.13, 0, -s * 0.3, s * 0.12, k),
-        paint = (l, n) => T(0.42 + n.y * 0.35 + l.z * 0.25);
-      c.add(
-        tube(
-          [
-            [0, 0, 0],
-            [s * 0.12, 0.05, 0.02],
-            [s * 0.17, 0.05, 0.12],
-          ],
-          [0.045, 0.05, 0.05],
-          6,
-        ),
-        ID,
-        T(0.35).clone(),
-      ).add(ball(11, 8), rel(at, 0, 0.02, 0.09, 0, 0, 0, 0.115, 0.1, 0.13), paint);
-      const finger = (pts, r) => c.add(tube(pts, r, 6), at, (l) => (l.z > 0.27 ? P(0.8) : l.z > 0.21 ? P(0.35) : T(0.6)));
-      finger(
-        [
-          [s * 0.06, 0.02, 0.17],
-          [s * 0.115, 0.025, 0.25],
-          [s * 0.085, 0.03, 0.33],
-          [s * 0.02, 0.03, 0.375],
-        ],
-        [0.06, 0.05, 0.035, 0.008],
-      );
-      finger(
-        [
-          [-s * 0.055, 0.02, 0.17],
-          [-s * 0.085, 0.03, 0.23],
-          [-s * 0.065, 0.03, 0.3],
-          [-s * 0.015, 0.03, 0.335],
-        ],
-        [0.045, 0.038, 0.026, 0.007],
-      );
-      return c;
-    });
-    return { body, legs, claws };
-  };
-  const crabs = [],
-    CRABS = [
-      crabKind('#8f1f22', '#dc4028', '#ff8a4a', '#ffd9a8'),
-      crabKind('#9a4a1e', '#ee8a34', '#ffd070', '#fff0cc'),
-      crabKind('#26407a', '#3f86c4', '#8fdcdc', '#ffd9a8'),
-    ];
-  for (let n = 0; n < (COLD ? 0 : 8); n++) {
-    let x,
-      z,
-      tries = 0;
-    do {
-      const a = n < 4 ? 0.45 + n * 0.21 : r() * TAU;
-      let k = 80;
-      const c = 2.2 + r() * 3;
-      while (inland(Math.cos(a) * k, Math.sin(a) * k) < c) k -= 0.2;
-      x = Math.cos(a) * k;
-      z = Math.sin(a) * k;
-    } while (++tries < 20 && boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 1));
-    crabs.push({
-      x,
-      z,
-      home: [x, z],
-      y: height(x, z),
-      nx: 0,
-      nz: 0,
-      dir: r() * TAU,
-      goal: 0,
-      face: r() * TAU,
-      side: 1,
-      speed: 0,
-      dug: 0,
-      state: 'idle',
-      wait: r() * 4,
-      phase: r() * 6,
-      size: 0.95 + r() * 0.3,
-      ...((k) => ({
-        body: zoo.part(k.body),
-        claws: k.claws.map((c) => zoo.part(c)),
-        legs: [0, 1, 2, 3, 4, 5].map((i) => zoo.part(k.legs[i % 2])),
-      }))(CRABS[[0, 1, 0, 2, 0, 1, 2, 0][n]]),
-    });
-  }
-  const head = (c, to, state, wait) => {
-    c.goal = to;
-    c.state = state;
-    c.wait = wait;
-    c.side = Math.abs(turn(c.face, to + Math.PI / 2)) < Math.PI / 2 ? 1 : -1;
-  };
-  function crab(c, dt, player, time) {
-    const dx = c.x - player.x,
-      dz = c.z - player.z,
-      d = Math.hypot(dx, dz),
-      home = Math.atan2(c.home[0] - c.x, c.home[1] - c.z);
-    c.wait -= dt;
-    if (c.state === 'hide') {
-      if (d < 6) c.wait = Math.max(c.wait, 3.5);
-      if (c.wait <= 0) {
-        c.state = 'idle';
-        c.wait = 2.5;
-      }
-    } else if (d < 4 && c.state !== 'flee') {
-      const [gx, gz] = gradient(c.x, c.z, bare, 1),
-        g = Math.hypot(gx, gz) || 1,
-        s = dx * -gz + dz * gx > 0 ? 1 : -1;
-      head(c, Math.atan2((dx / d) * 0.35 - (gz / g) * s, (dz / d) * 0.35 + (gx / g) * s), 'flee', 1 + r() * 0.7);
-    } // along the shore, not into the sea
-    else if (c.wait <= 0) {
-      if (c.state === 'flee') {
-        c.state = 'hide';
-        c.wait = 6;
-      } else if (c.state === 'walk') {
-        c.state = 'idle';
-        c.wait = 2 + r() * 5;
-      } else head(c, Math.hypot(c.home[0] - c.x, c.home[1] - c.z) > 3.5 ? home : r() * TAU, 'walk', 1.4 + r() * 2.2);
-    }
-    const pace = c.state === 'flee' ? 3.3 : c.state === 'walk' ? 0.6 : 0;
-    c.speed += (pace - c.speed) * ease(dt, 6);
-    c.dir += turn(c.dir, c.goal) * ease(dt, c.speed > 1 ? 9 : 4);
-    const nx = c.x + Math.sin(c.dir) * c.speed * dt,
-      nz = c.z + Math.cos(c.dir) * c.speed * dt,
-      ax = c.x + Math.sin(c.dir) * 0.5,
-      az = c.z + Math.cos(c.dir) * 0.5,
-      h = height(ax, az);
-    if (h > 0.12 && h < 1.5 && Math.abs(h - c.y) < 0.45) {
-      c.x = nx;
-      c.z = nz;
-    } else if (c.state === 'flee') {
-      c.state = 'hide';
-      c.wait = 6;
-    } else if (c.state === 'walk') head(c, home, 'walk', 1.5);
-    c.face += turn(c.face, c.goal + (c.side * Math.PI) / 2) * ease(dt, c.speed > 0.05 ? 6 : 0);
-    const [gx, gz] = gradient(c.x, c.z),
-      k = ease(dt, 10);
-    c.nx += (-gx - c.nx) * k;
-    c.nz += (-gz - c.nz) * k;
-    c.y += (height(c.x, c.z) - c.y) * ease(dt, 20);
-    c.dug += ((c.state === 'hide' ? (d < 3.5 ? 1 : 0.72) : 0) - c.dug) * ease(dt, c.state === 'hide' ? 5 : 2);
-    c.phase += c.speed * dt * 7;
-    root.compose(
-      P1.set(c.x, c.y - c.dug * 0.58 * c.size, c.z),
-      Q.setFromUnitVectors(UP, P2.set(c.nx, 1, c.nz).normalize()).multiply(Q2.setFromAxisAngle(UP, c.face)),
-      S1.setScalar(c.size),
-    );
-    zoo.write(c.body, root);
-    const busy = Math.min(1, c.speed * 0.8),
-      up = c.state === 'flee' || c.state === 'hide' ? 0.5 : 0;
-    c.raise = (c.raise || 0) + (up - (c.raise || 0)) * ease(dt, 6);
-    const wave = (1 - busy) * smooth(0.75, 0.95, Math.sin(time * 0.5 + c.size * 40)) * (0.55 + Math.sin(time * 4) * 0.35);
-    c.claws.forEach((p, i) => {
-      const s = i ? -1 : 1;
-      add(zoo, root, p, s * 0.24, 0.22, 0.13, -c.raise - 0.12 - (i ? 0 : wave), s * 0.12, 0);
-    });
-    c.legs.forEach((p, i) => {
-      const s = i % 2 ? -1 : 1,
-        row = (i >> 1) - 1;
-      add(
-        zoo,
-        root,
-        p,
-        s * 0.26,
-        0.2,
-        row * 0.13 - 0.06,
-        0,
-        -s * row * 0.5,
-        s * Math.sin(c.phase + row * 2.1 + (s > 0 ? 0 : 1.6)) * 0.32 * busy,
-      );
-    });
-  }
-
-  // Macaws: perch, look about, and glide off to another perch when you come close.
-  const COATS = [
-    {
-      back: tones('#a3221f', '#d8342a', '#f0603f'),
-      belly: col('#e2452f'),
-      inner: tones('#2f66c4', '#f3bb35', '#d8342a'),
-      outer: tones('#2a55b0', '#3f86d8'),
-      tail: tones('#2f66c4', '#d8342a'),
-    },
-    {
-      back: tones('#1d5fae', '#2f8fd6', '#58b6e6'),
-      belly: col('#f6b52e'),
-      inner: tones('#1d4f9e', '#2f8fd6', '#46a8de'),
-      outer: tones('#1d4f9e', '#2f6fc0'),
-      tail: tones('#1d4f9e', '#2f8fd6'),
-    },
-    {
-      back: tones('#2c7a35', '#49a83f', '#86cc4d'),
-      belly: col('#9fd552'),
-      inner: tones('#2a62b8', '#49a83f', '#86cc4d'),
-      outer: tones('#2c7a35', '#2a62b8'),
-      tail: tones('#d8483a', '#49a83f'),
-    },
-  ].map((c) => ({
-    body: new Shape().add(ball(10, 7), M(0, 0, 0, 0, 0, 0, 0.16, 0.165, 0.29), (l, n) => (l.y < -0.1 ? c.belly : c.back(0.35 + n.y * 0.5))),
-    head: new Shape()
-      .add(ball(8, 6), M(0, 0.05, 0.08, 0, 0, 0, 0.14, 0.14, 0.15), (l, n) => c.back(0.5 + n.y * 0.5))
-      .add(ball(6, 5), M(0, 0.0, 0.225, 0.5, 0, 0, 0.06, 0.09, 0.075), col('#2a2530'))
-      .add(ball(6, 4), M(0.075, 0.03, 0.13, 0, 0, 0, 0.075, 0.07, 0.075), col('#fff4e2'))
-      .add(ball(6, 4), M(-0.075, 0.03, 0.13, 0, 0, 0, 0.075, 0.07, 0.075), col('#fff4e2')),
-    tail: new Shape().add(ball(6, 5), M(0, 0, -0.33, 0, 0, 0, 0.085, 0.045, 0.38), (l) => c.tail(l.z * 0.5 + 0.5)),
-    wings: wing(
-      [
-        [-0.02, 0.1],
-        [0.2, 0.14],
-        [0.36, 0.12],
-        [0.37, -0.18],
-        [0.18, -0.22],
-        [-0.02, -0.18],
-      ],
-      [
-        [-0.03, 0.12],
-        [0.2, 0.1],
-        [0.42, 0],
-        [0.5, -0.12],
-        [0.34, -0.2],
-        [0.16, -0.22],
-        [-0.03, -0.18],
-      ],
-      (x, z) => c.inner(z * 3 + 0.65),
-      (x) => c.outer(x * 2),
-    ),
-  }));
-  const parrots = [];
-  for (let n = 0; n < (COLD ? 0 : 6); n++) {
-    const c = COATS[[0, 1, 0, 1, 2, 0][n]],
-      at = n ? perches.filter((p) => !p.used).sort((a, b) => a.order - b.order)[n < 3 ? 0 : 2 + n * 3] : perches[0];
-    at.used = true;
-    parrots.push({
-      perch: at,
-      x: at.x,
-      y: at.y + 0.32,
-      z: at.z,
-      yaw: r() * TAU,
-      pitch: -0.72,
-      bank: 0,
-      fold: 1,
-      amp: 0,
-      phase: r() * 6,
-      look: 0,
-      gaze: 0,
-      wait: r() * 3,
-      body: zoo.part(c.body),
-      head: zoo.part(c.head),
-      tail: zoo.part(c.tail),
-      wings: c.wings.map((w) => w.map((s) => zoo.part(s))),
-    });
-  }
-  function takeOff(p, player) {
-    const free = perches.filter((q) => !q.used && Math.hypot(q.x - player.x, q.z - player.z) > 11 && Math.hypot(q.x - p.x, q.z - p.z) < 48);
-    if (!free.length) return;
-    const to = free[Math.floor(r() * free.length)];
-    p.perch.used = false;
-    to.used = true;
-    p.perch = to;
-    const a = V(p.x, p.y, p.z),
-      d = V(to.x, to.y + 0.32, to.z),
-      run = Math.hypot(d.x - a.x, d.z - a.z);
-    let top = 0;
-    for (let k = 1; k < 12; k++) top = Math.max(top, bare(a.x + ((d.x - a.x) * k) / 12, a.z + ((d.z - a.z) * k) / 12));
-    const y = Math.max((top + 6.5 - (a.y + d.y) / 8) / 0.75, a.y + 3, d.y + 3),
-      away = Math.atan2(a.x - player.x, a.z - player.z),
-      k = Math.min(9, run * 0.35);
-    cries.push({ x: p.x, z: p.z });
-    p.path = [
-      a,
-      V(a.x + Math.sin(away) * k, y, a.z + Math.cos(away) * k),
-      V(d.x - ((d.x - a.x) / run) * k * 0.8, y, d.z - ((d.z - a.z) / run) * k * 0.8),
-      d,
-    ];
-    p.t = 0;
-    p.time = (run + (y - a.y)) / 6 + 0.8;
-  }
-  const curve = (o, [a, b, c, d], t) => {
-    const s = 1 - t;
-    return o
-      .set(0, 0, 0)
-      .addScaledVector(a, s * s * s)
-      .addScaledVector(b, 3 * s * s * t)
-      .addScaledVector(c, 3 * s * t * t)
-      .addScaledVector(d, t * t * t);
-  };
-  function parrot(p, dt, player, time) {
-    if (!p.path && Math.hypot(p.x - player.x, p.z - player.z) < 5 && Math.abs(p.y - player.y) < 6) takeOff(p, player);
-    let fold = 1,
-      pitch = -0.72,
-      bank = 0,
-      amp = 0;
-    if (p.path) {
-      p.t = Math.min(1, p.t + dt / p.time);
-      const u = p.t * p.t * (3 - 2 * p.t);
-      curve(P2, p.path, u);
-      curve(P3, p.path, Math.min(1, u + 0.02)).sub(P2);
-      p.x = P2.x;
-      p.y = P2.y;
-      p.z = P2.z;
-      const flat = Math.hypot(P3.x, P3.z),
-        t = p.t * p.time,
-        left = p.time - t;
-      if (flat > 1e-3) {
-        const want = turn(p.yaw, Math.atan2(P3.x, P3.z));
-        p.yaw += want * ease(dt, 5);
-        bank = clamp(-want * 1.2, -0.6, 0.6);
-        pitch = left < 0.9 ? -0.5 : clamp(-Math.atan2(P3.y, flat) * 0.6, -0.6, 0.45);
-      }
-      fold = left < 0.15 ? 1 : 0;
-      amp = t < 1.5 || left < 1 ? 0.7 : 0.1 + 0.45 * smooth(0.1, 0.8, Math.sin(time * 0.9)); // flap away, then mostly glide
-      if (p.t >= 1) p.path = null;
-    } else {
-      p.wait -= dt;
-      if (p.wait < 0) {
-        p.wait = 1.5 + r() * 4;
-        p.look = (r() - 0.5) * 1.9;
-      }
-    }
-    p.gaze += ((p.path ? 0 : p.look) - p.gaze) * ease(dt, 4);
-    p.fold += (fold - p.fold) * ease(dt, 7);
-    p.pitch += (pitch - p.pitch) * ease(dt, 5);
-    p.bank += (bank - p.bank) * ease(dt, 4);
-    p.amp += (amp - p.amp) * ease(dt, 4);
-    p.phase += dt * TAU * 2.3;
-    const flap = Math.sin(p.phase) * p.amp,
-      late = Math.sin(p.phase - 0.9) * p.amp;
-    set(root, p.x, p.y - flap * 0.05, p.z, p.pitch, p.yaw, p.bank, 1.35);
-    zoo.write(p.body, root);
-    add(zoo, root, p.head, 0, 0.07, 0.2, -p.pitch * 0.85, p.gaze, 0);
-    add(zoo, root, p.tail, 0, 0, -0.22, p.fold * 0.5, 0, 0);
-    wings(zoo, p, 0.11, 0.07, 0.1, 0.34, 0.14 + flap, late * 0.8 - 0.08, p.fold);
-  }
-
-  // Gulls: wide lazy circles.
-  const WHITE = tones('#cfd8dc', '#ffffff'),
-    GREY = tones('#8c9aa6', '#b9c4cb');
-  const gullBody = new Shape()
-    .add(ball(8, 6), M(0, 0, 0, 0, 0, 0, 0.14, 0.13, 0.36), (l, n) => WHITE(0.6 + n.y * 0.4))
-    .add(ball(6, 5), M(0, 0.05, 0.36, 0, 0, 0, 0.11, 0.11, 0.13), col('#ffffff'))
-    .add(ball(5, 4), M(0, 0.02, 0.5, 0, 0, 0, 0.05, 0.05, 0.1), col('#f4a93a'))
-    .add(ball(6, 4), M(0, 0, -0.42, 0, 0, 0, 0.13, 0.04, 0.16), col('#ffffff'));
-  const gullWings = wing(
-    [
-      [-0.02, 0.1],
-      [0.3, 0.17],
-      [0.56, 0.15],
-      [0.57, -0.13],
-      [0.28, -0.15],
-      [-0.02, -0.16],
-    ],
-    [
-      [-0.04, 0.14],
-      [0.3, 0.09],
-      [0.62, -0.04],
-      [0.92, -0.2],
-      [0.6, -0.19],
-      [0.3, -0.16],
-      [-0.04, -0.13],
-    ],
-    (x, z) => GREY(0.5 - z * 2),
-    (x) => (x > 0.55 ? C.set('#2c3038') : GREY(0.6 - x * 0.4)),
-  );
-  const gulls = [
-    [44, 44, 10, 9.5],
-    [47, 40, 13, 12],
-    [56, -8, 11, 10],
-    [-40, 40, 12, 10],
-    [MOUNT.x, MOUNT.z, 13, 31],
-  ].map(([x, z, R, up], n) => ({
-    cx: x,
-    cz: z,
-    x,
-    z,
-    R,
-    up,
-    a: n * 1.7,
-    dir: n % 2 ? -1 : 1,
-    phase: n,
-    amp: 0,
-    body: zoo.part(gullBody),
-    wings: gullWings.map((w) => w.map((s) => zoo.part(s))),
-  }));
-  function gull(g, dt, time) {
-    g.a += (g.dir * dt * 3.1) / g.R;
-    const R = g.R * (1 + Math.sin(time * 0.11 + g.up) * 0.18);
-    g.x = g.cx + Math.sin(g.a) * R;
-    g.z = g.cz + Math.cos(g.a) * R;
-    g.phase += dt * TAU * 1.5;
-    g.amp += ((Math.sin(time * 0.37 + g.up * 3) > 0.72 ? 0.42 : 0) - g.amp) * ease(dt, 1.6);
-    const flap = Math.sin(g.phase) * g.amp;
-    set(root, g.x, g.up + Math.sin(time * 0.23 + g.up) * 0.7, g.z, 0.02, g.a + (g.dir * Math.PI) / 2, -g.dir * 0.3, 1.25);
-    zoo.write(g.body, root);
-    wings(zoo, g, 0.08, 0.05, 0.05, 0.54, 0.2 + flap, -0.24 + Math.sin(g.phase - 0.9) * g.amp * 0.7, 0);
-  }
 
   // Butterflies: drift round a clearing with slow wingbeats.
   const OUTLINE = [
@@ -1761,9 +1290,6 @@ function animals(scene, r, perches) {
 
   zoo.build(scene);
   const step = (dt, time, player, all) => {
-    for (const c of crabs) if (all || near(c, player)) crab(c, dt, player, time);
-    for (const p of parrots) if (all || p.path || near(p, player)) parrot(p, dt, player, time);
-    for (const g of gulls) if (all || near({ x: g.cx, z: g.cz }, player, 60)) gull(g, dt, time);
     for (const f of flutter) if (all || near(f, player)) butterfly(f, dt, player, time);
     for (const s of shoals) if (all || near(s, player)) swim(s, dt, player, time);
     for (const t of turtles) turtle(t, dt, player, time, all || near(t, player));
@@ -1773,11 +1299,9 @@ function animals(scene, r, perches) {
     }
   };
   step(0, 0, { x: 999, y: 0, z: 999 }, true); // everyone takes their place
-  return { step, mesh: zoo.mesh, tris: zoo.all.idx.length / 3, crabs, parrots, gulls, flutter, shoals, turtles };
+  return { step, mesh: zoo.mesh, tris: zoo.all.idx.length / 3, flutter, shoals, turtles };
 }
-const MOUNT = { x: Math.max(-40, MOUNTAIN.x), z: Math.max(-40, MOUNTAIN.z) };
 
-export const cries = []; // birds that just took fright: { x, z }. The game empties it.
 export function buildLife(scene) {
   const r = rng({ home: 29, castle: 39, ring: 49, fire: 59, pine: 69 }[ISLE]);
   const { at, raft } = camp(r),
@@ -1807,9 +1331,11 @@ export function buildLife(scene) {
   const perches = [mast, HOME ? bow : mast, ...boulders.filter((b) => b.r > 1.2).map((b) => V(b.x, b.y + b.h, b.z)), ...palms].map(
     (p, i) => ({ x: p.x, y: p.y, z: p.z, order: i < 2 ? i : Math.hypot(p.x - SPAWN.x, p.z - SPAWN.z) }),
   );
-  const zoo = animals(scene, r, perches);
+  settle(perches);
+  const zoo = animals(scene, r),
+    beasts = buildCritters(scene);
 
-  function update(time, dt, player, inCave) {
+  function update(time, dt, player, inCave, rider) {
     fire.mesh.visible = inCave < 0.5;
     if (Math.hypot(player.x - SPAWN.x, player.z - SPAWN.z) < 60) {
       fire.sway(time);
@@ -1823,6 +1349,7 @@ export function buildLife(scene) {
       l.position.copy(hid ? ice.hidden[i] : ice.home[i]);
     });
     zoo.step(Math.min(dt, 0.1), time, player);
+    beasts(time, player, rider);
   }
   update.triangles = Math.round(tris + ice.tris + zoo.tris + fire.mesh.geometry.index.count / 3 + 144);
   update.zoo = zoo;

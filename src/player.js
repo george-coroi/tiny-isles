@@ -112,6 +112,7 @@ export function makePlayer(x = SPAWN.x, z = SPAWN.z) {
     held: false,
     mount: null,
     trial: null,
+    cries: [], // birds that just took fright, for the game to play
   };
 }
 

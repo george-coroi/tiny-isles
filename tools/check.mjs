@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import { ID, ISLES, HOME, LAVA, COLD } from '../src/isles.js';
 import * as T from '../src/wild.js';
 import * as Q from '../src/trials.js';
+import * as C from '../src/critters.js';
 import { mountUp, dismount } from '../src/player.js';
 import * as W from '../src/world.js';
 import { trees, fruit } from '../src/trees.js';
@@ -2645,6 +2646,117 @@ if (COLD)
     },
   });
 Object.assign(tests, {
+  'crabs, seagulls and parrots go about their day'() {
+    const spots = [
+        { x: W.SPAWN.x + 5, y: 4, z: W.SPAWN.z + 3, order: 0 },
+        ...W.boulders
+          .filter((b) => b.r > 1.2)
+          .map((b) => ({ x: b.x, y: b.y + b.h, z: b.z, order: Math.hypot(b.x - W.SPAWN.x, b.z - W.SPAWN.z) })),
+      ],
+      r = W.rng(8),
+      far = Object.assign(spot(0, 0), { x: 0, z: 0 }),
+      seenStates = new Set(),
+      run = (p, secs, each) => {
+        for (let s = 0; s < secs * 60; s++) {
+          C.stepCritters(DT, p, r);
+          each?.(s);
+          p.cries.length = 0;
+        }
+      };
+    loose.length = 0;
+    C.settle(spots);
+    assert(C.gulls.length === 7 && (COLD ? !C.crabs.length : C.crabs.length > 6), `${C.crabs.length} crabs, ${C.gulls.length} gulls`);
+    // Ten minutes with him walking up and down the beach.
+    const p = spot(W.SPAWN.x, W.SPAWN.z);
+    run(p, 600, (s) => {
+      p.x = W.SPAWN.x + Math.sin(s / 900) * 14;
+      p.z = W.SPAWN.z + Math.cos(s / 700) * 8;
+      p.y = W.height(p.x, p.z);
+      p.vx = Math.sin(s / 2000) > 0.6 ? 7 : 2;
+      p.health = p.max;
+      for (const c of C.crabs) {
+        seenStates.add('crab ' + c.state);
+        const h = W.height(c.x, c.z);
+        assert(h > 0.1 && h < 1.8, `a crab at height ${h}`);
+      }
+      for (const g of C.gulls) {
+        seenStates.add('gull ' + g.state);
+        assert(
+          Number.isFinite(g.x + g.y + g.z) && g.y > -0.1 && Math.abs(g.x) < 90 && Math.abs(g.z) < 90,
+          `a gull at ${g.x}, ${g.y}, ${g.z}`,
+        );
+        assert(g.state !== 'stand' || W.height(g.x, g.z) > 0.1, 'a gull standing in the sea');
+      }
+      for (const q of C.parrots) {
+        seenStates.add('parrot ' + q.state);
+        assert(Number.isFinite(q.x + q.y + q.z + q.face), 'a lost parrot');
+      }
+    });
+    for (const k of [
+      'gull stand',
+      'gull fly',
+      'gull up',
+      'gull land',
+      ...(COLD ? [] : ['crab idle', 'crab walk', 'crab dig', 'crab flee']),
+    ])
+      assert(seenStates.has(k), 'never saw: ' + k);
+    assert(new Set(C.parrots.map((q) => q.perch)).size === C.parrots.length, 'one perch each');
+    // Lunch left on the beach is stolen, and nothing else is.
+    const g = C.gulls[0];
+    Object.assign(g, { state: 'stand', x: g.cx, z: g.cz, t: 90, walk: null, want: null });
+    const put = (kind, x, z) => loose.push({ kind, x, z, y: W.height(x, z), vx: 0, vy: 0, vz: 0, age: 9, still: true, turn: 0 });
+    put('mango', g.x + 0.8, g.z);
+    put('copperaxe', g.x - 0.8, g.z);
+    put('stone', g.x, g.z + 0.8);
+    const away = Object.assign(spot(0, 0), { x: g.x + 30, z: g.z });
+    run(away, 60);
+    assert(
+      !loose.some((o) => o.kind === 'mango') && away.events.includes('gullstole') && loose.length === 2,
+      'the gull takes only the food',
+    );
+    if (COLD) return void (loose.length = 0);
+    // A crab makes off with a thing, never a tool, and never loses it.
+    loose.length = 0;
+    const c = C.crabs[0];
+    Object.assign(c, { x: c.home.x, z: c.home.z, state: 'idle', t: 0, loot: null });
+    let carried = false;
+    const near = Object.assign(spot(0, 0), { x: c.x + 20, z: c.z });
+    for (let a = 0; a < 6.28 && loose.length < 2; a += 0.3) {
+      const x = c.home.x + Math.cos(a) * 2.4,
+        z = c.home.z + Math.sin(a) * 2.4;
+      if (W.height(x, z) > 0.4 && W.height(x, z) < 1.4) put(loose.length ? 'copperaxe' : 'shell', x, z);
+    }
+    run(near, 120, () => {
+      if (C.crabs.some((o) => o.loot)) carried = true;
+      assert(!C.crabs.some((o) => o.loot?.kind === 'copperaxe'), 'tools are safe');
+    });
+    assert(carried && loose.length === 2, 'it carried it, and it is still there');
+    // Too close for too long, and it pinches: half a heart, never the last one.
+    Object.assign(c, { state: 'idle', t: 9, loot: null, pinch: 0, x: c.home.x, z: c.home.z });
+    const q = spot(c.x + 0.7, c.z);
+    q.max = q.health = 60;
+    run(q, 3, () => Object.assign(q, { x: c.x + 0.7, z: c.z, y: W.height(c.x + 0.7, c.z), vx: 0, vz: 0 }));
+    assert(q.events.includes('pinch') && q.health >= 20 && q.health < 60, `pinched to ${q.health}`);
+    // Fruit in his hand brings a parrot down, and it rides along.
+    const o = C.parrots[0];
+    if (!o) return;
+    const him = spot(W.SPAWN.x - 2, W.SPAWN.z - 1);
+    for (const k of C.parrots) if (k !== o) Object.assign(k, { x: 80, z: 80, state: 'sit', t: 99 });
+    Object.assign(o, { x: him.x + 4, z: him.z, y: him.y + 3, state: 'sit' });
+    add(him.pack, 'mango', 2);
+    him.handKind = 'mango';
+    run(him, 4);
+    assert(o.state === 'beg' && C.beggar(him) === o, `the parrot is ${o.state}`);
+    assert(C.treat(him, o) && count(him.pack, 'mango') === 1 && o.state === 'shoulder');
+    him.handKind = null;
+    run(him, 200);
+    assert(o.state === 'shoulder', 'it stays');
+    him.mode = 'swim';
+    run(him, 1);
+    assert(o.state !== 'shoulder' && him.events.includes('parrotoff'), 'until he gets wet');
+    loose.length = 0;
+    return [...seenStates].sort().join(', ');
+  },
   'hearts are earned: three to begin with, fifteen for everything'() {
     const p = makePlayer();
     assert(p.max === 60 && p.health === 60 && heartsOf({ ...p, sites: {}, others: {} }) === 3);

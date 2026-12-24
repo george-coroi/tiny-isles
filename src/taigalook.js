@@ -339,12 +339,20 @@ function herd(scene) {
     zoo.write(s.body, mat);
     LEGS.forEach(([x, z, f], i) => {
       const beat = run > 0.5 ? (i < 2 ? 0 : 2.4) + (i % 2) * 0.5 : f;
-      put(s.legs[i], x * (s.wide || 1), -0.16 * (s.wide ? 0.6 : 1), z * (s.wide || 1), Math.sin(k.step + beat) * (0.42 * go + 0.3 * run));
+      put(
+        s.legs[i],
+        x * (s.wide || 1),
+        -0.16 * (s.wide ? 0.6 : 1),
+        z * (s.wide || 1),
+        Math.sin(k.step + beat) * (0.42 * go + 0.3 * run) + (s.lie || 0) * (i < 2 ? 1.45 : -1.45),
+      );
     });
     return k;
   }
   let shown = -1;
   return (dt, time, p, all) => {
+    const dark = U.uNight.value,
+      calm = wild.pack.mode === 'rest' || wild.pack.mode === 'home';
     const close = (o) => all || (Math.abs(o.x - p.x) < 40 && Math.abs(o.z - p.z) < 40);
     slots.forEach((s, i) => {
       const o = wild.deer[i];
@@ -356,9 +364,22 @@ function herd(scene) {
       s.off = false;
       const calf = isCalf(o),
         size = calf ? 0.56 + clamp(o.age / 2, 0, 1) * 0.24 : 0.98 + ((i * 7) % 5) * 0.025,
-        k = pose(o, s, dt, time, 0.74, size, o.eating ? 1 : 0),
+        w = ways.get(o) || {},
+        dx = p.x - o.x,
+        dz = p.z - o.z,
+        him = Math.hypot(dx, dz),
+        // It stops eating and watches him when he comes by.
+        watch = !o.ridden && him < 7 && him > 0.5 && (Math.hypot(p.vx || 0, p.vz || 0) > 0.6 || him < 3) ? 1 : 0,
+        sleepy = dark > 0.6 && calm && !o.ridden && !watch && o.v < 0.1 && i % 4 !== 0 ? 1 : 0,
+        rel = Math.atan2(dx, dz) - o.face;
+      w.lie = (w.lie || 0) + (sleepy - (w.lie || 0)) * (1 - Math.exp(-dt * 1.6));
+      w.watch = (w.watch || 0) + (watch - (w.watch || 0)) * (1 - Math.exp(-dt * 5));
+      s.lie = w.lie;
+      const k = pose(o, s, dt, time, 0.74 - 0.4 * w.lie, size, o.eating && !watch && !sleepy ? 1 : 0),
         nod = k.head * (1.42 + Math.sin(time * 1.7 + o.phase) * 0.06) + Math.sin(time * 0.6 + o.phase) * 0.05 * (1 - k.head),
-        look = Math.sin(time * 0.23 + o.phase * 2) * 0.35 * (1 - k.head);
+        look =
+          Math.sin(time * 0.23 + o.phase * 2) * 0.35 * (1 - k.head) * (1 - w.watch) +
+          clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -1.1, 1.1) * w.watch;
       put(calf ? s.young : s.head, 0, 0.12, 0.44, nod, look);
       zoo.write(calf ? s.head : s.young, HIDE);
       if (o.trust >= 2) zoo.write(s.scarf, at);

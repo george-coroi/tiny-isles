@@ -81,6 +81,14 @@ Feed a reindeer until it trusts you, and you can climb on. **Trial stones** star
 
 And on Home Isle, have a good look at the waterfall.
 
+## Neighbours
+
+<p align="center">
+  <img src="docs/animals.png" alt="Crabs squaring up on the beach, with parrots on the palms and in the air" width="100%">
+</p>
+
+Crabs guard their patch and make off with things you drop. Seagulls strut about the beach and steal your lunch. Parrots go about in pairs, copy what they hear, and will ride on your shoulder for a piece of fruit.
+
 ## Rain and moonlight
 
 <p align="center">

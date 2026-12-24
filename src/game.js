@@ -24,7 +24,8 @@ import {
 import { makePlayer, step, canDive, mountUp, dismount } from './player.js';
 import { buildTerrain } from './terrain.js';
 import { buildPlants, SUN } from './plants.js';
-import { buildLife, cries } from './life.js';
+import { buildLife } from './life.js';
+import { stepCritters, beggar, treat, heard } from './critters.js';
 import { buildPrints } from './prints.js';
 import { makeSound } from './sound.js';
 import { buildRuins } from './ruins.js';
@@ -1708,6 +1709,16 @@ function offer() {
   if (o) list.push(o);
   if (plot >= 0) list.push(bedOffer(plot));
   if (COLD) list.push(...wildOffers());
+  const bird = beggar(player);
+  if (bird)
+    list.push({
+      d: 0,
+      word: `Give it the ${ITEMS[player.handKind].name.toLowerCase()}`,
+      x: bird.x,
+      y: bird.y + 1.7,
+      z: bird.z,
+      act: () => treat(player, bird),
+    });
   return list.sort((a, b) => a.d - b.d)[0] || null;
 }
 // Turns him towards the pointer before he swings or casts.
@@ -1789,7 +1800,12 @@ function useHand(input) {
     input.hit = true;
   }
 }
+let echo = null;
+const ECHOES = new Set(['chop', 'whack', 'clink', 'crack', 'splash', 'jump', 'heart', 'stone', 'made']);
 const LOUD = new Set([
+  'pinch',
+  'gullstole',
+  'parroton',
   'goldheart',
   'gone',
   'mounted',
@@ -1832,6 +1848,10 @@ const SAY = {
   notempty: 'Empty it first.',
   sizzle: 'Lava! Very hot.',
   goldheart: 'A gold heart! It sits on top of your own until you lose it.',
+  pinch: 'Ow! Crabs like their space.',
+  gullstole: 'A seagull made off with your food!',
+  parroton: 'It likes you! It will ride along for a while.',
+  parrotoff: 'Off it goes. Thanks for the lift!',
   started: 'Work has started. It carries on while you do other things.',
   soak: 'Lovely and warm. Your hearts fill up in here.',
   faded: 'The dish has worn off.',
@@ -1981,12 +2001,12 @@ function surroundings(dt, cave) {
       },
       dt,
     );
-    cries.length = 0;
+    player.cries.length = 0;
     return;
   }
   if (mine) {
     sound.place({ cave: 1, sea: 0, falls: 0, fallsPan: 0, high: 0, wild: 0, fire: 0, firePan: 0, glide: false, speed: 0 }, dt);
-    cries.length = 0;
+    player.cries.length = 0;
     return;
   }
   const over = player.y - Math.max(0, waterAt(player.x, player.z));
@@ -2060,11 +2080,17 @@ function surroundings(dt, cave) {
     if (y > 1.2 && y > waterAt(x, z))
       bits.add(x, y + 0.5 + Math.random() * 1.6, z, { hues: ['#f4ffa8', '#d8ff8a'], out: 0.5, up: 0.25, pull: 0, life: 2.6, size: 4 });
   } // fireflies
-  for (const c of cries) {
+  for (const c of player.cries) {
     const d = Math.hypot(c.x - player.x, c.z - player.z);
-    if (d < 26) sound.play('squawk', side(c.x, c.z), 1 - d / 30);
+    if (d < 26) sound.play(c.kind, side(c.x, c.z), 1 - d / 30);
   }
-  cries.length = 0;
+  player.cries.length = 0;
+  // A parrot says back what it heard, a moment later.
+  if (echo && (echo.t -= dt) < 0) {
+    if (echo.kind) sound.play(echo.kind);
+    sound.play('squawk', side(echo.q.x, echo.q.z), 0.5);
+    echo = null;
+  }
 }
 function blackout() {
   const f = $('fade').style;
@@ -2199,6 +2225,7 @@ function update(dt) {
       step(player, input, 1 / 60);
       if (!busy()) stepTrial(player, 1 / 60);
       hooves(1 / 60);
+      if (!busy()) stepCritters(1 / 60, player);
       stepBuilt(player);
       useHand(input);
       stepPick(player, input, 1 / 60);
@@ -2376,6 +2403,10 @@ function update(dt) {
     }
     if (e === 'land') sound.land(underfoot(), clamp(fell / 20, 0, 1));
     else sound.play(e);
+    if (!echo && ECHOES.has(e) && !under()) {
+      echo = heard(e, player);
+      if (echo) echo.t = 1.1;
+    }
     if (e === 'wash') blackout();
     if (e === 'dive' || e === 'surfaced')
       bits.spray(20, player.x, waterAt(player.x, player.z) + 0.1, player.z, {
@@ -2475,7 +2506,7 @@ function draw(dt) {
     }
     gates?.(dt, time, player);
     plants(time, player);
-    life(time, dt, player, dark);
+    life(time, dt, player, dark, hero.root.position);
     glow(time, dt, player);
     rebuilt(dt, time, player, false);
     if (glim) {
