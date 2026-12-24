@@ -43,6 +43,7 @@ export const TIPS = [
   { id: 'turn', text: 'Q and E turn the view', when: (w) => w.age > 40 },
   { id: 'torch', text: 'X puts a torch in your other hand', when: (w) => w.torch },
   { id: 'hurt', text: 'Eat to get your hearts back', when: (w) => w.weak && w.food },
+  { id: 'dive', text: 'C dives. Space comes back up', when: (w) => w.divable },
   { id: 'journal', text: 'J shows what to do next', when: (w) => w.guided },
 ];
 export const nextTip = (p, w) => TIPS.find((t) => !p.tips.includes(t.id) && t.when(w)) || null;

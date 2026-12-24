@@ -61,7 +61,7 @@ import * as B from '../src/base.js';
 import * as SKY from '../src/sky.js';
 import * as J from '../src/journal.js';
 import * as G from '../src/guide.js';
-import { hurt, HEAT } from '../src/player.js';
+import { hurt, HEAT, canDive } from '../src/player.js';
 import { heartCost, gotStone } from '../src/glow.js';
 import * as H from '../src/room.js';
 import { DRAWN, dots } from '../src/icons.js';
@@ -647,7 +647,7 @@ const tests = {
   },
   'everything lying about can be picked up'() {
     const tally = {},
-      all = [...finds.map((f) => ['finds', f]), ...fruit.map((f) => ['fruit', f])];
+      all = [...finds.filter((f) => !f.deep).map((f) => ['finds', f]), ...fruit.map((f) => ['fruit', f])];
     loose.length = 0;
     for (const [, f] of all) f.gone = 0; // other tests may have eaten some
     for (const [from, f] of all) {
@@ -784,6 +784,8 @@ const tests = {
       gain('mushroom', true);
       gain('moonflower', true);
       gain('stash', true); // comes with the hut
+      gain('coral', have.has('raft'));
+      gain('wheel', have.has('raft'));
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
       for (const k of ['obsidian', 'embercharm']) gain(k, have.has('hull'));
       if (have.has('rod')) for (const k of ['bream', 'parrotfish', 'carp', 'catfish', 'goldcarp', '@fish']) gain(k, true);
@@ -1203,7 +1205,7 @@ const tests = {
           return (
             Math.abs(W.height(x, z) - W.height(c.x, c.z)) < 0.9 &&
             W.slope(x, z) < 1 &&
-            W.height(x, z) > 0 &&
+            (c.deep || W.height(x, z) > 0) &&
             !W.solids.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + 0.2)
           );
         });
@@ -1749,6 +1751,80 @@ const tests = {
     hours.night = 0;
     return `up ${high.toFixed(0)} from the campfire`;
   },
+  'you can dive to the reef and always come back'() {
+    if (ID !== 'ring') {
+      const p = spot(W.SPAWN.x, W.SPAWN.z);
+      assert(!canDive(p));
+      return;
+    }
+    const R_ = W.REEF,
+      sink = (perk) => {
+        const p = spot(R_.x, R_.z, -1);
+        p.mode = 'swim';
+        p.y = -1.05;
+        if (perk) p.perks = ['shack'];
+        step(p, { ...none, drop: true }, DT);
+        return p;
+      };
+    assert(sink(false).mode === 'swim' && sink(true).mode === 'dive', 'the shack teaches you');
+    // Down to the bottom of the hole and back on one breath, with time to spare.
+    const p = sink(true);
+    let secs = 0;
+    while (p.y > W.height(p.x, p.z) + 0.3 && secs < 20) {
+      step(p, { ...none, dropHeld: true }, DT);
+      secs += DT;
+    }
+    assert(p.y < -9 && secs < 5 && p.breath > 70, `bottom at ${p.y.toFixed(1)} after ${secs.toFixed(1)} s`);
+    for (let t = 0; t < 1; t += DT) step(p, none, DT);
+    assert(p.y < -8.5, 'he hangs where he is');
+    while (p.mode === 'dive' && secs < 40) {
+      step(p, { ...none, jumpHeld: true }, DT);
+      secs += DT;
+    }
+    assert(p.mode === 'swim' && p.health === 100);
+    for (let t = 0; t < 3; t += DT) step(p, none, DT);
+    assert.equal(p.breath, 100);
+    // Out of air: up he goes, one heart worse off, never dead.
+    for (const health of [100, 30, 20]) {
+      const q = sink(true);
+      q.health = health;
+      let t = 0;
+      while (q.mode === 'dive' && t < 60) {
+        q.calm = 0; // no healing while we measure
+        step(q, { ...none, dropHeld: true }, DT);
+        t += DT; //
+      }
+      assert(q.mode === 'swim' && t > 19 && t < 25 && q.health === Math.max(20, health - 20) && !q.woke, `${q.mode} ${t} ${q.health}`);
+    }
+    const tide = sink(true);
+    tide.buoyant = 0;
+    for (let t = 0; t < 40; t += DT) step(tide, { ...none, dropHeld: true }, DT);
+    assert(tide.breath === 100, 'sea soup lets you stay for ever');
+    // Blundering about for ten minutes never gets him stuck or through the floor.
+    const b = sink(true),
+      r = W.rng(9);
+    let k = null;
+    for (let i = 0; i < 60 * 600; i++) {
+      if (i % 40 === 0)
+        k = { ...none, x: r() * 2 - 1, z: r() * 2 - 1, run: r() < 0.3, dropHeld: r() < 0.4, jumpHeld: r() < 0.2, drop: r() < 0.5 };
+      if (Math.hypot(b.x - R_.x, b.z - R_.z) > R_.r) ((k.x = R_.x - b.x), (k.z = R_.z - b.z));
+      step(b, k, DT);
+      b.health = 100;
+      assert(Number.isFinite(b.x + b.y + b.z) && b.y >= W.height(b.x, b.z) - 0.01 && (b.mode !== 'dive' || b.y <= -1), `${b.mode} ${b.y}`);
+    }
+    // Everything down there can be reached.
+    for (const f of finds.filter((q) => q.deep)) {
+      const q = spot(f.x + 0.4, f.z, -5);
+      Object.assign(q, { mode: 'dive', y: f.y + 0.3 });
+      q.pack = makePack();
+      hours.night = 0;
+      stepPick(q, { ...none, pick: true }, DT);
+      assert(count(q.pack, f.kind) === 1, 'cannot pick up the ' + f.kind);
+      f.gone = 0;
+    }
+    for (const c of W.CHESTS.filter((q) => q.deep)) assert(W.height(c.x, c.z) < -2.5 && Object.keys(c.loot).every((k) => ITEMS[k]));
+    return `${finds.filter((q) => q.deep).length} things on the bottom, hole ${(-W.height(R_.x, R_.z)).toFixed(0)} deep`;
+  },
   'piles move about without losing or making anything'() {
     const r = W.rng(4),
       bag = makePack(),
@@ -1796,7 +1872,7 @@ const tests = {
           const x = s.x + Math.cos((a / 24) * TAU) * s.reach * d,
             z = s.z + Math.sin((a / 24) * TAU) * s.reach * d,
             y = s.key === 'lift' ? W.CAVE.floor : W.height(x, z);
-          const q = R.siteNear({ x, y, z });
+          const q = R.siteNear({ x, y, z, sites: {} });
           if (q?.key === s.key && W.solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.3)) {
             got = q;
             break;
@@ -1806,7 +1882,7 @@ const tests = {
       const X = s.x + s.sign[0],
         Z = s.z + s.sign[1];
       assert(
-        R.siteNear({ x: X, z: Z, y: s.key === 'lift' ? W.CAVE.floor : W.height(X, Z) })?.key === s.key,
+        R.siteNear({ sites: {}, x: X, z: Z, y: s.key === 'lift' ? W.CAVE.floor : W.height(X, Z) })?.key === s.key,
         'the signpost of the ' + s.key + ' is out of reach',
       );
       for (let k = 0; k < 3; k++) {

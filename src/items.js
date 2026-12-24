@@ -21,6 +21,8 @@ import {
   SPAWN,
   POND,
   CAVE,
+  REEF,
+  WRECKS,
 } from './world.js';
 import { trees, fruit, solidAt } from './trees.js';
 import { rocks, REACH } from './glow.js';
@@ -150,6 +152,15 @@ export const ITEMS = {
   bench: { name: 'Workbench', text: 'Put it down on level ground, then press F to use it.', place: true, size: [1.4, 0.75] },
   furnace: { name: 'Furnace', text: 'Put it down on level ground. Turns ore into bars.', place: true, size: [1.35, 1.25] },
   chest: { name: 'Chest', text: 'Put it down and fill it. Thirty more slots, anywhere you like.', place: true, size: [1.1, 0.75] },
+  coral: { name: 'Coral', text: 'A broken branch from the reef floor. Still the colour of a sunset.' },
+  wheel: {
+    name: "Ship's wheel",
+    text: 'For your hut. It still turns. Nowhere to go, but it turns.',
+    place: true,
+    home: true,
+    size: [1.3, 0.6],
+  },
+  flippers: { name: 'Flippers', text: 'Carry them and you swim and dive nearly half as fast again.', charm: { swift: 1.4 } },
   stash: {
     name: 'Stash',
     text: 'One big store for your hut. Every station in there can use what is in it.',
@@ -192,6 +203,7 @@ const BACK = {
     yam: 260,
     pineapple: 300,
     moonflower: 600,
+    coral: 400,
     obsidian: 300,
   },
   TREE = 240,
@@ -439,6 +451,30 @@ export const finds = [],
       near('metal', -10, 32, 2, 7, 3);
       near('shell', 0, 0, 0, 64, 5, (x, z) => inland(x, z) < 8);
     }
+    // On the reef, for divers.
+    if (ID === 'ring')
+      for (const [kind, n, low, high] of [
+        ['pearl', 6, -6.5, -3],
+        ['coral', 16, -7, -2],
+      ])
+        for (let k = 0, made = 0; k < 4000 && made < n; k++) {
+          const a = r() * 6.283,
+            d = Math.sqrt(r()) * REEF.r,
+            x = REEF.x + Math.cos(a) * d,
+            z = REEF.z + Math.sin(a) * d,
+            y = height(x, z);
+          if (
+            y < low ||
+            y > high ||
+            slope(x, z) > 0.7 ||
+            [...WRECKS, ...CHESTS].some((o) => hyp(o.x - x, o.z - z) < 3) ||
+            finds.some((f) => hyp(f.x - x, f.z - z) < 2.2)
+          )
+            continue;
+          put(kind, x, z, y);
+          finds.at(-1).deep = true;
+          made++;
+        }
     moon(ID === 'ring' ? 6 : 9, ID === 'ring' ? 5 : 9);
     return;
   }
@@ -600,6 +636,7 @@ export function boons(p, dt) {
     windborne = 1,
     shine = 0,
     grip = 1,
+    swift = 1,
     fireproof = false;
   const use = (e) => {
     quick *= e.quick ?? 1;
@@ -607,6 +644,7 @@ export function boons(p, dt) {
     buoyant *= e.buoyant ?? 1;
     windborne *= e.windborne ?? 1;
     grip *= e.grip ?? 1;
+    swift *= e.swift ?? 1;
     shine = Math.max(shine, e.shine ?? 0);
     fireproof ||= !!e.fireproof;
   };
@@ -620,7 +658,7 @@ export function boons(p, dt) {
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   if (p.perks?.includes('hall')) grip *= 0.67;
-  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, fireproof });
+  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, fireproof });
 }
 
 // F picks up. Held down, it keeps picking up.
@@ -654,7 +692,12 @@ export function stepPick(p, input, dt) {
       }
     } // things that roll into deep water wash back
   }
-  if ((input.pick || (input.pickHeld && p.picked > 0.3)) && p.mode === 'ground' && p.picked > 0.18 && !(p.full > 0)) {
+  if (
+    (input.pick || (input.pickHeld && p.picked > 0.3)) &&
+    (p.mode === 'ground' || p.mode === 'dive') &&
+    p.picked > 0.18 &&
+    !(p.full > 0)
+  ) {
     const found = nearest(p);
     if (found && !pickUp(p, found)) p.full = 0.8;
   }

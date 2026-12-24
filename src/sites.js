@@ -67,7 +67,7 @@ const PLANS = {
   shack: {
     name: 'Fishing shack',
     text: 'It still smells of fish.',
-    gives: 'Fish bite twice as fast, on every island.',
+    gives: 'Fish bite twice as fast, on every island, and you learn how to dive.',
     perk: true,
     need: [
       { wood: 8, fibre: 8 },
@@ -121,7 +121,12 @@ export function siteNear(p) {
   for (const s of SITES) {
     const d = Math.hypot(s.x - p.x, s.z - p.z),
       y = s.key === 'lift' ? CAVE.floor : height(s.x, s.z);
-    if (d < s.reach && Math.abs(y - p.y) < 2.2 && (s.key !== 'lift' || underRoof(p.x, p.y, p.z)) && (!best || d < best.d))
+    if (
+      d < Math.max(s.reach, finished(p, s.key) ? 0 : Math.hypot(...s.sign) + 1.5) &&
+      Math.abs(y - p.y) < 2.2 &&
+      (s.key !== 'lift' || underRoof(p.x, p.y, p.z)) &&
+      (!best || d < best.d)
+    )
       best = { ...s, y, d };
   }
   return best;

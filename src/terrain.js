@@ -1,5 +1,7 @@
 // The smooth ground, boulders, the cave's inside, the sea, the lake and the stream.
 import * as THREE from 'three';
+import { ID } from './isles.js';
+import { U } from './look.js';
 import { HOME } from './isles.js';
 import { GN, HALF, RES, SEA, POND, CAVE, at, bare, caveS, smooth, clamp, stream, boulders, dome, rng } from './world.js';
 import { terrainMaterial, caveMaterial, waterMaterial, stoneMaterial } from './look.js';
@@ -226,8 +228,11 @@ export function buildTerrain(scene) {
   );
   water.frustumCulled = false;
   water.renderOrder = 10;
+  water.onBeforeRender = () => {
+    water.material.depthWrite = U.uDive.value < 0.3; // seen from below, the surface hides nothing
+  };
   scene.add(water);
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#123f5a' }));
-  bed.position.y = -6.1;
+  bed.position.y = ID === 'ring' ? -13 : -6.1; // the blue hole goes deeper than the sea round the other islands
   scene.add(bed);
 }

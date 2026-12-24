@@ -32,6 +32,7 @@ export const RECIPES = [
     at: 'bench',
     from: { fibre: 8, copperbar: 2, metal: 2 },
   },
+  { make: 'flippers', at: 'bench', from: { coral: 6, pearl: 3, fibre: 6 } },
   { make: 'stove', at: 'bench', from: { stone: 10, clay: 6, copperbar: 1 } },
   { make: 'bed', at: 'bench', from: { wood: 6, fibre: 10 } },
   { make: 'table', at: 'bench', from: { wood: 5 } },

@@ -411,6 +411,97 @@ const DRAW = {
     s.on((q) => q.e(11.2, 6.4, 2.3, 3.3, 'cut', -0.45, 0.1));
     s.d('cut', 1, [11, 6], [12, 7], [11, 8], [10, 6]).d('cut', 2, [11, 7]);
   },
+  coral: (s) => {
+    for (const [a, b, l] of [
+      [[2, 4], [5, 8], 0.1],
+      [[13, 3], [10, 8], -0.05],
+      [[7.4, 1.4], [7.6, 8], 0.05],
+    ])
+      s.l([[7.5, 14], b, a], [2.6, 2.2, 1.6], 'pink', l);
+    s.l(
+      [
+        [4.6, 7.4],
+        [2, 9],
+      ],
+      1.4,
+      'pink',
+      0.1,
+    )
+      .l(
+        [
+          [10.4, 7],
+          [13.4, 8.4],
+        ],
+        1.4,
+        'pink',
+      )
+      .l(
+        [
+          [7.5, 5],
+          [10, 3],
+        ],
+        1.3,
+        'pink',
+      )
+      .d('white', 4, [2, 4], [13, 3], [7, 1], [2, 9], [13, 8], [10, 3]);
+  },
+  wheel: (s) => {
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      s.l(
+        [
+          [7.5, 7.5],
+          [7.5 + Math.cos(a) * 6.8, 7.5 + Math.sin(a) * 6.8],
+        ],
+        1.2,
+        'wood',
+        0.1,
+      );
+    }
+    s.on((q) => q.e(7.5, 7.5, 5.2, 5.2, 'wood', 0, 0.1).x(7.5, 7.5, 3.2, 3.2));
+    for (let k = 0; k < 4; k++)
+      s.l(
+        [
+          [7.5 - Math.cos((k * Math.PI) / 4) * 3, 7.5 - Math.sin((k * Math.PI) / 4) * 3],
+          [7.5 + Math.cos((k * Math.PI) / 4) * 3, 7.5 + Math.sin((k * Math.PI) / 4) * 3],
+        ],
+        1,
+        'wood',
+        0.1,
+      );
+    s.on((q) => q.e(7.5, 7.5, 1.6, 1.6, 'yellow', 0, 0.2));
+  },
+  flippers: (s) => {
+    for (const [x, l] of [
+      [4, 0.1],
+      [10.6, -0.05],
+    ])
+      s.on((q) =>
+        q
+          .p(
+            [
+              [x - 1.4, 2],
+              [x + 1.6, 2],
+              [x + 3.4, 13],
+              [x + 1, 14.4],
+              [x - 1, 13],
+              [x - 3, 14.2],
+            ],
+            'teal',
+            2,
+          )
+          .l(
+            [
+              [x, 3],
+              [x + 0.4, 12],
+            ],
+            1,
+            'teal',
+            0.4,
+          ),
+      );
+    s.d('coal', 2, [3, 2], [4, 2], [5, 2], [10, 2], [11, 2], [9, 2]).d('teal', 1, [6, 12], [12, 12]);
+  },
   coal: (s) => {
     s.p(
       [
@@ -1241,15 +1332,111 @@ const DRAW = {
     s.d('white', 4, [11, 5], [2, 5], [2, 6]);
   },
 };
+// Things to spot on the reef, for the journal.
+const LIFE = {
+  clown: (s) => {
+    fish('orange', 'orange', 'orange')(s);
+    for (const x of [5, 9]) for (let y = 5; y < 12; y++) s.d('white', y < 10 ? 4 : 3, [x, y]);
+    s.d('coal', 1, [12, 7], [12, 8]);
+  },
+  seahorse: (s) =>
+    s
+      .l(
+        [
+          [9, 14],
+          [6, 14],
+          [5.6, 11.6],
+          [8.4, 9],
+          [8, 6],
+          [6.6, 3.6],
+        ],
+        [1, 1.6, 2, 4, 3.4, 3],
+        'yellow',
+      )
+      .on((q) =>
+        q.l(
+          [
+            [6.6, 3.2],
+            [2.6, 4.4],
+          ],
+          1.6,
+          'yellow',
+          0.1,
+        ),
+      )
+      .d('coal', 1, [6, 3])
+      .d('orange', 2, [9, 7], [8, 10], [6, 13], [10, 9]),
+  octopus: (s) => {
+    for (const [x, y, m] of [
+      [1.6, 13, 3],
+      [5, 14.4, 5],
+      [10, 14.4, 10],
+      [13.4, 13, 12],
+    ])
+      s.on((q) =>
+        q.l(
+          [
+            [7.5, 8],
+            [m, 11],
+            [x, y],
+          ],
+          [3, 2.2, 1.2],
+          'pink',
+          -0.1,
+        ),
+      );
+    s.on((q) => q.e(7.5, 6, 4.8, 4.8, 'pink'));
+    s.d('white', 4, [5, 6], [9, 6], [6, 6], [10, 6]).d('coal', 1, [6, 7], [10, 7], [5, 7], [9, 7]);
+  },
+  manta: (s) =>
+    s
+      .p(
+        [
+          [7.5, 2],
+          [15, 8],
+          [9, 10.6],
+          [6, 10.6],
+          [0, 8],
+        ],
+        'slate',
+        2,
+      )
+      .on((q) => q.e(7.5, 7, 2.6, 4.4, 'slate', 0, 0.15))
+      .l(
+        [
+          [7.5, 11],
+          [8.6, 15],
+        ],
+        0.8,
+        'slate',
+      )
+      .d('white', 4, [3, 8], [12, 8])
+      .d('slate', 4, [6, 5], [7, 4]),
+  jelly: (s) => {
+    for (const x of [4, 6.4, 8.8, 11])
+      s.l(
+        [
+          [x, 8],
+          [x + 1, 11],
+          [x - 0.4, 14.4],
+        ],
+        0.9,
+        'blue',
+        0.3,
+      );
+    s.on((q) => q.e(7.5, 6, 5.6, 4.6, 'blue', 0, 0.2).cut((x, y) => y > 8));
+    s.d('white', 4, [5, 4], [6, 3], [5, 5]);
+  },
+};
 export const DRAWN = Object.keys(DRAW);
 export const dots = (kind) => {
   const s = sheet();
-  DRAW[kind](s);
+  (DRAW[kind] || LIFE[kind.slice(5)])(s);
   return s.done();
 };
 export function pictures() {
   const out = {};
-  for (const k of DRAWN) {
+  for (const k of [...DRAWN, ...Object.keys(LIFE).map((q) => 'reef:' + q)]) {
     const c = document.createElement('canvas');
     c.width = c.height = DOTS;
     c.getContext('2d').putImageData(new ImageData(dots(k), DOTS, DOTS), 0, 0);

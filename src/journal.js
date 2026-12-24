@@ -1,7 +1,7 @@
 // The journal: what to do next, and everything he has found. Pure rules, no graphics.
 import { ITEMS, KINDS, count } from './items.js';
 import { ID } from './isles.js';
-import { MOUNTAIN, POND, CAVE, WRECK } from './world.js';
+import { MOUNTAIN, POND, CAVE, WRECK, REEF } from './world.js';
 import { KEYS, plan, DONE } from './sites.js';
 import { whereIs } from './bags.js';
 import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
@@ -25,6 +25,16 @@ export const PLACES = {
   castle: { name: 'The castle top', hint: 'Up through three walls on Castle Isle.', isle: 'castle', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 7 },
   village: { name: 'The red village', hint: 'Red roofs on Castle Isle.', isle: 'castle', x: 37, z: 3, r: 9 },
   stones: { name: 'The standing stones', hint: 'In the middle of Ring Isle.', isle: 'ring', x: 0, z: 0, r: 7 },
+  reef: {
+    name: 'The coral reef',
+    hint: 'Under the lagoon at Ring Isle. You have to dive.',
+    isle: 'ring',
+    x: REEF.x,
+    z: REEF.z,
+    r: REEF.r,
+    dive: -1.5,
+  },
+  hole: { name: 'The blue hole', hint: 'In the middle of the reef. Straight down.', isle: 'ring', x: REEF.x, z: REEF.z, r: 6, dive: -7.5 },
   crater: { name: 'The crater', hint: 'It glows. On Fire Isle.', isle: 'fire', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 13 },
 };
 export const HINTS = {
@@ -58,7 +68,8 @@ export function lookRound(p) {
       !p.seen['at:' + k] &&
       Math.hypot(p.x - q.x, p.z - q.z) < q.r &&
       (!q.low || p.y < CAVE.floor + 2.5) &&
-      (!q.high || p.y > 18)
+      (!q.high || p.y > 18) &&
+      (!q.dive || (p.mode === 'dive' && p.y < q.dive))
     ) {
       p.seen['at:' + k] = 1;
       return q;
@@ -109,6 +120,8 @@ export function goals(p) {
   if (p.boat === 1)
     add('Put a copper hull on the raft', `Then it can reach Fire Isle. ${lacking(p, { copperbar: 6, wood: 8, shell: 4 })}`, 'copperbar');
   if (p.boat > 1) ruin('forge');
+  if (stageOf(p, 'shack') >= DONE && !p.seen['at:reef'])
+    add('Dive to the coral reef', 'Swim out into the lagoon at Ring Isle, where the water turns dark blue. C goes down.', 'coral');
   if (p.room) {
     if (!stationIn(p, 'bench')) add('Put a workbench in your hut', 'Open the one outside and choose Move it into my hut.', 'bench');
     if (!stationIn(p, 'furnace')) add('Put a furnace in your hut', 'Open the one outside and choose Move it into my hut.', 'furnace');

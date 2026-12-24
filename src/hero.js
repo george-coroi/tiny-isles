@@ -474,6 +474,7 @@ export function buildHero(scene) {
     tmp3 = [0, 0, 0];
   const weight = { ground: 1, air: 0, glide: 0, climb: 0, swim: 0 },
     SPEED = { ground: 13, air: 11, glide: 8, climb: 10, swim: 7 };
+  let tip = 0;
   const slow = V(),
     last = V(),
     wall = new THREE.Quaternion(),
@@ -801,7 +802,7 @@ export function buildHero(scene) {
       skid0 = skid;
     dt = clamp(dt, 0, 0.1);
     const n = p.n && Number.isFinite(p.n[1]) ? p.n : [0, 1, 0],
-      mode = POSES[p.mode] ? p.mode : 'ground',
+      mode = p.mode === 'dive' ? 'swim' : POSES[p.mode] ? p.mode : 'ground',
       vy = p.vy || 0;
     const jumpCut = !started || Math.hypot(p.x - root.position.x, p.y - root.position.y, p.z - root.position.z) > 3;
 
@@ -1010,10 +1011,11 @@ export function buildHero(scene) {
     root.quaternion.copy(yawQ).slerp(wall, smooth(0, 1, weight.climb / sum));
 
     // Build, squash and stretch, then the whole-body tilt about the hips.
+    tip += ((p.mode === 'dive' ? 0.45 - clamp(p.vy * 0.13, -0.5, 0.9) : 0) - tip) * rate(5, dt); // nose down into a dive, up on the way back
     const tall = BUILD[1] * (1 + squash),
       fat = 1 / Math.sqrt(1 + squash);
     body.scale.set(BUILD[0] * fat, tall, BUILD[2] * fat);
-    body.quaternion.setFromEuler(euler.set(now[BASE], 0, (bank * (weight.glide + weight.swim * 0.6)) / sum));
+    body.quaternion.setFromEuler(euler.set(now[BASE] + tip, 0, (bank * (weight.glide + weight.swim * 0.6)) / sum));
     A.set(0, HIPS * tall, 0);
     body.position.copy(A).sub(B.copy(A).applyQuaternion(body.quaternion));
     body.position.y += now[BASE + 1];

@@ -40,7 +40,7 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | --- | --- |
 | **Home Isle** | Your beach, a jungle, a lake, a mountain to glide from, and a mine that never ends |
 | **Castle Isle** | Old walls and red roofs above the trees |
-| **Ring Isle** | Thin strips of sand round a bright lagoon |
+| **Ring Isle** | Thin strips of sand round a bright lagoon, with a coral reef below |
 | **Fire Isle** | Black sand, obsidian and a crater full of lava |
 
 ## What you can do
@@ -53,6 +53,14 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Fish** | Five fish, and one of them is very rare |
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
+
+## Under the lagoon
+
+<p align="center">
+  <img src="docs/reef.png" alt="Diving over a bright coral reef beside a sunken ship, with an octopus, shoals of fish and a deep blue hole" width="100%">
+</p>
+
+Rebuild the fishing shack on Ring Isle and you learn to dive. There is a coral garden, a deep blue hole, two shipwrecks to open and five creatures to meet. One of them only comes up at night. Watch your breath.
 
 ## Rain and moonlight
 
@@ -87,6 +95,7 @@ Rebuild the beach hut and make it your base. It has one workbench, one furnace, 
 | Left click | Use what is in your hand |
 | `F` or right click | Pick up, open, use |
 | `1` to `0`, or mouse wheel | Change what you are holding |
+| `C`, `Space` | Dive, come back up (once you know how) |
 | `X` | Swap it with your off-hand. A torch there lights the way |
 | `Ctrl` and scroll | Zoom |
 | `Q` and `E`, or drag with the right button | Turn the view |

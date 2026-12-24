@@ -150,6 +150,9 @@ export const HOUSES =
       ]
     : [];
 // How far inside the coast a point is (negative = out at sea).
+// The coral reef on Ring Isle: a garden a few steps down, round a deep blue hole. Both are bowls cut into the lagoon floor.
+export const REEF =
+  ID === 'ring' ? { x: -13, z: -16, r: 18, hole: 6.5, garden: 3.6, deep: 10 } : { x: FAR, z: FAR, r: 1, hole: 1, garden: 1, deep: 1 };
 const O = { home: 0, castle: 70, ring: 130, fire: 210 }[ID]; // shifts the noise, so no two coasts are alike
 export const inland =
   ID === 'ring'
@@ -233,6 +236,13 @@ function ringShape(x, z) {
   let h = shore(inland(x, z), x, z, 1.2);
   const bar = polyDist(PATHS[1], x, z);
   if (bar < 4) h = Math.max(h, mix(-0.22, -1.6, smooth(1.2, 3.4, bar))); // a sand bar you can wade along to the middle
+  const far = Math.hypot(x - REEF.x, z - REEF.z) + (fbm(x * 0.09 + 31, z * 0.09 + 7) - 0.5) * 7;
+  if (far < REEF.r && h < 0) {
+    const bumps = (noise(x * 0.42 + 9, z * 0.42) - 0.4) * 1.5,
+      garden = REEF.garden * smooth(REEF.r, REEF.r - 5, far),
+      hole = (REEF.deep - REEF.garden) * smooth(REEF.hole + 2.2, REEF.hole - 0.6, far);
+    h = Math.min(h, h * 0.25 - (garden + hole - bumps * smooth(REEF.r, REEF.r - 5, far) * (hole > 1 ? 0.3 : 1)) * smooth(0, -0.9, h));
+  }
   return h;
 }
 function fireShape(x, z) {
@@ -384,9 +394,21 @@ export const CHESTS = {
     [-11, -13, { tidecharm: 1, ironbar: 2 }],
     [33, -3.4, { yam: 3, copperbar: 3 }],
   ],
-  ring: [[-1.5, -2, { windcharm: 1, pearl: 2 }]],
+  ring: [
+    [-1.5, -2, { windcharm: 1, pearl: 2 }],
+    [-4.6, -22.2, { wheel: 1, metal: 4, pearl: 2 }, true],
+    [-12.4, -16.2, { crystal: 4, ironbar: 4, obsidian: 3 }, true],
+  ],
   fire: [[-10, 32.5, { embercharm: 1, obsidian: 4 }]],
-}[ID].map(([x, z, loot]) => ({ x, z, loot }));
+}[ID].map(([x, z, loot, deep = false]) => ({ x, z, loot, deep })); // deep: on the sea bed, by a wreck
+// Old ships on the reef: one in the garden, one at the bottom of the blue hole.
+export const WRECKS =
+  ID === 'ring'
+    ? [
+        { x: -3.4, z: -24.4, turn: 0.35, tilt: 0.16, long: 7.4 },
+        { x: -14.4, z: -17.6, turn: 2.2, tilt: -0.2, long: 6.2 },
+      ]
+    : [];
 // Ruins you can rebuild: which one, where, which way it faces, how near you stand to work on it, and where its signpost goes. What they need is in sites.js.
 export const SITES = {
   home: [

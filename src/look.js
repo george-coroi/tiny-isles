@@ -151,6 +151,8 @@ export const U = {
   uPlayer: { value: new THREE.Vector3() },
   uSize: { value: new THREE.Vector2(4, 4) },
   uShake: { value: new THREE.Vector4() }, // uShake: x, z and strength of a tree that was just hit
+  uDive: { value: 0 },
+  uSurf: { value: 0 }, // how far he is into a dive, and where the top of the water is
   uRain: { value: 0 },
   uNight: { value: 0 },
   uWarm: { value: 0 },
@@ -169,7 +171,7 @@ export const U = {
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -189,6 +191,12 @@ vec3 weather(vec3 c, vec3 w){
   c = mix(c, vec3(.42, 1., .86) * (dot(c, vec3(.3, .59, .11)) * 1.15 + .04), uGlow.w * smoothstep(11., 3., distance(w, uGlow.xyz)) * .5);   // the dragon lights what it passes
   return c * mix(1., .06 + .94 * smoothstep(2.4, .1, fieldAt(w.xz).g), uCave);
 }
+// Under the water: blue-green with depth, moving light on the bottom, and the dry land above it fading away.
+vec3 undersea(vec3 c, vec3 w){
+  if (uDive < .01) return c; float d = uSurf - w.y, l = dot(c, vec3(.3, .59, .11));
+  vec2 q = w.xz + w.y * .4; float web = abs(vn(q * .8 + vec2(uTime * .22, uTime * .13)) - vn(q * .8 + vec2(-uTime * .14, uTime * .2) + 31.)), net = step(web, .05) * smoothstep(8., .5, d);
+  float f = 1. - exp(-max(d, 0.) * .11); vec3 sea = c * (1.06 + net * .42) * mix(vec3(1.), vec3(.74, .95, 1.03), .2 + f * .8); sea = mix(sea, vec3(.03, .25, .38), f * .5);
+  return mix(c, d > .03 ? sea : mix(c, l * vec3(.3, .62, .72), .8) * .55, uDive); }
 // Night: blue and dim, but light enough to see by, with warm pools round every lamp. own: how much a thing glows by itself.
 vec3 nightly(vec3 c, vec3 w, float own){
   float n = uNight * (1. - uCave), e = uWarm * (1. - uCave); if (n + e < .004) return c; float lit = 0.;
@@ -238,7 +246,7 @@ export function material(
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump}`)
         .replace(
           '#include <opaque_fragment>',
-          `${plain ? '' : 'outgoingLight = nightly(weather(outgoingLight, vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`,
+          `${plain ? '' : 'outgoingLight = nightly(undersea(weather(outgoingLight, vW), vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`,
         );
   };
   m.onBeforeCompile = (s) => patch(s, false);
@@ -503,7 +511,7 @@ export const waterMaterial = () =>
       if (lake > .5 && ${LAVA ? 'true' : 'false'}) { float crust = vn(q * 1.4 + vec2(t * .05, -t * .03)) * .6 + vn(q * 3.7 - t * .04) * .4, vein = abs(vn(q * .9 + t * .03) - .5); c = shade(7., clamp(.95 - crust * 1.05 + smoothstep(.09, .0, vein) * .5 + sin(t * .9 + q.x) * .03, .05, .99)); a = 1.; gl_FragColor = vec4(c, 1.); return; }   // lava
       if (d < -1.) { c = ${v3('#2a3040')}; a = 1.; }   // never shows through cracks in the rock
     }
-    gl_FragColor = vec4(nightly(weather(c, vW), vW, 0.), a);
+    gl_FragColor = vec4(nightly(weather(c, vW), vW, 0.), a * mix(1., .13, uDive));
   }`,
   });
 

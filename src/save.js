@@ -142,11 +142,11 @@ export function unpack(text, p, now = Date.now()) {
   p.bank = Math.round(num(s.bank, 0, 10, p.stones % 5));
   p.extra = num(s.extra, 0, 40, 0);
   p.seen = {};
-  for (const k of list(s.seen).slice(0, 300)) if (known(k) || (typeof k === 'string' && /^at:[a-z]{1,12}$/.test(k))) p.seen[k] = 1;
+  for (const k of list(s.seen).slice(0, 300)) if (known(k) || (typeof k === 'string' && /^(at|reef):[a-z]{1,12}$/.test(k))) p.seen[k] = 1;
   p.guide = Math.round(num(s.guide, 0, TASKS.length, TASKS.length));
   p.tips = Array.isArray(s.tips)
     ? TIPS.map((t) => t.id).filter((k) => s.tips.includes(k))
-    : TIPS.map((t) => t.id).filter((k) => k !== 'journal'); // a save from before the guide knows its way about
+    : TIPS.map((t) => t.id).filter((k) => k !== 'journal' && k !== 'dive'); // a save from before the guide knows its way about
   p.bags = [];
   for (const b of list(s.bags).slice(0, MOST_BAGS))
     if (Array.isArray(b) && typeof b[0] === 'string' && Object.hasOwn(ISLES, b[0]) && plain(b[4])) {

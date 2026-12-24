@@ -234,7 +234,7 @@ export function buildPackUi(pictures, act) {
     ['Q and E, or right-drag', 'Turn the view'],
     ['Ctrl and scroll', 'Zoom. Also + and -, or V'],
     ['Middle click', 'Look the way you are facing'],
-    ['C', 'Let go of a cliff. In your hut, turn furniture'],
+    ['C', 'Let go of a cliff. Dive, when you know how. In your hut, turn furniture'],
     ['R', 'Inventory'],
     ['J', 'Journal: what to do next'],
     ['Esc', 'Settings'],

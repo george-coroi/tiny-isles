@@ -653,6 +653,91 @@ export const shapes = {
       g,
     );
   },
+  coral() {
+    const s = new Shape(),
+      T = tones('#c02a5a', '#ff6a8a', '#ffe0e0');
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.05,
+        o = 0.12 + (k % 3) * 0.06,
+        h = 0.3 + (k % 2) * 0.14;
+      s.add(
+        tube(
+          [
+            [0, 0, 0],
+            [Math.cos(a) * o * 0.6, h * 0.5, Math.sin(a) * o * 0.6],
+            [Math.cos(a) * o * 1.6, h, Math.sin(a) * o * 1.6],
+          ],
+          [0.06, 0.05, 0.025],
+          6,
+        ),
+        M(),
+        (l) => T(0.2 + l.y * 1.9),
+      );
+    }
+    return s;
+  },
+  wheel() {
+    const s = new Shape(),
+      at = M(0, 0.95, 0.05);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU;
+      s.add(
+        tube(
+          [
+            [0, 0, 0],
+            [Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0],
+          ],
+          [0.028, 0.034],
+          6,
+        ),
+        at,
+        grain,
+      );
+    }
+    s.add(
+      tube(
+        Array.from({ length: 21 }, (_, k) => [Math.cos((k / 20) * TAU) * 0.44, Math.sin((k / 20) * TAU) * 0.44, 0]),
+        Array(21).fill(0.05),
+        6,
+      ),
+      at,
+      grain,
+    ).add(ball(10, 7), M(0, 0.95, 0.08, 0, 0, 0, 0.11, 0.11, 0.06), shade(COPPER));
+    return s
+      .add(
+        tube(
+          [
+            [0, 0, -0.08],
+            [0, 0.95, -0.06],
+          ],
+          [0.1, 0.07],
+          8,
+        ),
+        M(),
+        grain,
+      )
+      .add(box(0.7, 0.08, 0.5), M(0, 0.04, -0.04), grain);
+  },
+  flippers() {
+    const s = new Shape(),
+      T = tones('#0f5a6a', '#2fb4b0', '#a8f4e4');
+    for (const x of [-0.17, 0.17])
+      s.add(
+        lens(
+          [
+            [-0.07, 0.3],
+            [0.07, 0.3],
+            [0.15, -0.3],
+            [0, -0.24],
+            [-0.15, -0.3],
+          ],
+          0.03,
+        ),
+        M(x, 0.05, 0),
+        (l, n) => T(0.4 + n.y * 0.3 + Math.sin(l.x * 40) * 0.15),
+      ).add(ball(8, 5), M(x, 0.08, 0.2, 0, 0, 0, 0.09, 0.07, 0.12), T(0.2).clone());
+    return s;
+  },
   stash() {
     const s = new Shape(),
       g = (l, n, p) => WOOD(0.4 + n.y * 0.25 + n.z * 0.15 + Math.sin(p.x * 21) * 0.04),
@@ -1547,6 +1632,8 @@ export function buildItems(scene, bits) {
       furnace: 1,
       chest: 1,
       bed: 1,
+      wheel: 1,
+      coral: 1.6,
       stove: 1,
       stash: 1,
       moonflower: 1.7,

@@ -20,7 +20,7 @@ import {
   CAVE,
   SHAFT,
 } from './world.js';
-import { makePlayer, step } from './player.js';
+import { makePlayer, step, canDive } from './player.js';
 import { buildTerrain } from './terrain.js';
 import { buildPlants, SUN } from './plants.js';
 import { buildLife, cries } from './life.js';
@@ -33,6 +33,8 @@ import { stepGlow, rocks, PER_HEART } from './glow.js';
 import { Bits, buildGlow } from './glowlook.js';
 import { buildHud } from './hud.js';
 import {
+  add,
+  gain,
   finds,
   hours,
   ITEMS,
@@ -77,6 +79,7 @@ import { wakeUp, bagsHere, openBag, material } from './bags.js';
 import { STATIONS, TOP, levelOf, upgradeNeed, raise, toStash, oneOnly } from './base.js';
 import { light, partOfDay, passTime, rain } from './sky.js';
 import { buildRain } from './rainlook.js';
+import { buildReef, REEF_LIFE } from './reeflook.js';
 import { note, lookThrough, lookRound, goals, stageOf } from './journal.js';
 import { stepGuide, nextTip } from './guide.js';
 import { readSettings, keepSettings } from './settings.js';
@@ -207,7 +210,8 @@ sound.levels(likes.volume, likes.nature);
 player.gentle = likes.gentle;
 lookThrough(player);
 for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !player.perks.includes(k)) player.perks.push(k); // rewards added since he finished them
-const drizzle = buildRain(scene, bits);
+const drizzle = buildRain(scene, bits),
+  reef = buildReef(scene, bits);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -431,6 +435,7 @@ function readInput() {
     jumpHeld: down('Space') > 0,
     jump: pressed.has('Space'),
     drop: pressed.has('KeyC'),
+    dropHeld: down('KeyC') > 0,
     use: pressed.has('Use'),
     off: pressed.has('Off'),
     useHeld: mouse.down,
@@ -471,8 +476,9 @@ function hud(dt) {
     const b = rocks.find((b) => b.on && b.fall <= 0 && Math.hypot(b.x - player.x, b.z - player.z) < 2.6 && Math.abs(b.y - player.y) < 2);
     if (b) ui.tag('Hit it', ...place(b.x, b.y + 1.9, b.z), 'Click');
   }
-  const s = player.stamina,
-    key = Math.round(s / 3) + '' + player.tired,
+  const air = player.mode === 'dive' || player.breath < 99,
+    s = air ? player.breath : player.stamina,
+    key = Math.round(s / 3) + '' + player.tired + air,
     el = $('ring');
   el.style.opacity = s < 99.9 ? 1 : 0;
   const [sx, sy] = place(view.x, view.y + 1.9, view.z),
@@ -487,7 +493,17 @@ function hud(dt) {
       if (d > 6.3 || d < 2.4) continue;
       const a = (Math.atan2(x - 6, 6 - y) / 6.2832 + 1) % 1;
       ring.fillStyle =
-        d > 5.4 || d < 3.2 ? '#17323f' : a * 100 < s ? (player.tired ? '#e0553f' : s < 30 ? '#ffb45e' : '#b6e04f') : '#2f5a4c';
+        d > 5.4 || d < 3.2
+          ? '#17323f'
+          : a * 100 < s
+            ? player.tired || (air && s < 25)
+              ? '#e0553f'
+              : air
+                ? '#6fd8f0'
+                : s < 30
+                  ? '#ffb45e'
+                  : '#b6e04f'
+            : '#2f5a4c';
       ring.fillRect(x, y, 1, 1);
     }
 }
@@ -888,6 +904,7 @@ function teach(dt) {
     weak: player.health < player.max * 0.5,
     food: player.pack.some((o) => o && ITEMS[o.kind].food),
     guided: player.guide > 4,
+    divable: player.mode === 'swim' && canDive(player),
   });
   if (tip) {
     player.tips.push(tip.id);
@@ -1047,11 +1064,20 @@ function openChest(i) {
   player.opened.push(i);
   const c = CHESTS[i];
   let k = 0;
-  for (const [kind, n] of Object.entries(c.loot))
-    for (let j = 0; j < n; j++, k++) {
-      const a = Math.atan2(player.x - c.x, player.z - c.z) + (k - 2) * 0.45;
-      toss(kind, c.x + Math.sin(a) * 0.7, height(c.x, c.z) + 0.9, c.z + Math.cos(a) * 0.7, Math.sin(a) * 1.6, 4.5, Math.cos(a) * 1.6);
+  // Under water it goes straight into his bag. What will not fit waits on the shore.
+  if (c.deep)
+    for (const [kind, n] of Object.entries(c.loot)) {
+      const got = add(player.pack, kind, n);
+      for (let j = 0; j < n; j++)
+        if (j < got) gain(player, kind, c.x, height(c.x, c.z) + 0.6, c.z);
+        else toss(kind, player.safe.x, height(player.safe.x, player.safe.z) + 1, player.safe.z, 0, 2, 0);
     }
+  else
+    for (const [kind, n] of Object.entries(c.loot))
+      for (let j = 0; j < n; j++, k++) {
+        const a = Math.atan2(player.x - c.x, player.z - c.z) + (k - 2) * 0.45;
+        toss(kind, c.x + Math.sin(a) * 0.7, height(c.x, c.z) + 0.9, c.z + Math.cos(a) * 0.7, Math.sin(a) * 1.6, 4.5, Math.cos(a) * 1.6);
+      }
   sound.play('treasure');
   bits.spray(26, c.x, height(c.x, c.z) + 1, c.z, {
     hues: ['#fff3cf', '#ffd96a', '#7deccb'],
@@ -1425,6 +1451,22 @@ function offer() {
   if (indoor) return player.mode === 'ground' ? roomOffer() : null;
   if (!mine && player.mode === 'swim' && player.buoyant === 0 && Math.max(Math.abs(player.x), Math.abs(player.z)) > HALF - 7)
     return { word: 'Swim on to another island', x: player.x, y: 1.6, z: player.z, act: () => charts('Swimming to', 'Swim to where?') };
+  if (player.mode === 'dive') {
+    const n = nearest(player),
+      i = CHESTS.findIndex(
+        (c, k) =>
+          c.deep && !player.opened.includes(k) && Math.hypot(c.x - player.x, c.z - player.z) < 2.2 && player.y - height(c.x, c.z) < 2.2,
+      );
+    if (i >= 0)
+      return {
+        word: 'Open the sunken chest',
+        x: CHESTS[i].x,
+        y: height(CHESTS[i].x, CHESTS[i].z) + 1.4,
+        z: CHESTS[i].z,
+        act: () => openChest(i),
+      };
+    return n ? { word: ITEMS[n.thing.kind].name, x: n.thing.x, y: n.thing.y + 0.75, z: n.thing.z } : null;
+  }
   if (player.mode !== 'ground') return null;
   if (mine) {
     const sack = sackOffer();
@@ -1634,6 +1676,7 @@ const SAY = {
   bare: 'Nothing left for now. Come back later.',
   stashfull: 'Your stash is full. Upgrade it for more room.',
   stashnone: 'There is nothing to put away.',
+  gasp: 'Out of breath!',
   oneonly: 'There is already one of those in your hut.',
   forhome: 'That belongs indoors. Rebuild the beach hut and put it in there.',
   built: '',
@@ -1781,8 +1824,8 @@ function surroundings(dt, cave) {
   const over = player.y - Math.max(0, waterAt(player.x, player.z));
   sound.place(
     {
-      cave,
-      sea: smooth(24, -2, inland(player.x, player.z)) * (1 - 0.6 * clamp(player.y / 25, 0, 1)),
+      cave: Math.max(cave, U.uDive.value * 0.58), // everything goes dull and echoey under water
+      sea: smooth(24, -2, inland(player.x, player.z)) * (1 - 0.6 * clamp(player.y / 25, 0, 1)) * (1 - U.uDive.value * 0.75),
       falls: LAVA ? 0 : Math.max(near(pool.x, pool.y, pool.z, 24), near(lip.x, lip.y, lip.z, 24)),
       fallsPan: side(pool.x, pool.z),
       high: clamp((over - 6) / 18, 0, 1),
@@ -1894,6 +1937,15 @@ function update(dt) {
   time += dt;
   spare += dt;
   const input = readInput();
+  if (
+    input.drop &&
+    player.mode === 'swim' &&
+    !under() &&
+    !canDive(player) &&
+    waterAt(player.x, player.z) - height(player.x, player.z) > 1.9 &&
+    !player.perks.includes('shack')
+  )
+    say('Rebuild the fishing shack on Ring Isle to learn how to dive.', 2600);
   if (queued) {
     input.jump ||= queued.jump;
     input.drop ||= queued.drop;
@@ -1910,6 +1962,7 @@ function update(dt) {
       jump: false,
       jumpHeld: false,
       drop: false,
+      dropHeld: false,
       use: false,
       useHeld: false,
       off: false,
@@ -2105,6 +2158,15 @@ function update(dt) {
     if (e === 'land') sound.land(underfoot(), clamp(fell / 20, 0, 1));
     else sound.play(e);
     if (e === 'wash') blackout();
+    if (e === 'dive' || e === 'surfaced')
+      bits.spray(20, player.x, waterAt(player.x, player.z) + 0.1, player.z, {
+        hues: ['#f3fbef', '#b9e6d0', '#7ed0b8'],
+        out: 2.2,
+        up: 3.6,
+        pull: 13,
+        life: 0.8,
+        size: 3,
+      });
     if (e === 'updraught')
       bits.spray(16, player.x, player.y + 0.4, player.z, {
         hues: ['#ffb94a', '#ff7f2a', '#fff0a4'],
@@ -2184,6 +2246,13 @@ function draw(dt) {
     );
   } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time));
   else {
+    drizzle(dt, player, sheets, dark > 0.3 || player.mode === 'dive');
+    const met = reef?.update(dt, time, player, U.uNight.value);
+    if (met && note(player, 'reef:' + met)) {
+      say(`You met a ${REEF_LIFE[met].name.toLowerCase()}!`.replace('a octopus', 'an octopus'), 2400);
+      sound.play('treasure');
+      due = Math.min(due, 1);
+    }
     plants(time, player);
     life(time, dt, player, dark);
     glow(time, dt, player);
@@ -2202,6 +2271,10 @@ function draw(dt) {
       n = l.night;
     U.uNight.value = n;
     U.uRain.value = sheets;
+    const deep = !under() && player.mode === 'dive';
+    ease(U.uDive, 'value', deep ? 1 : 0, dt, deep ? 5 : 7);
+    if (U.uDive.value < 0.01) U.uDive.value = 0;
+    if (deep) U.uSurf.value = waterAt(player.x, player.z);
     U.uWarm.value = l.warm;
     sun.color
       .set('#ffe4ad')
@@ -2344,6 +2417,7 @@ function lamps() {
   if (l) put(view.x, view.y + 1, view.z, l * 0.85);
   else put(view.x, view.y + 1, view.z, 2.2);
   put(FIRE.x, height(FIRE.x, FIRE.z) + 0.6, FIRE.z, 9);
+  for (const o of reef?.lights || []) put(...o);
   for (const s of SITES)
     if (finished(player, s.key) && s.key !== 'lift')
       put(s.x + s.sign[0] * 0.8, height(s.x, s.z) + 1.4, s.z + s.sign[1] * 0.8, s.key === 'forge' ? 8 : 7);
@@ -2395,7 +2469,11 @@ function drawHero(u, sa, sb, a, b) {
     1 / (u * Math.cos(tilt)),
   );
   o.shade.value.set(...(mine ? [0.86, 0.82, 0.9] : indoor ? [1, 1, 1] : [seenBy.x, seenBy.y, seenBy.z]));
-  o.line.value.set((wetAt(player.x, player.z) - feet.y) * hu * Math.cos(HPITCH), Math.sin(tilt), 1);
+  if (player.mode === 'dive') {
+    const f = 1 - Math.exp(-(U.uSurf.value - feet.y) * 0.09);
+    o.shade.value.set(seenBy.x * (1 - f * 0.45), seenBy.y * (1 - f * 0.12), seenBy.z * (1 - f * 0.02));
+  }
+  o.line.value.set(player.mode === 'dive' ? -999 : (wetAt(player.x, player.z) - feet.y) * hu * Math.cos(HPITCH), Math.sin(tilt), 1);
 }
 
 // Slow computers: bigger pixels first, then no shadows, rather than run like treacle.

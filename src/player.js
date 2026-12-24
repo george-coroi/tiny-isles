@@ -642,9 +642,59 @@ function land(p, depth) {
 }
 
 // ---- Swimming: every shore is a way out ----
+// Under the water, once the fishing shack has taught him how. C goes down, Space comes up, and he hangs where he is in between.
+export const BREATH = 5, // how much of 100 each second takes
+  SHALLOW = 1.9;
+export const canDive = (p) => !!p.perks?.includes('shack') && waterAt(p.x, p.z) - height(p.x, p.z) > SHALLOW;
+function dive(p, w, input, dt) {
+  const level = waterAt(p.x, p.z),
+    top = level - FLOAT,
+    dash = input.run && w.len > 0.3 && p.breath > 0;
+  p.breath = Math.max(0, p.breath - BREATH * (p.buoyant ?? 1) * (dash ? 1.6 : 1) * dt);
+  if (p.breath <= 0 && !p.gasped) {
+    p.gasped = true;
+    p.events.push('gasp');
+    if (p.health > 20) hurt(p, Math.min(20, p.health - 20));
+  }
+  const up = p.gasped || input.jumpHeld,
+    speed = (dash ? 6.4 : 4.2) * (p.quick ?? 1) * (p.swift ?? 1) * w.len,
+    k = ease(5, dt),
+    rise_ = p.gasped ? 6 : up ? 3.8 : input.dropHeld ? -3.8 : 0;
+  p.vx += (w.x * speed - p.vx) * k;
+  p.vz += (w.z * speed - p.vz) * k;
+  p.vy += (rise_ - p.vy) * k;
+  let nx = p.x + p.vx * dt,
+    nz = p.z + p.vz * dt;
+  [nx, nz] = clear(p, nx, nz);
+  if (height(nx, nz) > p.y + 0.5) {
+    // a wall: slide along it
+    if (height(nx, p.z) <= p.y + 0.5) nz = p.z;
+    else if (height(p.x, nz) <= p.y + 0.5) nx = p.x;
+    else [nx, nz] = [p.x, p.z];
+  }
+  p.moved += hyp(nx - p.x, nz - p.z);
+  p.x = nx;
+  p.z = nz;
+  p.y = Math.max(height(nx, nz) + 0.15, p.y + p.vy * dt);
+  if (p.y >= top - 0.05 && (up || p.vy > 0.2 || level - height(nx, nz) < SHALLOW - 0.4)) {
+    p.mode = 'swim';
+    p.gasped = false;
+    p.vy = 0;
+    p.events.push('surfaced');
+  } else p.y = Math.min(p.y, top);
+}
+
 function swim(p, w, input, dt) {
   const level = waterAt(p.x, p.z),
     dash = input.run && w.len > 0.3;
+  if (input.drop && canDive(p)) {
+    p.mode = 'dive';
+    p.vy = -3.5;
+    p.y -= 0.1;
+    p.gasped = false;
+    p.events.push('dive');
+    return;
+  }
   if (w.len) spend(p, (dash ? COST.dash : COST.swim) * (p.buoyant ?? 1) * w.len * dt);
   else if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + 6 * dt);
   if (p.tired) {
@@ -654,7 +704,7 @@ function swim(p, w, input, dt) {
     p.hurt = 0.5;
     return;
   }
-  const speed = (dash ? DASH : SWIM) * (p.quick ?? 1) * w.len,
+  const speed = (dash ? DASH : SWIM) * (p.quick ?? 1) * (p.swift ?? 1) * w.len,
     k = ease(6, dt);
   p.vx += (w.x * speed - p.vx) * k;
   p.vz += (w.z * speed - p.vz) * k;
@@ -717,8 +767,9 @@ export function step(p, input, dt) {
   p.rest -= dt;
   p.calm += dt;
   if (input.jump) p.buffer = 0.15;
+  if (p.mode !== 'dive') p.breath = Math.min(100, (p.breath ?? 100) + 60 * dt);
 
-  ({ ground: walk, climb, air: fly, glide: fly, swim })[p.mode](p, w, input, dt);
+  ({ ground: walk, climb, air: fly, glide: fly, swim, dive })[p.mode](p, w, input, dt);
   const floor = surf(p.x, p.y, p.z);
   if (p.y < floor) p.y = floor;
 

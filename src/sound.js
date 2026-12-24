@@ -305,6 +305,18 @@ export function makeKit(ctx, out, clips = {}) {
     },
     task: () => [2, 4].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.06, 0.6)),
     guided: () => [0, 2, 4, 7].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.07, 0.9)),
+    dive: () => {
+      shot('splash', { gain: 0.6, rate: 0.8 });
+      shot('water', { gain: 0.5, rate: 0.5, low: 900 });
+    },
+    surfaced: () => {
+      shot('splash', { gain: 0.45, rate: 1.1 });
+      shot('water', { gain: 0.3, rate: 0.9 });
+    },
+    gasp: () => {
+      note({ f: 420, to: 260, dur: 0.25, gain: 0.07, attack: 0.03 });
+      shot('water', { gain: 0.5, rate: 0.6, low: 1200 });
+    },
     updraught: () => {
       shot('swish', { gain: 0.4, rate: 0.55, low: 1800 });
       shot('cloth', { gain: 0.4, rate: 0.8 });

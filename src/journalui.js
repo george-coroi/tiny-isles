@@ -2,6 +2,7 @@
 import { ITEMS } from './items.js';
 import { goals, stageOf, whereIs, FISH, DISHES, THINGS, PLACES, HINTS, WHERE } from './journal.js';
 import { plan, DONE } from './sites.js';
+import { REEF_LIFE } from './reeflook.js';
 
 const make = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -89,6 +90,23 @@ export function buildJournal(pictures) {
           n(DISHES),
           DISHES.length,
           ...some(DISHES, (k) => (k === 'salad' ? 'Made by hand from fruit.' : 'Made at a campfire.')),
+        ),
+        group(
+          'Reef life',
+          Object.keys(REEF_LIFE).filter((k) => p.seen['reef:' + k]).length,
+          Object.keys(REEF_LIFE).length,
+          ...Object.entries(REEF_LIFE).map(([k, q]) => {
+            const known = !!p.seen['reef:' + k];
+            return tell(
+              make(
+                'button',
+                { type: 'button', className: 'find' + (known ? '' : ' no'), ariaLabel: known ? q.name : 'Not found yet' },
+                make('img', { alt: '', src: pictures['reef:' + k] }),
+              ),
+              known ? q.name : 'Not found yet',
+              q.hint,
+            );
+          }),
         ),
         group('Things', n(THINGS), THINGS.length, ...some(THINGS, () => 'Keep exploring.')),
         ...(p.bags.length
