@@ -17,7 +17,7 @@ export const STATIONS = {
   stove: {
     name: 'Kitchen',
     text: 'Everything a campfire can cook, without the sand.',
-    steps: ['Cooks every dish', 'Twice as fast', 'What dishes do lasts twice as long'],
+    steps: ['Cooks every dish', 'Twice as fast', 'Dishes work for twice as long'],
     need: [null, { stone: 8, clay: 6, copperbar: 3 }, { ironbar: 4, pearl: 2, crystal: 2 }],
   },
   stash: {

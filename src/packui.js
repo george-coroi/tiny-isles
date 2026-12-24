@@ -1,6 +1,6 @@
 // The inventory: what is in his hands and bag, a chest's contents beside it, and things to make by hand. Also the pop-ups and the label over things in reach.
 // It works like Minecraft's: click to pick a pile up and put it down, right-click for half or one, shift-click to send it across.
-import { ITEMS, MORE, HOT, count, clickSlot, sendSlot, swap } from './items.js';
+import { ITEMS, MORE, HOT, count, called, clickSlot, sendSlot, swap } from './items.js';
 import { RECIPES, ready, has } from './craft.js';
 import { buildJournal } from './journalui.js';
 
@@ -349,7 +349,7 @@ export function buildPackUi(pictures, act) {
       const it = ITEMS[b.r.make];
       name.textContent = it.name + '. ';
       text.textContent = `${it.text} Needs ${Object.entries(b.r.from)
-        .map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()} (you have ${has(player.pack, k)})`)
+        .map(([k, n]) => `${called(k, n)} (you have ${has(player.pack, k)})`)
         .join(', ')}.`;
       return;
     }
@@ -358,8 +358,8 @@ export function buildPackUi(pictures, act) {
     name.textContent = it ? it.name + '. ' : '';
     text.textContent = it
       ? it.text +
-        (it.food ? ` Gives back ${it.food / 20} hearts.` : '') +
-        (it.uses ? (o.wear ? ` ${o.wear} uses left.` : ' It is blunt: mend it at a workbench.') : '')
+        (it.food ? ` Gives back ${it.food < 20 ? 'a little health' : it.food === 20 ? '1 heart' : `${it.food / 20} hearts`}.` : '') +
+        (it.uses ? (o.wear ? ` ${o.wear} ${o.wear === 1 ? 'use' : 'uses'} left.` : ' It is blunt: mend it at a workbench.') : '')
       : b === off
         ? 'Anything here stays in your other hand. A torch or lantern lights the way while you use something else.'
         : cursor.o

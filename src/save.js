@@ -219,7 +219,8 @@ export function unpack(text, p, now = Date.now()) {
     }
   const left = (rows, all, set) => {
     for (const o of all) set(o, 0);
-    for (const row of list(rows)) if (Array.isArray(row) && all[row[0]]) set(all[row[0]], Math.max(0, num(row[1], 0, 3600, 0) - away));
+    for (const row of list(rows))
+      if (Array.isArray(row) && Number.isInteger(row[0]) && all[row[0]]) set(all[row[0]], Math.max(0, num(row[1], 0, 3600, 0) - away));
   };
   left(h.gone, finds, (o, v) => {
     o.gone = v;

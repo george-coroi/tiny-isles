@@ -20,7 +20,7 @@
   .pop{display:flex;gap:9px;align-items:center;color:#f4ecd2;font:600 15px/1 ui-monospace,Consolas,monospace;background:#17202ccc;padding:5px 12px 5px 7px;transition:opacity .3s,transform .3s}
   .pop.gone{opacity:0;transform:translateX(12px)} .pop img{width:48px;height:48px;image-rendering:pixelated} .pop span{color:#a9b7b0}
   #open{position:fixed;right:22px;top:18px;width:52px;height:52px;padding:0;background:#e8d7a8;border:0;cursor:pointer;box-shadow:0 0 0 3px #0b1a24,inset 0 -4px 0 #c4a878} #open canvas{width:48px;height:48px;image-rendering:pixelated;vertical-align:middle}
-  :is(#pack:not([hidden]),#craft:not([hidden]))~#bar,body:has(#pack:not([hidden])) #bar{opacity:0;pointer-events:none}
+  :is(#pack:not([hidden]),#craft:not([hidden]))~#bar,body:has(#pack:not([hidden]),#craft:not([hidden])) #bar{opacity:0;pointer-events:none}
   #open:hover{background:#fff0c0}
   #pack,#craft{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100vw - 32px));max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:18px 20px;color:#f4ecd2;font:15px/1.5 ui-monospace,Consolas,monospace;background:#1d2a35;box-shadow:0 0 0 3px #0b1a24,0 0 0 6px #b98a45,0 0 0 9px #0b1a24;user-select:none}
   #pack[hidden],#craft[hidden],.slot[hidden]{display:none} #pack h2,#craft h2{margin:0 0 12px;font-size:18px;color:#f2c65a} #pack h3,#craft h3{margin:0;font-size:16px} #pack p{margin:4px 0 0;color:#cfd6cc;min-height:3em}
@@ -64,6 +64,8 @@
   #help b{color:#f2c65a}
   #fade{position:fixed;inset:0;background:#0b1a24;pointer-events:none;transition:opacity 1.2s}
   #oops{position:fixed;inset:0;display:none;place-content:center;text-align:center;color:#f4ecd2;font:18px/1.6 ui-monospace,Consolas,monospace}
+  @media (max-height:700px){#tip{top:170px}}
+  @media (max-width:1500px){#note{top:auto;bottom:88px;width:max-content;max-width:60vw}} /* clear of the hearts */
   @media (prefers-reduced-motion:reduce){#fade,#help,#stones,.pop,#note,#tag{transition:none!important}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>

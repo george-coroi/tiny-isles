@@ -1,5 +1,5 @@
 // The journal page in the inventory window: one goal in big letters, two more to choose from, and a tick-list of everything there is.
-import { ITEMS } from './items.js';
+import { ITEMS, called } from './items.js';
 import { goals, stageOf, whereIs, FISH, DISHES, THINGS, PLACES, HINTS, WHERE } from './journal.js';
 import { plan, DONE } from './sites.js';
 import { REEF_LIFE } from './reeflook.js';
@@ -11,8 +11,8 @@ function herdWords() {
   const s = summary(),
     many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   return [
-    `The herd: ${s.deer} reindeer${s.calves ? `, ${many(s.calves, 'of them a calf', 'of them calves')}` : ''}, in ${many(s.herds, 'group', 'groups')}. ${s.friends ? `${s.friends} ${s.friends === 1 ? 'trusts' : 'trust'} you.` : 'None of them trust you yet. Try lichen.'}`,
-    `Lichen: ${s.food < 24 ? 'very thin. Some of the herd will leave.' : s.food < 36 ? 'thin, but holding on.' : s.food < 55 ? 'growing well.' : 'thick everywhere. The herd will grow.'} ${many(s.bushes, 'patch has', 'patches have')} turned into berry bushes, and ${s.bare ? many(s.bare, 'is', 'are') : 'none are'} still bare rock.`,
+    `The herd: ${s.deer} reindeer${s.calves ? ` (${many(s.calves, 'is a calf', 'are calves')})` : ''}, in ${many(s.herds, 'group', 'groups')}. ${s.friends ? `${s.friends} of them ${s.friends === 1 ? 'trusts' : 'trust'} you.` : 'None of them trust you yet. Try lichen.'}`,
+    `Lichen: ${s.food < 24 ? 'very thin. Some of the herd will leave.' : s.food < 36 ? 'thin, but holding on.' : s.food < 55 ? 'growing well.' : 'thick everywhere. The herd will grow.'} ${many(s.bushes, 'patch has', 'patches have')} turned into berry bushes, and ${s.bare ? many(s.bare, 'patch is', 'patches are') : 'no patches are'} still bare rock.`,
     `Wolves: ${{ rest: 'asleep by the west shore.', stalk: 'awake, and looking for the herd.', chase: 'chasing the herd!', home: 'on their way home.' }[s.wolves]}`,
   ];
 }
@@ -135,7 +135,7 @@ export function buildJournal(pictures) {
                 ...p.bags.map((b) =>
                   make('p', {
                     textContent: `${whereIs(b)}: ${Object.entries(b.things)
-                      .map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`)
+                      .map(([k, v]) => called(k, v))
                       .join(', ')}.`,
                   }),
                 ),

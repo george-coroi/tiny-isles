@@ -475,7 +475,14 @@ function hud(dt) {
         ? { word: 'Pull!', key: 'Click', x: player.fish.x, y: player.fish.y + 0.7, z: player.fish.z }
         : null
       : offer();
-  ui.tag(f ? f.word : '', ...(f ? place(f.x, f.y, f.z) : [0, 0]), f?.key);
+  const spot = f ? place(f.x, f.y, f.z) : [0, 0];
+  if (f) {
+    // Never across his face: a label that would cover him goes just above his head.
+    const [hx, hy] = place(view.x, view.y + 2.1, view.z),
+      [, fy] = place(view.x, view.y, view.z);
+    if (Math.abs(spot[0] - hx) < 30 + f.word.length * 4.5 && spot[1] > hy - 6 && spot[1] < fy + 6) spot[1] = hy - 16;
+  }
+  ui.tag(f ? f.word : '', ...spot, f?.key);
   if (!taught && !f && !under()) {
     const b = rocks.find((b) => b.on && b.fall <= 0 && Math.hypot(b.x - player.x, b.z - player.z) < 2.6 && Math.abs(b.y - player.y) < 2);
     if (b) ui.tag('Hit it', ...place(b.x, b.y + 1.9, b.z), 'Click');
@@ -860,14 +867,15 @@ function teach(dt) {
   age += dt;
   const t = stepGuide(player),
     parts = t?.parts?.(player) || [],
-    k = t ? t.text + parts.join() : '';
+    words = typeof t?.text === 'function' ? t.text(player) : t?.text,
+    k = t ? words + parts.join() : '';
   if (k !== taskKey) {
     taskKey = k;
     $('task').hidden = !t;
     if (t)
       $('task').replaceChildren(
         Object.assign(new Image(), { alt: '', src: pictures[t.pic] }),
-        Object.assign(document.createElement('b'), { textContent: t.text }),
+        Object.assign(document.createElement('b'), { textContent: words }),
         ...parts.map(([kind, n, all]) => {
           const e = document.createElement('span');
           e.className = n >= all ? 'ok' : '';
@@ -1681,6 +1689,7 @@ function useHand(input) {
     input.hit = true;
   }
 }
+const LOUD = new Set(['gone', 'befriended', 'scared', 'chased', 'newcalf']); // said even when something else has just been said
 const SAY = {
   rested: 'Good morning. You slept well.',
   nightfall: 'It is getting dark. A torch would help.',
@@ -2141,7 +2150,7 @@ function update(dt) {
       if (!f?.b?.job?.done) say('Something is ready', 1400);
     }
     if (e === 'buff') say(ITEMS[player.buff.kind].text, 2600);
-    if (SAY[e] && !(quiet > 0 && e !== 'gone')) {
+    if (SAY[e] && !(quiet > 0 && !LOUD.has(e))) {
       say(SAY[e], 2200);
       quiet = e === 'gone' || e === 'early' ? 0 : 2.5;
     }

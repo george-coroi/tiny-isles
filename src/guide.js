@@ -1,29 +1,49 @@
 // The first few minutes: one small job at a time, and each control the first time it is needed. Pure rules, no graphics.
-import { count } from './items.js';
+import { count, HOT } from './items.js';
+import { plan } from './sites.js';
+// How many he has of each thing, out of how many he needs.
+const need =
+  (...list) =>
+  (p) =>
+    list.map(([k, n]) => [k, Math.min(n, count(p.pack, k)), n]);
 const has = (p, kind) => p.built.some((b) => b.kind === kind) || !!p.room?.things.some((b) => b.kind === kind);
 export const TASKS = [
   {
     pic: 'stick',
     text: 'Pick up sticks and fibre',
-    parts: (p) => [
-      ['stick', Math.min(6, count(p.pack, 'stick')), 6],
-      ['fibre', Math.min(2, count(p.pack, 'fibre')), 2],
-    ],
+    parts: need(['stick', 6], ['fibre', 2]),
     done: (p) => (count(p.pack, 'stick') >= 6 && count(p.pack, 'fibre') >= 2) || count(p.pack, 'bench') > 0 || has(p, 'bench'),
   },
-  { pic: 'bench', text: 'Press R and make a workbench', done: (p) => count(p.pack, 'bench') > 0 || has(p, 'bench') },
-  { pic: 'bench', text: 'Hold it, then left click', done: (p) => has(p, 'bench') },
+  {
+    pic: 'bench',
+    text: 'Press R and make a workbench',
+    parts: need(['stick', 6], ['fibre', 2]),
+    done: (p) => count(p.pack, 'bench') > 0 || has(p, 'bench'),
+  },
+  {
+    pic: 'bench',
+    text: (p) => {
+      const i = p.pack.findIndex((o) => o?.kind === 'bench');
+      return i === p.hand
+        ? 'Left click to put it down'
+        : i < HOT
+          ? `Press ${(i + 1) % 10} to hold the workbench`
+          : 'Press R, move it to the bottom row';
+    },
+    done: (p) => has(p, 'bench'),
+  },
   {
     pic: 'axe',
     text: 'Make an axe at the workbench',
-    parts: (p) => [
-      ['stick', Math.min(3, count(p.pack, 'stick')), 3],
-      ['stone', Math.min(2, count(p.pack, 'stone')), 2],
-      ['fibre', Math.min(2, count(p.pack, 'fibre')), 2],
-    ],
+    parts: need(['stick', 3], ['stone', 2], ['fibre', 2]),
     done: (p) => !!p.seen.axe || !!p.seen.copperaxe,
   },
-  { pic: 'wood', text: 'Start rebuilding the beach hut', done: (p) => (p.sites.hut || 0) > 0 },
+  {
+    pic: 'stick',
+    text: 'Start the beach hut, at its signpost',
+    parts: need(...Object.entries(plan('hut').need[0])),
+    done: (p) => (p.sites.hut || 0) > 0,
+  },
 ];
 export function stepGuide(p) {
   if (p.guide >= TASKS.length) return null;

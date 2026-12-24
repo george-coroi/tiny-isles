@@ -1,5 +1,5 @@
 // The journal: what to do next, and everything he has found. Pure rules, no graphics.
-import { ITEMS, KINDS, count } from './items.js';
+import { ITEMS, KINDS, count, called } from './items.js';
 import { ID } from './isles.js';
 import { MOUNTAIN, POND, CAVE, WRECK, REEF, ICE, TUNDRA } from './world.js';
 import { KEYS, plan, DONE } from './sites.js';
@@ -95,8 +95,6 @@ export function lookRound(p) {
   return null;
 }
 export const stageOf = (p, key) => (WHERE[key] === ID ? p.sites : p.others[WHERE[key]]?.sites)?.[key] || 0;
-const MANY = new Set(['stick', 'stone', 'shell', 'pearl', 'crystal', 'copperbar', 'ironbar']),
-  called = (k, n) => `${n} ${ITEMS[k].name.toLowerCase()}${n > 1 && MANY.has(k) ? 's' : ''}`;
 const say = (list) => (list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list.at(-1) : list[0]);
 const lacking = (p, need) => {
   const l = Object.entries(need)
@@ -163,7 +161,11 @@ export function goals(p) {
   }
   if (p.deepest < 20) {
     const next = Math.floor(p.deepest / 5) * 5 + 5;
-    add(`Reach level ${next} of the mine`, `You have been down to level ${p.deepest}. Take food and a light.`, 'coal');
+    add(
+      `Reach level ${next} of the mine`,
+      `${p.deepest ? `You have been down to level ${p.deepest}` : 'You have not been down yet'}. Take food and a light.`,
+      'coal',
+    );
   }
   const dish = DISHES.find((k) => !seen(k)),
     fish = FISH.find((k) => !seen(k)),

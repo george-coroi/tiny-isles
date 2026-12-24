@@ -236,6 +236,27 @@ const DROPS = {
 };
 const LOGS = { palm: 2, broad: 3, gold: 2, giant: 5, pine: 3, dwarf: 2 };
 
+// '6 sticks', '1 banana', '3 clay'
+const MANY = new Set([
+  'stick',
+  'stone',
+  'shell',
+  'pearl',
+  'crystal',
+  'copperbar',
+  'ironbar',
+  'coconut',
+  'mango',
+  'pineapple',
+  'yam',
+  'pepper',
+  'moonflower',
+  'mushroom',
+]);
+export const called = (k, n) => {
+  const name = ITEMS[k].name.toLowerCase();
+  return `${n} ${k === 'banana' ? (n === 1 ? 'banana' : 'bananas') : k === 'mango' && n > 1 ? 'mangoes' : n > 1 && MANY.has(k) ? name + 's' : name}`;
+};
 // ---- The backpack: a list of slots, each { kind, n, wear } or null. The first ten are the row on screen. wear: uses left, tools only ----
 export const makePack = (n = SLOTS) => Array(n).fill(null);
 export const count = (pack, kind) => pack.reduce((s, o) => s + (o?.kind === kind ? o.n : 0), 0);
@@ -586,7 +607,7 @@ export function toss(kind, x, y, z, vx, vy, vz, wear) {
     loose.splice(
       Math.max(
         0,
-        loose.findIndex((o) => !ITEMS[o.kind].uses && !ITEMS[o.kind].place),
+        loose.findIndex((o) => !ITEMS[o.kind].uses && !ITEMS[o.kind].place && !ITEMS[o.kind].charm && !ITEMS[o.kind].light),
       ),
       1,
     );
@@ -681,7 +702,7 @@ export function boons(p, dt) {
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   if (p.perks?.includes('hall')) grip *= 0.67;
-  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, warm: warm || !!p.buff, fireproof });
+  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, warm: warm || (!!p.buff && !!ITEMS[p.buff.kind]), fireproof });
 }
 
 // F picks up. Held down, it keeps picking up.

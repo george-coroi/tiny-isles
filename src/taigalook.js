@@ -299,7 +299,7 @@ function herd(scene) {
         [-0.1, 0.07, 0.09, 0.13, 0.1],
         [-0.02, 0.07, -0.13, 0.12, 0.09],
       ],
-      tones('#b8a894', '#ece0cc', '#fffaf0'),
+      tones('#8f7866', '#cdb7a0', '#f6e9d8'),
       7,
       5,
     ),
@@ -372,7 +372,7 @@ function herd(scene) {
       shown = wild.wool.length;
       wool.forEach((q, i) => {
         const o = wild.wool[i];
-        zoo.write(q, o ? place(mat, o.x, height(o.x, o.z), o.z, 0, i, 0, 1.15) : HIDE);
+        zoo.write(q, o ? place(mat, o.x, height(o.x, o.z), o.z, 0, i, 0, 1.45) : HIDE);
       });
     }
     flush(zoo);

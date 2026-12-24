@@ -33,7 +33,7 @@ export function buildCraftUi(pictures, act) {
       act.make(r, st);
       draw();
       const all = [...box.querySelectorAll('.go')];
-      (all[i]?.disabled ? all.find((x) => !x.disabled) || box.querySelector('.shut') : all[i])?.focus();
+      (all[i]?.disabled ? all.find((x) => !x.disabled) || box.querySelector('.shut') : all[i])?.focus({ preventScroll: true });
     });
     const needs = make(
       'div',
@@ -259,7 +259,10 @@ export function buildCraftUi(pictures, act) {
     open = true;
     box.hidden = false;
     draw();
-    (box.querySelector('.go:not(:disabled)') || box.querySelector('.pick button') || box.querySelector('.shut')).focus();
+    (box.querySelector('.go:not(:disabled)') || box.querySelector('.pick button') || box.querySelector('.shut')).focus({
+      preventScroll: true,
+    });
+    box.scrollTop = 0;
   };
   return {
     get open() {

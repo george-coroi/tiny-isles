@@ -2415,7 +2415,10 @@ if (COLD)
         r = W.rng(3),
         p = spot(34, 34),
         fields = new Set();
-      let least = 99,
+      let close = 99,
+        joined = 0,
+        herds = 1,
+        least = 99,
         most = 0,
         thin = 1,
         near = 99;
@@ -2423,11 +2426,17 @@ if (COLD)
         const day = (s / 12000) % 1;
         T.stepWild(0.1, p, day > 0.7 && day < 0.95 ? 1 : 0, r);
         if (w.wool.length > 5) w.wool.length = 2;
+        if (herds > 1 && w.herds.length === 1) joined++;
+        herds = w.herds.length;
+        if (w.pack.mode === 'home')
+          for (const a of w.wolves) for (const o of w.deer) if (!o.leave) close = Math.min(close, Math.hypot(a.x - o.x, a.z - o.z));
         if (s % 50) continue;
         fields.add(w.herds[0].goal);
         least = Math.min(least, w.deer.length);
         most = Math.max(most, w.deer.length);
         thin = Math.min(thin, w.food);
+        for (const o of [...w.deer, ...w.wolves])
+          assert(!W.boulders.some((b) => Math.hypot(b.x - o.x, b.z - o.z) < b.r * 0.8), 'one is standing on a boulder');
         for (const o of [...w.deer, ...w.wolves])
           assert(W.height(o.x, o.z) > 0.5 && Number.isFinite(o.x + o.z + o.face), `out of place at ${o.x}, ${o.z}`);
         if (w.pack.mode === 'chase')
@@ -2438,8 +2447,9 @@ if (COLD)
       assert(thin > 0.08, 'the lichen always comes back');
       assert(fields.size > 12, 'the herd moves about');
       assert(n('howl') >= 3 && n('howl') <= 12 && n('chased') >= 2, `${n('howl')} hunts`);
-      assert(near > 0.3, 'no wolf ever catches one');
-      return `${least} to ${most} reindeer, ${fields.size} places grazed, ${n('howl')} hunts, nearest wolf ${near.toFixed(1)}`;
+      assert(near > 0.3 && close > 0.6, `no wolf ever touches one: ${near}, going home ${close}`);
+      assert(joined > 1, `split herds find each other again: ${joined}`);
+      return `${least} to ${most} reindeer, ${fields.size} places grazed, ${n('howl')} hunts, nearest wolf ${near.toFixed(1)}, going home ${close.toFixed(1)}, rejoined ${joined}`;
     },
     'you can help Pine Isle along'() {
       const w = T.wild,
@@ -2458,6 +2468,14 @@ if (COLD)
       T.feed(p, o);
       T.feed(p, o);
       assert(o.trust === 2 && p.events.includes('befriended'));
+      // A friend keeps up with him when he walks off with lichen in his hand.
+      Object.assign(o, { x: 0, z: 22, trust: 5, v: 0 });
+      const him = Object.assign(spot(1.5, 22), { handKind: 'lichen', vx: 4.6, vz: 0 });
+      for (let s = 0; s < 240; s++) {
+        him.x += 4.6 * DT;
+        T.stepWild(DT, him, 0, () => 0.5);
+      }
+      assert(Math.hypot(o.x - him.x, o.z - him.z) < 6, `the friend is left ${Math.hypot(o.x - him.x, o.z - him.z).toFixed(1)} behind`);
       w.wool = [{ x: p.x, z: p.z }];
       assert(T.pickWool(p, T.woolNear(p)) && count(p.pack, 'wool') === 1 && !w.wool.length);
       const full = makePack();
@@ -2472,7 +2490,8 @@ if (COLD)
       assert(w.pack.mode !== 'stalk' && p.events.includes('scared'));
     },
     'Pine Isle is saved, and goes on while you are away'() {
-      const w = T.wild;
+      const w = T.wild,
+        p0 = w.patches[0];
       w.deer[0].trust = 7;
       w.patches[3].s = 0.42;
       const text = JSON.stringify(T.packWild());
@@ -2481,6 +2500,30 @@ if (COLD)
       const before = JSON.stringify(T.packWild());
       T.unpackWild(JSON.parse(text), SKY.DAY * 3);
       assert(JSON.stringify(T.packWild()) !== before && w.deer.some((o) => o.trust === 7), 'three days change things, and friends stay');
+      // Calves grow up while he is gone, and each friend is still the same animal.
+      const kept = {
+        ...JSON.parse(text),
+        d: [
+          [0.1, 0],
+          [9, 5],
+          [9, 0],
+          [9, 0],
+          [9, 0],
+          [9, 0],
+        ],
+        w: [
+          [p0.x, p0.z],
+          ['x', 2],
+        ],
+      };
+      T.unpackWild(kept, 60);
+      assert(w.wool.length === 1, 'wool on the ground is still there');
+      T.unpackWild(kept, SKY.DAY * 1.7);
+      assert(w.deer.find((o) => o.trust === 5).age >= 9, 'a grown friend does not come back as a calf');
+      assert(
+        w.deer.some((o) => o.age > 1.6 && o.age < 2) && w.wool.length === 7,
+        `calves grow up: ${w.deer.map((o) => o.age.toFixed(1))}, wool ${w.wool.length}`,
+      );
       T.unpackWild(JSON.parse(text), 1e9);
       assert(w.deer.length >= T.FEWEST && w.deer.length <= T.MOST_DEER);
       for (const bad of [null, 5, 'x', [], { p: 3, d: 'no' }, { p: [[NaN, 'a', {}]], d: [[1], [2], [null, 1e99]], t: 'soon' }]) {

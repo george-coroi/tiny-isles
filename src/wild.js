@@ -6,6 +6,17 @@ import { rocks } from './glow.js';
 import { DAY } from './sky.js';
 import { add, take, count, spend, gain } from './items.js';
 
+// How far into a boulder this is: 0 outside.
+const inRock = (x, z) => {
+  let deep = 0;
+  for (const b of boulders) {
+    const dx = b.x - x,
+      dz = b.z - z,
+      r = b.r + 0.35;
+    if (dx < r && dx > -r && dz < r && dz > -r) deep = Math.max(deep, r - Math.sqrt(dx * dx + dz * dz));
+  }
+  return deep;
+};
 const hyp = Math.hypot,
   TAU = Math.PI * 2;
 export const DEN = { x: -44, z: -4 }, // where the wolves sleep
@@ -30,6 +41,18 @@ export const wild = {
   food: 0.5,
 };
 
+// Where each wolf sleeps: round the den, on open ground.
+const beds = [0, 1, 2].map((k) => {
+  for (let n = 0; n < 60; n++) {
+    const a = k * 2.1 + n * 0.35,
+      d = 1.3 + n * 0.05,
+      x = DEN.x + Math.cos(a) * d,
+      z = DEN.z + Math.sin(a) * d;
+    if (!inRock(x, z) && trees.every((t) => hyp(t.x - x, t.z - z) > t.r + 0.8)) return { x, z };
+  }
+  return DEN;
+});
+const bed = (k) => beds[k];
 const firm = (x, z) => height(x, z) > 0.7;
 function lay() {
   const r = rng(606);
@@ -46,28 +69,28 @@ function lay() {
     const s = r() < 0.3 ? 0.7 + r() * 0.3 : r() * 0.6;
     wild.patches.push({ x, z, l: 0.1 + r() * 0.75, s, a: s >= 1 ? r() * OLD : 0, b: 0 });
   }
-  settle(11, 2);
-  wild.wolves = [0, 1, 2].map((k) => ({ x: DEN.x + Math.cos(k * 2.1) * 1.3, z: DEN.z + Math.sin(k * 2.1) * 1.3, face: k * 2, v: 0 }));
+  settle(Array.from({ length: 11 }, (_, k) => ({ age: k < 2 ? 0.3 + k * 0.4 : 9, trust: 0 })));
+  wild.wolves = [0, 1, 2].map((k) => ({ x: bed(k).x, z: bed(k).z, face: k * 2, v: 0 }));
 }
-// Puts a herd down round the thickest lichen.
-function settle(n, calves, trust = []) {
+// Puts a herd down round the thickest lichen. herd: [{ age, trust }]
+function settle(herd) {
   const best = thickest();
   wild.herds = [{ goal: best, t: 60 }];
   const q = wild.patches[best] || TUNDRA;
-  wild.deer = Array.from({ length: n }, (_, k) => {
+  wild.deer = herd.map(({ age, trust }, k) => {
     const a = k * 2.4,
       d = 1.6 + Math.sqrt(k) * 1.1;
     let x = q.x + Math.cos(a) * d,
       z = q.z + Math.sin(a) * d;
-    if (!firm(x, z)) [x, z] = [q.x, q.z];
+    if (!firm(x, z) || inRock(x, z)) [x, z] = [q.x, q.z];
     return {
       x,
       z,
       face: a,
       v: 0,
       herd: 0,
-      age: k < calves ? 0.3 + k * 0.4 : 9,
-      trust: trust[k] || 0,
+      age,
+      trust,
       seat: a,
       phase: k * 1.7,
       eating: false,
@@ -112,8 +135,9 @@ function season(d) {
 
 // One careful step: never into the sea, up a cliff or through a tree.
 function go(o, vx, vz, dt) {
-  const y = height(o.x, o.z);
-  for (const turn of [0, 0.7, -0.7, 1.5, -1.5]) {
+  const y = height(o.x, o.z),
+    stuck = inRock(o.x, o.z); // on one already: only outwards
+  for (const turn of [0, 0.7, -0.7, 1.5, -1.5, 2.3, -2.3]) {
     const c = Math.cos(turn),
       s = Math.sin(turn),
       x = o.x + (vx * c - vz * s) * dt,
@@ -123,6 +147,7 @@ function go(o, vx, vz, dt) {
       h = height(ax, az);
     if (
       h < 0.75 ||
+      inRock(x, z) > stuck ||
       Math.abs(h - y) > 0.9 ||
       solids.some((b) => hyp(b.x - x, b.z - z) < b.r + 0.5) ||
       rocks.some((b) => b.on && hyp(b.x - x, b.z - z) < 1.1) ||
@@ -191,7 +216,7 @@ export function stepWild(dt, p, night, r = Math.random) {
         score =
           q.l -
           hyp(q.x - m.x, q.z - m.z) * 0.011 -
-          (other ? 0.45 : 0) -
+          (other && wild.apart < DAY * 0.4 ? 0.45 : 0) -
           wolves.reduce((s, w) => s + (hunting && hyp(w.x - q.x, w.z - q.z) < 16 ? 0.4 : 0), 0);
       if (score > top) {
         top = score;
@@ -201,6 +226,7 @@ export function stepWild(dt, p, night, r = Math.random) {
     h.goal = best;
     h.t = 70 + r() * 50;
   });
+  wild.apart = herds.length > 1 ? (wild.apart || 0) + dt : 0; // after most of a day they look for each other again
   if (herds.length > 1) {
     if (!mid[0] || !mid[1] || hyp(mid[0].x - mid[1].x, mid[0].z - mid[1].z) < 9) wild.meet = (wild.meet || 0) + dt;
     else wild.meet = 0;
@@ -225,7 +251,7 @@ export function stepWild(dt, p, night, r = Math.random) {
       const x = o.x - w.x,
         z = o.z - w.z,
         e = hyp(x, z);
-      if (hunting && e < 12) {
+      if (e < (hunting ? 12 : 4) && e > 0.01) {
         fx += x / e;
         fz += z / e;
       }
@@ -261,7 +287,7 @@ export function stepWild(dt, p, night, r = Math.random) {
       vx = gx - o.x;
       vz = gz - o.z;
       const far = hyp(vx, vz);
-      pace = far > 9 ? 2.4 : far > 0.5 ? 1 : 0;
+      pace = follow ? (far > 0.5 ? clamp(far * 1.8, 1, 7) : 0) : far > 9 ? 2.4 : far > 0.5 ? 1 : 0; // friends keep up, even when he runs
       if (far < 1.6 && !follow) {
         o.eating = q.l > ROOTS;
         if (o.eating) q.l = Math.max(ROOTS, q.l - (small ? 0.4 : 1) * EATS * d);
@@ -280,15 +306,28 @@ export function stepWild(dt, p, night, r = Math.random) {
         }
       }
     }
+    // Stuck behind something: walk off sideways for a while, then try again. Out of sight, it just catches up.
+    if (!o.leave && !fx && !fz && !carrying && pace > 0.5 && (o.check = (o.check || 0) + dt) > 5) {
+      const still = o.was && hyp(q.x - o.x, q.z - o.z) > 8;
+      if (still && hyp(o.x - o.was.x, o.z - o.was.z) < 1.5) [o.dodge, o.side] = [3 + r() * 6, r() < 0.5 ? -1 : 1];
+      o.tries = still ? (o.tries || 0) + 1 : 0;
+      if (o.tries > 12 && hyp(o.x - p.x, o.z - p.z) > 30 && hyp(q.x - p.x, q.z - p.z) > 30) [o.x, o.z, o.tries] = [q.x, q.z, 0];
+      o.was = { x: o.x, z: o.z };
+      o.check = 0;
+    }
+    if (o.dodge > 0 && !fx && !fz) {
+      o.dodge -= dt;
+      [vx, vz, pace] = [-vz * o.side, vx * o.side, 2.4];
+    }
     const l = hyp(vx, vz) || 1;
     o.v += (pace - o.v) * Math.min(1, dt * 3);
     if (o.v > 0.05 && !go(o, (vx / l) * o.v, (vz / l) * o.v, dt)) o.v = 0;
     const near = deer.filter((n) => n !== o && hyp(n.x - o.x, n.z - o.z) < 9).length;
-    o.happy = !o.leave && !hunting && wild.calm > 0.25 && q.l > 0.12 && near >= 3 && near <= 12;
+    o.happy = !o.leave && !hunting && wild.calm > 0.25 && q.l > 0.12 && near >= 3;
     if (o.happy) content += o.trust >= 2 ? 2 : 1;
   }
   // Happy reindeer drop wool.
-  wild.shed += (content * dt) / 800;
+  wild.shed += (content * dt) / 1500;
   if (wild.shed > 1) {
     wild.shed = 0;
     const o = deer.filter((q) => q.happy)[Math.floor(r() * deer.filter((q) => q.happy).length)];
@@ -326,8 +365,8 @@ export function stepWild(dt, p, night, r = Math.random) {
   }
   let back = 0;
   wolves.forEach((w, k) => {
-    let gx = DEN.x + Math.cos(k * 2.1) * 1.3,
-      gz = DEN.z + Math.sin(k * 2.1) * 1.3,
+    let gx = bed(k).x,
+      gz = bed(k).z,
       pace = 2.8;
     if ((pack.mode === 'stalk' || pack.mode === 'chase') && herd) {
       const prey =
@@ -349,8 +388,7 @@ export function stepWild(dt, p, night, r = Math.random) {
   });
   if (pack.mode === 'home' && (back === 3 || pack.t < 0)) {
     if (hyp(p.x - lead.x, p.z - lead.z) > 24 || back === 3) {
-      if (back < 3)
-        wolves.forEach((w, k) => Object.assign(w, { x: DEN.x + Math.cos(k * 2.1) * 1.3, z: DEN.z + Math.sin(k * 2.1) * 1.3, v: 0 }));
+      if (back < 3) wolves.forEach((w, k) => Object.assign(w, { x: bed(k).x, z: bed(k).z, v: 0 }));
       Object.assign(pack, { mode: 'rest', t: DAY * (1.5 + r() * 0.8) });
     }
   }
@@ -415,30 +453,28 @@ export const summary = () => ({
 
 // ---- Time passing while he is away, and saving ----
 export function drift(days) {
-  days = clamp(days, 0, 6);
+  days = clamp(days, 0, 3); // however long he is gone, he comes back to an island that is still busy
   if (days < 0.02) return;
-  let n = wild.deer.length,
-    calves = wild.deer.filter(isCalf).length;
-  const trust = wild.deer.map((o) => o.trust).sort((a, b) => b - a);
+  const herd = wild.deer.map(({ age, trust }) => ({ age, trust }));
   for (let t = 0; t < days; t += 0.05) {
     growth(0.05);
-    let left = n * EATS * 0.05;
+    let left = herd.length * EATS * 0.6 * 0.05; // they do not graze every minute of the day
+    for (const o of herd) o.age += 0.05;
     for (const q of [...wild.patches].sort((a, b) => b.l - a.l)) {
       const bite = Math.min(left, Math.max(0, q.l - ROOTS), 0.3);
       q.l -= bite;
       dung(q, 0.05);
       if ((left -= bite) <= 0) break;
     }
-    wild.deer.length = n;
-    const change = seasonOf(n, 0.05);
-    if (change === 'leave') n--;
-    else if (change) {
-      n++;
-      if (change === 'calf') calves++;
-    }
+    const change = seasonOf(herd.length, 0.05);
+    if (change === 'leave') {
+      const shy = herd.filter((o) => !isCalf(o)).sort((a, b) => a.trust - b.trust)[0]; // friends are the last to go
+      if (shy) herd.splice(herd.indexOf(shy), 1);
+    } else if (change) herd.push({ age: change === 'calf' ? 0 : 9, trust: 0 });
   }
-  settle(n, Math.min(calves, Math.floor(n / 3)), trust);
-  for (let k = 0; k < Math.min(8 - wild.wool.length, Math.floor(days * 5)); k++) {
+  settle(herd);
+  const dropped = Math.min(8 - wild.wool.length, Math.floor(days * 4));
+  for (let k = 0; k < dropped; k++) {
     const o = wild.deer[(k * 5) % wild.deer.length];
     wild.wool.push({ x: o.x + 0.5, z: o.z - 0.4 });
   }
@@ -456,6 +492,8 @@ export const packWild = () =>
         d: wild.deer.map((o) => [two(Math.min(9, o.age)), o.trust]),
         t: Math.round(wild.pack.mode === 'rest' ? wild.pack.t : DAY),
         h: wild.helped,
+        e: two(wild.season),
+        w: wild.wool.map((o) => [two(o.x), two(o.z)]),
       }
     : 0;
 export function unpackWild(s, away) {
@@ -476,11 +514,16 @@ export function unpackWild(s, away) {
     );
   const d = list(s.d).filter(Array.isArray).slice(0, MOST_DEER);
   if (d.length >= 3) {
-    settle(d.length, 0);
-    wild.deer.forEach((o, i) => Object.assign(o, { age: num(d[i][0], 0, 9, 9), trust: Math.round(num(d[i][1], 0, 99, 0)) }));
+    settle(d.map((o) => ({ age: num(o[0], 0, 9, 9), trust: Math.round(num(o[1], 0, 99, 0)) })));
   }
   wild.pack.t = num(s.t, 0, DAY * 3, DAY);
   wild.helped = Math.round(num(s.h, 0, 99999, 0));
+  wild.season = num(s.e, 0, 0.5, 0);
+  wild.wool = list(s.w)
+    .filter(Array.isArray)
+    .slice(0, 8)
+    .map((o) => ({ x: num(o[0], -70, 70, NaN), z: num(o[1], -70, 70, NaN) }))
+    .filter((o) => Number.isFinite(o.x + o.z) && firm(o.x, o.z));
   growth(0);
   drift(away / DAY);
 }
