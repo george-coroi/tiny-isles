@@ -30,7 +30,8 @@ import { makeSound } from './sound.js';
 import { buildRuins } from './ruins.js';
 import { buildIsleRuins } from './isleruins.js';
 import { buildHero } from './hero.js';
-import { stepGlow, rocks, PER_HEART, MOST as MOST_HEARTS } from './glow.js';
+import { stepGlow, rocks, PER_HEART } from './glow.js';
+import { growHearts, trialsWon, trialsOn } from './hearts.js';
 import { Bits, buildGlow } from './glowlook.js';
 import { buildHud } from './hud.js';
 import {
@@ -1514,7 +1515,7 @@ function stoneOffer(t) {
       ask(best ? `${t.name}. Your best: ${timeText(best)}` : t.name, [
         {
           label: best ? 'Beat your best' : 'Start',
-          text: `${t.how} You have ${t.secs} seconds.${best ? '' : player.max < MOST_HEARTS ? ' Win it for a new heart.' : ' Win it and everything tires you a little less, for good.'}`,
+          text: `${t.how} You have ${t.secs} seconds.${best ? '' : ` Win all ${trialsOn(ID)} on this island for a new heart.`}`,
           act: () => begin(t),
         },
       ]),
@@ -1789,6 +1790,7 @@ function useHand(input) {
   }
 }
 const LOUD = new Set([
+  'goldheart',
   'gone',
   'mounted',
   'needmount',
@@ -1829,6 +1831,7 @@ const SAY = {
   busy: 'Take what is there first.',
   notempty: 'Empty it first.',
   sizzle: 'Lava! Very hot.',
+  goldheart: 'A gold heart! It sits on top of your own until you lose it.',
   started: 'Work has started. It carries on while you do other things.',
   soak: 'Lovely and warm. Your hearts fill up in here.',
   faded: 'The dish has worn off.',
@@ -2246,7 +2249,9 @@ function update(dt) {
       banner(`${w.name}: ${timeText(w.time)}`, 3600);
       say(
         w.first
-          ? 'You won! The stone is yours now.'
+          ? growHearts(player)
+            ? 'That is every stone on this island. A new heart!'
+            : `You won! ${trialsWon(player, ID)} of ${trialsOn(ID)}. Win them all for a new heart.`
           : w.record
             ? `A new best! It was ${timeText(w.old)}.`
             : `Your best is still ${timeText(w.old)}.`,
@@ -2356,6 +2361,7 @@ function update(dt) {
       e === 'put' ||
       e === 'ate' ||
       e === 'heart' ||
+      e === 'goldheart' ||
       e === 'dropped' ||
       e === 'built' ||
       e === 'mended' ||
@@ -2400,7 +2406,7 @@ function update(dt) {
         size: 2.4,
       });
     if (e === 'burst') taught = true;
-    if (e === 'heart')
+    if (e === 'heart' || e === 'goldheart')
       bits.spray(26, player.x, player.y + 1.2, player.z, {
         hues: ['#e2533a', '#ff9f8a', '#fff3cf', '#7deccb'],
         out: 2.2,

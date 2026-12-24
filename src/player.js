@@ -83,8 +83,8 @@ export function makePlayer(x = SPAWN.x, z = SPAWN.z) {
     mode: 'ground',
     stamina: 100,
     tired: false,
-    health: 100,
-    max: 100,
+    health: 60,
+    max: 60,
     stones: 0,
     swing: 9,
     hurt: 0,
@@ -131,7 +131,7 @@ function die(p) {
     at = p.depth ? { x: 0, z: 0, depth: p.depth } : flat ? { x: p.x, z: p.z } : { ...p.safe },
     hut = HOME && p.sites?.hut === 3 && SITES.find((s) => s.key === 'hut');
   restart(p, hut ? hut.x + hut.sign[0] * 1.15 : SPAWN.x, hut ? hut.z + hut.sign[1] * 1.15 : SPAWN.z);
-  p.health = p.gentle ? p.max : Math.min(p.max, Math.max(60, Math.round(p.max / 40) * 20));
+  p.health = p.gentle ? p.max : Math.min(p.max, Math.max(40, Math.round(p.max / 40) * 20));
   p.extra = 0;
   p.fell = at;
   p.woke = true;
@@ -675,7 +675,7 @@ function land(p, depth) {
   p.push = 0;
   p.held = false;
   if (speed > 3) p.events.push('land');
-  hurt(p, (speed - SAFE_LANDING) * (depth > 0.4 ? 3.5 : 7));
+  hurt(p, (speed - SAFE_LANDING) * (depth > 0.4 ? 2.1 : 4.2));
 }
 
 // ---- Swimming: every shore is a way out ----

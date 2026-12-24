@@ -1,7 +1,6 @@
-// Trial stones: touch one and a short challenge begins, through a line of gates against the clock. The first win gives a heart. Pure rules, no graphics.
+// Trial stones: touch one and a short challenge begins, through a line of gates against the clock. Win every one on an island for a heart (hearts.js). Pure rules, no graphics.
 import { ID } from './isles.js';
 import { height } from './world.js';
-import { MOST } from './glow.js';
 
 export const WIDE = { ride: 2.6, slide: 2, glide: 3.4 }; // how close to the middle of a gate counts
 // at: the stone. gates: [x, z, height above the ground]. secs: how long there is.
@@ -143,11 +142,5 @@ function win(p, t, secs) {
   p.won = { name: t.name, time, old, first: !old, record: !old || time < old };
   if (p.won.record) p.best[t.id] = time;
   p.events.push('trialwon');
-  if (old) return;
-  if (p.max < MOST) {
-    p.max += 20;
-    p.events.push('heart');
-  } else p.lungs = (p.lungs || 0) + 1; // hearts are full: everything tires him a little less, for good
-  p.health = p.max;
 }
 export const timeText = (s) => s.toFixed(1) + ' s';

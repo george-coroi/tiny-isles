@@ -1,8 +1,9 @@
 // Saving. Everything is kept in this browser, on this computer. Pure rules: the caller hands in the storage, so tests can too.
 import { ID, ISLES } from './isles.js';
 import { packWild, unpackWild } from './wild.js';
+import { heartsOf, HEART } from './hearts.js';
 import { trees, fruit } from './trees.js';
-import { rocks, MOST, HITS } from './glow.js';
+import { rocks, HITS } from './glow.js';
 import { SITES, KEYS, DONE, CROPS } from './sites.js';
 import { finds, loose, makePack, EXTRA, ITEMS, SLOTS, MORE, HOT, stackOf } from './items.js';
 import { TASKS, TIPS } from './guide.js';
@@ -86,7 +87,6 @@ export function pack(p, now = Date.now()) {
     bags: p.bags.map((b) => [b.isle, tidy(b.x), tidy(b.z), b.depth, b.things]),
     perks: p.perks,
     best: p.best || {},
-    lungs: p.lungs || 0,
     buff: p.buff && [p.buff.kind, tidy(p.buff.left)],
     isles: { ...p.others, [ID]: here },
   });
@@ -115,8 +115,6 @@ export function unpack(text, p, now = Date.now()) {
     Object.assign(p, { x, z, y, vx: 0, vy: 0, vz: 0, mode: 'ground', safe: { x, z } });
   }
   unpackWild(h.wild, away);
-  p.max = Math.round(num(s.max, 100, MOST, 100) / 20) * 20;
-  p.health = num(s.health, 20, p.max, p.max);
   p.stones = Math.round(num(s.stones, 0, 9999, 0));
   const wear = (kind, v) => (ITEMS[kind].uses ? { wear: Math.round(num(v, 0, ITEMS[kind].uses, ITEMS[kind].uses)) } : {}),
     known = (k) => typeof k === 'string' && Object.hasOwn(ITEMS, k);
@@ -191,9 +189,10 @@ export function unpack(text, p, now = Date.now()) {
   if (plain(s.best))
     for (const [k, v] of Object.entries(s.best).slice(0, 60))
       if (/^[a-z]{1,12}$/.test(k) && num(v, 1, 600, 0)) p.best[k] = num(v, 1, 600, 0);
-  p.lungs = Math.round(num(s.lungs, 0, 15, 0));
   p.sites = {};
   if (plain(h.sites)) for (const q of SITES) p.sites[q.key] = Math.round(num(h.sites[q.key], 0, DONE, 0));
+  p.max = heartsOf(p) * HEART;
+  p.health = num(s.health, 20, p.max, p.max);
   p.works = {};
   if (plain(h.works))
     for (const q of SITES) {

@@ -1,4 +1,4 @@
-// Glow rocks: round boulders with light inside. Hit one three times and it bursts into glowstones; five glowstones make a new heart.
+// Glow rocks: round boulders with light inside. Hit one three times and it bursts into glowstones; five glowstones make a gold heart.
 // Broken ones come back one at a time, out of sight. Pure rules, no graphics.
 import { ID, HOME, COLD } from './isles.js';
 import {
@@ -26,7 +26,6 @@ export const REACH = 2,
   SWING = 0.42,
   STRIKE = 0.14,
   PER_HEART = 5,
-  MOST = 300,
   HITS = 3,
   REFILL = 600,
   LEFT = 4, // how many there are on an island: they are meant to be a find
@@ -113,21 +112,19 @@ if (rocks.length > LEFT) {
   for (const b of rocks) b.on = true;
 }
 
-// A heart costs five glowstones, or ten once he has ten hearts. p.bank: how many towards the next.
-export const heartCost = (p) => (p.max >= 200 ? PER_HEART * 2 : PER_HEART);
+// Five glowstones make a gold heart: one that is there until he loses it. Two at the most. p.bank: how many towards the next.
 export function gotStone(p) {
   p.bank = (p.bank ?? p.stones % PER_HEART) + 1;
   p.stones++;
   p.events.push('stone');
-  if (p.bank < heartCost(p)) return;
-  if (p.max >= MOST) {
-    p.bank = heartCost(p);
+  if (p.bank < PER_HEART) return;
+  if ((p.extra || 0) > 20) {
+    p.bank = PER_HEART; // kept until there is room for it
     return;
   }
   p.bank = 0;
-  p.max += 20;
-  p.health = p.max;
-  p.events.push('heart');
+  p.extra = (p.extra || 0) + 20;
+  p.events.push('goldheart');
 }
 
 export function burst(b, events) {
@@ -160,7 +157,7 @@ export function drop(x, z) {
 
 export function stepGlow(p, input, dt) {
   p.stones ??= 0;
-  p.max ??= 100;
+  p.max ??= 60;
   p.swing ??= 9;
   const was = p.swing;
   p.swing += dt;

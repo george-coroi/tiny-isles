@@ -65,10 +65,11 @@ import * as SKY from '../src/sky.js';
 import * as J from '../src/journal.js';
 import * as G from '../src/guide.js';
 import { hurt, HEAT, canDive } from '../src/player.js';
-import { heartCost, gotStone } from '../src/glow.js';
+import { gotStone } from '../src/glow.js';
+import { heartsOf, growHearts } from '../src/hearts.js';
 import * as H from '../src/room.js';
 import { DRAWN, dots } from '../src/icons.js';
-import { rocks, shards, stepGlow, drop, PER_HEART, MOST } from '../src/glow.js';
+import { rocks, shards, stepGlow, drop, PER_HEART } from '../src/glow.js';
 const DT = 1 / 60,
   TAU = Math.PI * 2,
   none = { x: 0, z: 0, run: false, jump: false, jumpHeld: false, drop: false };
@@ -125,6 +126,8 @@ const spot = (x, z, y) => {
   }
   p.log = [];
   Object.assign(p, {
+    health: 100, // five hearts, so there is room to measure things
+    max: 100,
     pack: makePack(),
     hand: 0,
     built: [],
@@ -497,11 +500,12 @@ const tests = {
       const p = spot(30, 32);
       p.y += drop;
       p.mode = 'air';
+      p.health = p.max = 60; // as he is at the start
       play(p, none, 4, (q) => q.mode === 'ground');
-      return p.log.includes('wash') ? 100 : Math.round(100 - p.health);
+      return p.log.includes('wash') ? 100 : Math.round(60 - p.health);
     };
     const at = [3, 8, 9, 13, 18, 21, 30].map(loss);
-    assert(at[0] === 0 && at[1] === 0 && at[2] <= 3 && at[3] > 15 && at[4] > 45 && at[6] === 100, 'fall damage ' + at);
+    assert(at[0] === 0 && at[1] === 0 && at[2] <= 3 && at[3] > 10 && at[3] < 25 && at[4] > 25 && at[6] === 100, 'fall damage ' + at);
     const p = spot(W.POND.x, W.POND.z, 24);
     play(p, none, 3);
     assert(p.mode === 'swim' && p.health === 100 && p.log.includes('splash'));
@@ -547,7 +551,8 @@ const tests = {
     play(p, none, 5);
     assert(p.health > 30, 'heals after a rest');
     play(p, none, 60);
-    assert.equal(p.health, 60, 'but only to three hearts');
+    assert.equal(p.health, 40, 'but only to two hearts');
+    p.max = 100;
     p.health = 5;
     p.y += 20;
     p.mode = 'air';
@@ -600,6 +605,8 @@ const tests = {
       assert(a !== undefined, `no room to stand by the rock at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`);
       Object.assign(p, makePlayer(b.x + Math.cos(a) * 1.9, b.z + Math.sin(a) * 1.9), {
         stones: p.stones,
+        extra: p.extra,
+        bank: p.bank,
         max: p.max,
         health: p.max - 10,
         log: [],
@@ -608,7 +615,7 @@ const tests = {
       p.y = W.ground(p.x, b.y + 0.5, p.z);
       p.face = a; // looking away: a swing turns you round
       const had = p.stones,
-        max = p.max;
+        gold = p.extra || 0;
       assert(
         play(
           p,
@@ -622,21 +629,10 @@ const tests = {
       play(p, none, 4);
       assert.equal(p.stones, had + 3, `stones come to you at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`);
       assert.equal(shards.length, 0);
-      if (p.log.includes('heart')) {
-        assert.equal(p.max, max + 20);
-        assert(p.health === p.max, 'a new heart fills them all');
-      }
+      assert.equal((p.extra || 0) - gold, p.log.includes('goldheart') ? 20 : 0, 'five stones make a gold heart');
       broken++;
     }
-    {
-      let m = 100,
-        left = p.stones;
-      while (m < MOST && left >= heartCost({ max: m })) {
-        left -= heartCost({ max: m });
-        m += 20;
-      }
-      assert.equal(p.max, m, 'five stones a heart, then ten');
-    }
+    assert(p.max === 100 && p.extra <= 40, 'stones never add hearts of his own');
     const b = rocks[0];
     drop(b.x, b.z);
     const q = spot(b.x + 3, b.z);
@@ -1380,7 +1376,7 @@ const tests = {
     for (let n = 0; n < 300; n++) {
       const p = spot(W.SPAWN.x, W.SPAWN.z);
       p.pack = makePack();
-      p.max = 100 + 20 * Math.floor(r() * 11);
+      p.max = 60 + 20 * Math.floor(r() * 11);
       p.health = 20;
       for (let k = 0; k < 14; k++) {
         const kind = KINDS[Math.floor(r() * KINDS.length)];
@@ -1391,7 +1387,7 @@ const tests = {
       for (const o of p.pack) if (o) had[o.kind] = (had[o.kind] || 0) + o.n;
       p.depth = n % 3 ? 0 : 9;
       hurt(p, 500);
-      assert(p.woke && p.events.includes('died') && p.health >= Math.min(60, p.max) && p.health <= p.max / 2 + 11 && dry(p));
+      assert(p.woke && p.events.includes('died') && p.health >= Math.min(40, p.max) && p.health <= p.max / 2 + 11 && dry(p));
       BAG.wakeUp(p);
       assert(!p.woke && p.bags.length <= 1);
       const b = p.bags[0];
@@ -1434,9 +1430,9 @@ const tests = {
     play(q, none, 14);
     assert.equal(q.health, 20);
     play(q, none, 40);
-    assert.equal(q.health, 60);
+    assert.equal(q.health, 40);
     q.gentle = true;
-    play(q, none, 75);
+    play(q, none, 90);
     assert.equal(q.health, 200);
     const f = spot(W.SPAWN.x + 3 + 2.6, W.SPAWN.z - 2);
     f.max = 200;
@@ -1908,7 +1904,7 @@ const tests = {
         R.stepWorks(p, 1.1);
         assert(R.stage(p, s.key) === k + 1 && !R.working(p, s.key));
       }
-      assert(R.finished(p, s.key) && p.max === 120 && !R.build(p, s) && p.events.includes('restored'));
+      assert(R.finished(p, s.key) && heartsOf(p) === 4 && !R.build(p, s) && p.events.includes('restored'));
       if (s.perk) assert(p.perks.includes(s.key));
       if (s.key === 'hut') {
         assert(p.room.things.some((t) => t.kind === 'bed'));
@@ -2012,7 +2008,7 @@ const tests = {
       Math.abs(b.x - 3) < 0.02 &&
         Math.abs(b.z - 25) < 0.02 &&
         b.health === 65 &&
-        b.max === 140 &&
+        b.max === 100 && // three, and two finished ruins
         b.stones === 11 &&
         count(b.pack, 'stick') === 15 &&
         count(b.pack, 'mango') === 2 &&
@@ -2176,8 +2172,8 @@ const tests = {
         Number.isFinite(p.x + p.y + p.z + p.health + p.max + p.stones) &&
           p.health >= 20 &&
           p.health <= p.max &&
-          p.max <= MOST &&
-          p.max >= 100 &&
+          p.max <= 300 &&
+          p.max >= 60 &&
           (p.pack.length === SLOTS || p.pack.length === MORE) &&
           p.pack.every(
             (o) => !o || (Object.hasOwn(ITEMS, o.kind) && o.n > 0 && o.n <= stackOf(o.kind) && (!ITEMS[o.kind].uses || o.wear >= 0)),
@@ -2452,13 +2448,13 @@ if (COLD)
           assert(T.steed(p) === o && mountUp(p, o) && p.mount === o);
         }
         const w = run(t, p);
-        assert(w?.first && p.max === 120 && Q.bestOf(p, t) === w.time, `${t.name} was not won: ${p.events.join()}`);
+        assert(w?.first && Q.bestOf(p, t) === w.time, `${t.name} was not won: ${p.events.join()}`);
         assert(w.time < t.secs * 0.65, `${t.name} is too tight: ${w.time} of ${t.secs}`);
         // Again, slower: no second heart, and the best time stands.
         Object.assign(p, { x: t.x + Math.sin(t.face), z: t.z + Math.cos(t.face), mode: 'ground', vx: 0, vz: 0, stamina: 100, won: null });
         p.y = W.height(p.x, p.z);
         run(t, p, 0.9);
-        assert(p.max === 120 && Q.bestOf(p, t) === w.time);
+        assert(Q.bestOf(p, t) === w.time);
         note.push(`${t.name} ${w.time} of ${t.secs} s`);
         if (p.mount) dismount(p);
       }
@@ -2649,6 +2645,25 @@ if (COLD)
     },
   });
 Object.assign(tests, {
+  'hearts are earned: three to begin with, fifteen for everything'() {
+    const p = makePlayer();
+    assert(p.max === 60 && p.health === 60 && heartsOf({ ...p, sites: {}, others: {} }) === 3);
+    const q = {
+      ...p,
+      sites: { hut: 3, garden: 2 },
+      others: { ring: { sites: { shack: 3 } }, fire: 'x', pine: null },
+      best: { herd: 30, ice: 30 },
+      health: 5,
+    };
+    assert.equal(heartsOf(q), 5, 'finished ruins count, half-built ones do not, nor two trials of three');
+    assert(growHearts(q) && q.max === 100 && q.health === 100 && !growHearts(q), 'a new one fills them all, once');
+    q.best.peak = 9;
+    assert(growHearts(q) && q.max === 120);
+    // A save from before, with far too many.
+    const b = spot(W.SPAWN.x - 2, W.SPAWN.z - 2);
+    assert(unpack(JSON.stringify({ v: 1, max: 300, health: 290, isles: {} }), b));
+    assert(b.max === 60 && b.health === 60);
+  },
   'building goes on while you are away, and trials are remembered'() {
     const fresh = () => {
         const p = spot(W.SPAWN.x - 2, W.SPAWN.z - 2);
@@ -2662,7 +2677,6 @@ Object.assign(tests, {
       },
       p = fresh();
     p.best = { herd: 24.9 };
-    p.lungs = 2;
     let site = null;
     if (HOME) {
       p.sites.hut = R.DONE;
@@ -2677,7 +2691,7 @@ Object.assign(tests, {
     const text = saveText(p),
       soon = load(text, 30),
       late = load(text, 4000);
-    assert(soon.best.herd === 24.9 && soon.lungs === 2);
+    assert(soon.best.herd === 24.9);
     if (HOME) {
       B.stepUpgrades(soon, 1);
       assert(B.levelOf(soon.room.things[1]) === 1 && Math.abs(soon.room.things[1].work - 89) < 2);
@@ -2697,7 +2711,7 @@ Object.assign(tests, {
       assert(Math.abs(loose.at(-1).y - 3.02) < 0.1, `a pearl on the cave floor came back at ${loose.at(-1).y}`);
       loose.length = 0;
     }
-    for (const bad of [{ best: 5 }, { best: { herd: 'x', '<b>': 3 } }, { lungs: -4 }]) load(JSON.stringify({ v: 1, ...bad }), 0);
+    for (const bad of [{ best: 5 }, { best: { herd: 'x', '<b>': 3 } }]) load(JSON.stringify({ v: 1, ...bad }), 0);
   },
 });
 const only = process.argv[2];

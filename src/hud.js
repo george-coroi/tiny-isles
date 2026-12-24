@@ -1,4 +1,3 @@
-import { heartCost } from './glow.js';
 // Hearts, glowstones and the key hint, drawn pixel by pixel on small canvases. One dot here = one dot of the world.
 const HEART = [
   '..oooo.....oooo..',
@@ -118,7 +117,7 @@ export function buildHud() {
             i * 4 + (x <= 8 ? (y < 7 ? 0 : 1) : y < 7 ? 3 : 2) < p.extra / QUARTER ? GOLD : GONE,
           );
       }
-      const PER = heartCost(p),
+      const PER = 5, // glowstones to a gold heart
         bank = p.bank ?? p.stones % PER,
         s = p.stones + ',' + p.max + ',' + bank;
       if (s !== stoneKey) {
@@ -128,7 +127,7 @@ export function buildHud() {
         gems.height = 11;
         gems.style.height = 11 * size + 'px';
         for (let i = 0; i < PER; i++) stamp(sg, GEM, i * 10, 0, i < bank ? LIT : DARK);
-        gems.setAttribute('aria-label', `Glowstones: ${bank} of ${PER} for a new heart`);
+        gems.setAttribute('aria-label', `Glowstones: ${bank} of ${PER} for a gold heart`);
       }
     },
     hint(x, y, show) {

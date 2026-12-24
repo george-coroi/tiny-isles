@@ -277,6 +277,7 @@ export function makeKit(ctx, out, clips = {}) {
     stone: () => {
       chime(FIVE[gem++ % FIVE.length], 0, 0.1, 0.6);
     },
+    goldheart: () => [0, 2, 4].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.09, 0.8)),
     heart: () => [0, 2, 3, 5, 7].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.1, 0.9)),
     hurt: () => {
       shot('thump', { gain: 0.6, rate: 1.05 });

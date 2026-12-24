@@ -77,7 +77,7 @@ On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until 
   <img src="docs/ride.png" alt="Riding a reindeer through snowy pines, just after winning the reindeer race in 24.9 seconds" width="100%">
 </p>
 
-Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win one for a new heart, then go back and beat your time. There are three on Pine Isle so far.
+Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win all three on an island for a new heart, then go back and beat your times. There are three on Pine Isle so far.
 
 And on Home Isle, have a good look at the waterfall.
 

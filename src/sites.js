@@ -4,7 +4,7 @@ import { SITES as PLACES_, height, underRoof, CAVE } from './world.js';
 import { ITEMS, EXTRA, add, count, spend, gain } from './items.js';
 import { newRoom } from './room.js';
 import { sleep } from './sky.js';
-import { MOST } from './glow.js';
+import { growHearts } from './hearts.js';
 
 // need: what each of the three stages takes. gives: what you get at the end. perk: works everywhere, for good.
 const PLANS = {
@@ -127,9 +127,9 @@ function raiseUp(p, s) {
   p.events.push('raised');
   if (finished(p, s.key)) {
     if (s.perk && !p.perks.includes(s.key)) p.perks.push(s.key);
-    if (p.max < MOST) p.max += 20;
+    growHearts(p);
     p.health = p.max;
-    p.events.push('heart', 'restored');
+    p.events.push('restored');
     if (s.key === 'hut') p.room ??= newRoom();
     if (s.key === 'garden') p.beds ??= Array(6).fill(null);
   }

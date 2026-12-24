@@ -713,7 +713,6 @@ export function boons(p, dt) {
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   if (p.perks?.includes('hall')) grip *= 0.67;
-  thrift *= 0.95 ** (p.lungs || 0);
   Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, warm: warm || (!!p.buff && !!ITEMS[p.buff.kind]), fireproof });
 }
 

@@ -1,6 +1,6 @@
-// Getting better by yourself, on the island, in the hut and down the mine. Light danger: only up to three hearts. Gentle mode: all the way.
+// Getting better by yourself, on the island, in the hut and down the mine. Light danger: only up to two hearts. Gentle mode: all the way.
 import { COLD } from './isles.js';
-export const FLOOR = 60;
+export const FLOOR = 40;
 // Out in the cold on Pine Isle: slower to get his breath back, and no healing, unless something keeps him warm.
 export const chilled = (p, byFire) => COLD && !p.gentle && !p.warm && !p.torch && !byFire;
 export function mendSlowly(p, dt, byFire = false) {
