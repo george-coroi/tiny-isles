@@ -2,7 +2,7 @@
 // Everything is smooth shapes with a colour per vertex, merged into a handful of meshes.
 import * as THREE from 'three';
 import { material, col } from './look.js';
-import { ID as ISLE, HOME, LAVA } from './isles.js';
+import { ID as ISLE, HOME, LAVA, COLD } from './isles.js';
 import {
   MOUNTAIN,
   WRECK,
@@ -391,7 +391,7 @@ function beach(r) {
       a = (i / 20) * TAU;
     return [Math.cos(a) * d, Math.sin(a) * d];
   });
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k < (COLD ? 0 : 15); k++) {
     const [x, z] = spot(-1.5, 3.5),
       ramp = [tones('#d9572f', '#f59a55'), tones('#b8446a', '#ee8f9d'), tones('#d08a2c', '#f6cf6a')][k % 3];
     put(lens(star, 0.12, 0), lay(x, z, r() * TAU, 0.015, 0.95 + r() * 0.35), (l) => ramp(1 - Math.hypot(l.x, l.z) * 2.2));
@@ -399,7 +399,7 @@ function beach(r) {
   const HUSK = tones('#54382a', '#8a6242'),
     GREEN = tones('#4f7d34', '#86ad4c'),
     FLESH = tones('#cfc3a6', '#fffaf0');
-  for (let k = 0; k < 15; k++) {
+  for (let k = 0; k < (COLD ? 0 : 15); k++) {
     const [x, z] = spot(2.5, 11),
       green = r() < 0.35,
       s = 0.19 + r() * 0.03,
@@ -1177,7 +1177,7 @@ function animals(scene, r, perches) {
       crabKind('#9a4a1e', '#ee8a34', '#ffd070', '#fff0cc'),
       crabKind('#26407a', '#3f86c4', '#8fdcdc', '#ffd9a8'),
     ];
-  for (let n = 0; n < 8; n++) {
+  for (let n = 0; n < (COLD ? 0 : 8); n++) {
     let x,
       z,
       tries = 0;
@@ -1354,7 +1354,7 @@ function animals(scene, r, perches) {
     ),
   }));
   const parrots = [];
-  for (let n = 0; n < 6; n++) {
+  for (let n = 0; n < (COLD ? 0 : 6); n++) {
     const c = COATS[[0, 1, 0, 1, 2, 0][n]],
       at = n ? perches.filter((p) => !p.used).sort((a, b) => a.order - b.order)[n < 3 ? 0 : 2 + n * 3] : perches[0];
     at.used = true;
@@ -1554,7 +1554,7 @@ function animals(scene, r, perches) {
     );
   });
   const bug = new Shape().add(ball(5, 4), M(0, 0, 0, 0, 0, 0, 0.055, 0.055, 0.2), col('#3a2b33'));
-  for (let n = 0, tries = 0; n < 9 && tries < 4000; tries++) {
+  for (let n = 0, tries = 0; !COLD && n < 9 && tries < 4000; tries++) {
     const x = (r() - 0.5) * 110,
       z = (r() - 0.5) * 110,
       h = height(x, z),
@@ -1698,7 +1698,7 @@ function animals(scene, r, perches) {
       new Shape().add(ball(8, 5), M(s * w * 0.8, 0, -d * 0.35, 0, s * 0.45, 0, w, 0.05, d), (l) => SKIN(0.75 - s * l.x * 0.4)),
     FLIP = [flipper(1, 0.42, 0.17), flipper(-1, 0.42, 0.17), flipper(1, 0.2, 0.13), flipper(-1, 0.2, 0.13)];
   const lap = loop(-11.5),
-    turtles = [0.42, 3.4].map((a, n) => ({
+    turtles = (COLD ? [] : [0.42, 3.4]).map((a, n) => ({
       a,
       x: lap(a)[0],
       z: lap(a)[1],
@@ -1757,7 +1757,7 @@ const MOUNT = { x: Math.max(-40, MOUNTAIN.x), z: Math.max(-40, MOUNTAIN.z) };
 
 export const cries = []; // birds that just took fright: { x, z }. The game empties it.
 export function buildLife(scene) {
-  const r = rng({ home: 29, castle: 39, ring: 49, fire: 59 }[ISLE]);
+  const r = rng({ home: 29, castle: 39, ring: 49, fire: 59, pine: 69 }[ISLE]);
   const { at, raft } = camp(r),
     { bow } = beach(r);
   reef(r);

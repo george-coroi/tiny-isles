@@ -6,12 +6,30 @@ export const ISLES = {
   castle: { name: 'Castle Isle', text: 'Stone terraces and a village nobody lives in.', boat: 1 },
   ring: { name: 'Ring Isle', text: 'A thin ring of sand round a bright lagoon.', boat: 1 },
   fire: { name: 'Fire Isle', text: 'Black sand and a mountain that glows. Needs a stronger hull.', boat: 2 },
+  pine: { name: 'Pine Isle', text: 'Snow, tall pines, and a herd that never stays put. Needs a stronger hull.', boat: 2 },
 };
 export const ID = Object.hasOwn(ISLES, asked ?? '') ? asked : 'home',
   HOME = ID === 'home',
-  LAVA = ID === 'fire';
+  LAVA = ID === 'fire',
+  COLD = ID === 'pine';
+// Leaf and grass colours that differ from Home, eight tones each.
+export const LEAF_TINTS = {
+  pine: {
+    broad: ['#0e2026', '#153238', '#1e4644', '#2c5d50', '#4b7d6a', '#a3c4cc', '#e2eff5', '#ffffff'], // pine needles, with snow on the bright side
+    grass: ['#33403f', '#465651', '#5f6f62', '#828d72', '#a8ab84', '#c8c69c', '#e2debc', '#f6f4e4'],
+    wild: ['#25383a', '#345049', '#4a6858', '#688468', '#8ea082', '#b4be9e', '#d6dcc6', '#f2f6ee'],
+  },
+};
 // Ground colours that differ from Home, dark to light.
 export const TINTS = {
+  pine: {
+    sand: ['#565c6e', '#788294', '#9ca8b8', '#c0ccd8', '#dce6ee', '#f4f9fc'],
+    grass: ['#6a84a8', '#8fa9c6', '#b4cadd', '#d2e2ec', '#e8f2f6', '#fbfeff'],
+    jungle: ['#485a62', '#62757a', '#869898', '#aebcbc', '#d0dcdc', '#eef5f5'],
+    path: ['#4a4048', '#665a5c', '#867872', '#a5988e', '#c4bab0', '#dfd9d2'],
+    rock: ['#3a4050', '#525a6a', '#717a88', '#949ca6', '#b8bfc6', '#dde3e8'],
+    sea: ['#10304a', '#17466a', '#1f6288', '#3a86a8', '#6cb0c8', '#b8e0ea'],
+  },
   home: {},
   castle: {
     sand: ['#8a7458', '#b39a74', '#cfb88e', '#e2cfa6', '#eedfbd', '#f8efd6'],

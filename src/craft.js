@@ -32,6 +32,8 @@ export const RECIPES = [
     at: 'bench',
     from: { fibre: 8, copperbar: 2, metal: 2 },
   },
+  { make: 'coat', at: 'bench', from: { wool: 8, fibre: 4 } },
+  { make: 'armchair', at: 'bench', from: { wool: 4, wood: 5 } },
   { make: 'flippers', at: 'bench', from: { coral: 6, pearl: 3, fibre: 6 } },
   { make: 'stove', at: 'bench', from: { stone: 10, clay: 6, copperbar: 1 } },
   { make: 'bed', at: 'bench', from: { wood: 6, fibre: 10 } },
@@ -50,6 +52,7 @@ export const RECIPES = [
   { make: 'soup', at: 'fire', time: 24, from: { seagrass: 3, '@fish': 1 } },
   { make: 'glowsoup', at: 'fire', time: 24, from: { mushroom: 3, coconut: 1 } },
   { make: 'moonsoup', at: 'fire', time: 28, from: { moonflower: 3, mushroom: 1 } },
+  { make: 'berrytea', at: 'fire', time: 16, from: { berry: 5 } },
   { make: 'curry', at: 'fire', time: 32, from: { coconut: 1, yam: 1, pepper: 1 } },
   { make: 'stew', at: 'fire', time: 36, from: { '@fish': 2, coconut: 1 } },
   {

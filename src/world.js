@@ -57,7 +57,13 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 export const SPAWN = { x: 34, z: 36 };
 const FAR = -900;
-export const MOUNTAIN = { home: { x: -18, z: -22 }, castle: { x: -8, z: -10 }, ring: { x: FAR, z: FAR }, fire: { x: -10, z: -10 } }[ID];
+export const MOUNTAIN = {
+  home: { x: -18, z: -22 },
+  castle: { x: -8, z: -10 },
+  ring: { x: FAR, z: FAR },
+  fire: { x: -10, z: -10 },
+  pine: { x: -16, z: -28 },
+}[ID];
 export const CAVE = HOME ? { x: -14, z: -7, rx: 9, rz: 6.5, floor: 3 } : { x: FAR, z: FAR, rx: 1, rz: 1, floor: 3 };
 export const SHAFT = HOME ? { x: -15.4, z: -9.6 } : { x: FAR, z: FAR }; // the hole in the cave floor that leads down the mine
 export const SKYLIGHT = HOME ? { x: -17, z: -7, r: 2.2 } : { x: FAR, z: FAR, r: 2.2 };
@@ -77,6 +83,21 @@ const TUNNEL = HOME
       [FAR, FAR + 1],
     ];
 const PATHS = {
+  pine: [
+    [
+      [36, 38],
+      [28, 27],
+      [16, 18],
+      [2, 21],
+      [-14, 21],
+    ],
+    [
+      [28, 27],
+      [33, 8],
+      [25, -14],
+      [8, -20],
+    ],
+  ],
   home: [
     [
       [36, 38],
@@ -153,7 +174,11 @@ export const HOUSES =
 // The coral reef on Ring Isle: a garden a few steps down, round a deep blue hole. Both are bowls cut into the lagoon floor.
 export const REEF =
   ID === 'ring' ? { x: -13, z: -16, r: 18, hole: 6.5, garden: 3.6, deep: 10 } : { x: FAR, z: FAR, r: 1, hole: 1, garden: 1, deep: 1 };
-const O = { home: 0, castle: 70, ring: 130, fire: 210 }[ID]; // shifts the noise, so no two coasts are alike
+// Pine Isle: a frozen lake, and the open ground where lichen grows.
+export const ICE = ID === 'pine' ? { x: 15, z: 1, r: 10.5, y: 2.6 } : { x: FAR, z: FAR, r: 1, y: -50 };
+export const TUNDRA = ID === 'pine' ? { x: -21, z: 19, r: 27 } : { x: FAR, z: FAR, r: 1 };
+export const onIce = (x, z) => Math.hypot(x - ICE.x, z - ICE.z) < ICE.r - 0.2;
+const O = { home: 0, castle: 70, ring: 130, fire: 210, pine: 290 }[ID]; // shifts the noise, so no two coasts are alike
 export const inland =
   ID === 'ring'
     ? (x, z) => {
@@ -256,7 +281,21 @@ function fireShape(x, z) {
   if (pd < POND.r) h = Math.min(h, POND.level + 0.35 - smooth(0, 4, POND.r - pd) * 3);
   return h;
 }
-const shape = { home: homeShape, castle: castleShape, ring: ringShape, fire: fireShape }[ID];
+// 1 on the open tundra, 0 in the forest, and in between where only small trees manage.
+export const tundra = (x, z) =>
+  smooth(TUNDRA.r + 2, TUNDRA.r - 9, Math.hypot(x - TUNDRA.x, z - TUNDRA.z) + (fbm(x * 0.07 + O, z * 0.07 + 3) - 0.5) * 11);
+function pineShape(x, z) {
+  let h = shore(inland(x, z), x, z, 3.8);
+  h = mix(h, 2.5 + (fbm(x * 0.06 + O, z * 0.06) - 0.5) * 2.6, tundra(x, z) * smooth(9, 17, inland(x, z)));
+  const d = Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) + (fbm(x * 0.1 + O, z * 0.1) - 0.5) * 11 + (noise(x * 0.6, z * 0.6) - 0.5) * 1.2,
+    rough = (noise(x * 0.17 + O, z * 0.17) - 0.5) * 1.8;
+  h = mix(h, 9.5 + rough, smooth(22.5, 20.8, d));
+  h = mix(h, 17 + rough, smooth(14.2, 12.6, d));
+  h = mix(h, 23.5 + rough * 0.3, smooth(7.4, 6, d));
+  const e = Math.hypot(x - ICE.x, z - ICE.z);
+  return e < ICE.r + 5 ? mix(ICE.y, h, smooth(ICE.r, ICE.r + 5, e)) : h;
+}
+const shape = { home: homeShape, castle: castleShape, ring: ringShape, fire: fireShape, pine: pineShape }[ID];
 
 // Smooth boulders you can climb. Their domes are added on top of the ground in height().
 export const boulders = [];
@@ -342,7 +381,8 @@ export const stream = [];
         (ID === 'ring' && Math.hypot(x, z) < 14)
       )
         continue;
-      if (stream.some((p) => Math.hypot(p.x - x, p.z - z) < r + 2) || !seated(x, z, r)) continue;
+      if (stream.some((p) => Math.hypot(p.x - x, p.z - z) < r + 2) || !seated(x, z, r) || Math.hypot(x - ICE.x, z - ICE.z) < ICE.r + r * 2)
+        continue;
       const o = { x, z, r, h: r * (0.85 + hash(bz, bx) * 0.5), y: bare(x, z) - 0.15 };
       boulders.push(o);
       const a = hash(bx, bz + 5) * 6.28,
@@ -389,6 +429,7 @@ export const GUARDS = HOME
     : []; // a pair of stone lion-dogs at the gate
 // Old chests with something good in them, one or two on every island but Home: x, z, what is inside.
 export const CHESTS = {
+  pine: [[13, -27, { wool: 4, ironbar: 3, crystal: 2 }]],
   home: [],
   castle: [
     [-11, -13, { tidecharm: 1, ironbar: 2 }],
@@ -411,6 +452,7 @@ export const WRECKS =
     : [];
 // Ruins you can rebuild: which one, where, which way it faces, how near you stand to work on it, and where its signpost goes. What they need is in sites.js.
 export const SITES = {
+  pine: [],
   home: [
     { key: 'hut', x: 25, z: 38, turn: 0.785, reach: 4.4, sign: [3.4, 1.2] },
     { key: 'garden', x: 24.5, z: 15.5, turn: 0.4, reach: 4.6, sign: [2.6, 3.2] },
@@ -528,6 +570,7 @@ export function surface(x, y, z) {
   if (waterAt(x, z) - y > 0.08) return 'water';
   if (underRoof(x, y, z) || height(x, z) - bare(x, z) > 0.1 || slope(x, z) > 1) return 'stone';
   const k = (Math.round((clamp(z, -HALF, HALF) + HALF) * RES) * GN + Math.round((clamp(x, -HALF, HALF) + HALF) * RES)) * 4;
+  if (ID === 'pine') return onIce(x, z) ? 'ice' : splat[k + 2] > 127 ? 'path' : splat[k + 3] > 140 ? 'stone' : 'snow';
   return splat[k] > 127 ? 'sand' : splat[k + 2] > 127 ? 'path' : splat[k + 3] > 140 ? 'stone' : 'grass';
 }
 export const wildness = (x, z) =>

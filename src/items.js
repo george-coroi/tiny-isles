@@ -1,6 +1,7 @@
 // Things you can carry, where they lie, the backpack, and what trees and boulders give when hit. Pure rules, no graphics.
 import { ID, HOME } from './isles.js';
 import {
+  onIce,
   SITES,
   HOUSES,
   CHESTS,
@@ -152,6 +153,19 @@ export const ITEMS = {
   bench: { name: 'Workbench', text: 'Put it down on level ground, then press F to use it.', place: true, size: [1.4, 0.75] },
   furnace: { name: 'Furnace', text: 'Put it down on level ground. Turns ore into bars.', place: true, size: [1.35, 1.25] },
   chest: { name: 'Chest', text: 'Put it down and fill it. Thirty more slots, anywhere you like.', place: true, size: [1.1, 0.75] },
+  lichen: { name: 'Lichen', text: 'Lives on bare rock and eats light. Reindeer love it. Plant it where the ground is empty.' },
+  berry: { name: 'Lingonberries', text: 'Small, red and very sharp.', food: 8 },
+  wool: { name: 'Reindeer wool', text: 'Shed by a happy reindeer. Nobody had to be chased.' },
+  coat: { name: 'Warm coat', text: 'Carry it and the cold cannot slow you down.', charm: { warm: true } },
+  berrytea: {
+    name: 'Berry tea',
+    text: 'Keeps you warm, and climbing is easier, for five minutes.',
+    food: 40,
+    effect: { grip: 0.75 },
+    lasts: 300,
+    does: 'Warm inside',
+  },
+  armchair: { name: 'Woolly armchair', text: 'For your hut. You may never get up again.', place: true, home: true, size: [1.2, 1.1] },
   coral: { name: 'Coral', text: 'A broken branch from the reef floor. Still the colour of a sunset.' },
   wheel: {
     name: "Ship's wheel",
@@ -203,6 +217,7 @@ const BACK = {
     yam: 260,
     pineapple: 300,
     moonflower: 600,
+    crystal: 900,
     coral: 400,
     obsidian: 300,
   },
@@ -215,9 +230,11 @@ const DROPS = {
   broad: ['mango', 'stick'],
   gold: ['stick'],
   giant: ['stick', 'stick'],
+  pine: ['stick', 'stick'],
+  dwarf: ['stick'],
   fern: ['fibre'],
 };
-const LOGS = { palm: 2, broad: 3, gold: 2, giant: 5 };
+const LOGS = { palm: 2, broad: 3, gold: 2, giant: 5, pine: 3, dwarf: 2 };
 
 // ---- The backpack: a list of slots, each { kind, n, wear } or null. The first ten are the row on screen. wear: uses left, tools only ----
 export const makePack = (n = SLOTS) => Array(n).fill(null);
@@ -382,7 +399,7 @@ export const finds = [],
         d = from + r() * (to - from),
         x = cx + Math.cos(a) * d,
         z = cz + Math.sin(a) * d;
-      if (dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) {
+      if (!onIce(x, z) && dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) {
         put(kind, x, z);
         made++;
       }
@@ -444,6 +461,10 @@ export const finds = [],
       near('shell', 0, 0, 0, 66, 20, (x, z) => inland(x, z) < 8);
       wade('pearl', 7, 0.55);
       near('pineapple', 0, 0, 20, 60, 4, inn(7));
+    }
+    if (ID === 'pine') {
+      near('metal', MOUNTAIN.x, MOUNTAIN.z, 8, 22, 5);
+      near('crystal', MOUNTAIN.x, MOUNTAIN.z, 0, 13, 4, (x, z) => height(x, z) > 8);
     }
     if (ID === 'fire') {
       near('obsidian', MOUNTAIN.x, MOUNTAIN.z, 10, 40, 16, (x, z) => height(x, z) > 5);
@@ -637,6 +658,7 @@ export function boons(p, dt) {
     shine = 0,
     grip = 1,
     swift = 1,
+    warm = false,
     fireproof = false;
   const use = (e) => {
     quick *= e.quick ?? 1;
@@ -645,6 +667,7 @@ export function boons(p, dt) {
     windborne *= e.windborne ?? 1;
     grip *= e.grip ?? 1;
     swift *= e.swift ?? 1;
+    warm ||= !!e.warm;
     shine = Math.max(shine, e.shine ?? 0);
     fireproof ||= !!e.fireproof;
   };
@@ -658,7 +681,7 @@ export function boons(p, dt) {
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   if (p.perks?.includes('hall')) grip *= 0.67;
-  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, fireproof });
+  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, warm: warm || !!p.buff, fireproof });
 }
 
 // F picks up. Held down, it keeps picking up.

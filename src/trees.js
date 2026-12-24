@@ -1,5 +1,5 @@
 // Where plants and fruit stand. No graphics: the movement rules need the trunks and the fruit.
-import { ID, HOME, LAVA } from './isles.js';
+import { ID, HOME, LAVA, COLD } from './isles.js';
 import {
   SITES,
   CHESTS,
@@ -26,11 +26,13 @@ import {
   solids,
   stream,
   caveS,
+  ICE,
+  tundra,
 } from './world.js';
 // kind, x, z, y, s: size, r: trunk radius, h: trunk height, lean: which way the top leans (angle), bend: how far it leans
 export const trees = [];
 export const fruit = []; // { kind, x, z, y }
-const r = rng({ home: 11, castle: 21, ring: 31, fire: 41 }[ID]);
+const r = rng({ home: 11, castle: 21, ring: 31, fire: 41, pine: 51 }[ID]);
 const weight = (x, z, k) => splat[(Math.round((z + HALF) * RES) * GN + Math.round((x + HALF) * RES)) * 4 + k] / 255;
 
 // Trunk radius, trunk height [least, most], and how much room the crown wants.
@@ -41,8 +43,10 @@ export const KINDS = {
   broad: { r: 0.42, h: [2.7, 3.8], room: 2.7 },
   gold: { r: 0.36, h: [2.1, 2.9], room: 2.2 },
   giant: { r: 0.8, h: [7.4, 9], room: 4.2 },
+  pine: { r: 0.36, h: [5.2, 8.4], room: 2.1 },
+  dwarf: { r: 0.2, h: [1.5, 2.7], room: 1.5 },
 };
-const TALL = new Set(['palm', 'broad', 'gold', 'giant']);
+const TALL = new Set(['palm', 'broad', 'gold', 'giant', 'pine']);
 const pick = (...list) => {
   let n = r();
   for (const [kind, share] of list) if ((n -= share) < 0) return kind;
@@ -106,7 +110,7 @@ function add(kind, x, z, s = 0.85 + r() * 0.4) {
 }
 
 if (HOME) add('gold', MOUNTAIN.x, MOUNTAIN.z, 1.7); // the landmark on the summit
-const MOST = { home: 330, castle: 260, ring: 170, fire: 190 }[ID];
+const MOST = { home: 330, castle: 260, ring: 170, fire: 190, pine: 250 }[ID];
 for (let n = 0; n < 7000 && trees.length < MOST; n++) {
   const x = (r() - 0.5) * 128,
     z = (r() - 0.5) * 128;
@@ -126,6 +130,13 @@ for (let n = 0; n < 7000 && trees.length < MOST; n++) {
   // A tall crown hides the ground about 1.3 times its height behind it: keep the paths in view.
   if (TALL.has(kind) && pathDist(x - 4.2, z - 4.2) < 2.4) kind = r() < 0.5 ? 'banana' : 'fern';
   if (LAVA && kind === 'gold') kind = 'fern';
+  if (COLD) {
+    // Tall pines, then small bent ones where the forest gives up, then open ground.
+    const t = tundra(x, z);
+    if (t > 0.75 && r() < 0.94) continue;
+    kind = t > 0.2 || height(x, z) > 15 ? 'dwarf' : pathDist(x - 4.2, z - 4.2) < 2.4 ? 'dwarf' : 'pine';
+    if (Math.hypot(x - ICE.x, z - ICE.z) < ICE.r + 1.5 || inFront(x, z, ICE, 0, ICE.r + 9, 5)) continue;
+  }
   const room = KINDS[kind].room;
   if (!open(x, z, room)) continue;
   if (TALL.has(kind) && (inFront(x, z, SPAWN, 0, 14, 5) || inFront(x, z, MOUTH, 0, 12, 4) || inFront(x, z, POND, 0, POND.r + 9, 6)))

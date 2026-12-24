@@ -1,8 +1,8 @@
 // Everything about how it looks: colours, light, ground, water, leaves, and the final pixel-art pass.
 // Steady-picture rule: every texture and dot pattern is tied to the world, never to the screen, and things sway by whole pixels.
 import * as THREE from 'three';
-import { GN, HALF, RES, at, caveS, splat, CAVE, POND, stream } from './world.js';
-import { ID, LAVA, TINTS } from './isles.js';
+import { ICE, GN, HALF, RES, at, caveS, splat, CAVE, POND, stream } from './world.js';
+import { ID, LAVA, COLD, TINTS, LEAF_TINTS } from './isles.js';
 
 THREE.ColorManagement.enabled = false; // before any colour is made: the hex codes here are exactly what reaches the screen
 export const col = (hex) => new THREE.Color(hex);
@@ -33,6 +33,7 @@ const LEAVES = {
   pink: ['#4f1d42', '#7f2c56', '#b03f6a', '#d65a80', '#ee7f9a', '#f8a6b4', '#ffcdd0', '#fff0ea'],
   white: ['#46507a', '#6d7cae', '#93a5cc', '#b9cbe0', '#d9e6ea', '#f3fbef', '#fffdf0', '#ffffff'],
   glow: ['#0f4a52', '#157a7c', '#1fa89c', '#3fd0b4', '#7deccb', '#b4f8dc', '#e0fff0', '#ffffff'],
+  ...LEAF_TINTS[ID],
 };
 export const ROW = Object.fromEntries(Object.keys(LEAVES).map((k, i) => [k, i]));
 // Everything the finished picture may use.
@@ -279,6 +280,17 @@ const ROCK = `
     float rt = .5 + (pl.z - .5) * .26 + (ps.z - .5) * .16 + (rough - .5) * .22 + (grainy - .5) * .12 - crack * .36 - shelf * .26 - nick * .15;
     vec2 tilt = vec2(pl.z - .5, pl.w - .35) * 1.5 + vec2(ps.z - .5, ps.w - .5) * .5;`;
 
+// The frozen lake on Pine Isle: pale plates, dark cracks, and snow blown over it in drifts.
+const ICY = `
+    float rim = length(vW.xz - vec2(${ICE.x.toFixed(1)}, ${ICE.z.toFixed(1)})) + (big - .5) * 1.6 + (small - .5) * .5;
+    if (rim < ${ICE.r.toFixed(1)}) {
+      float a1 = abs(vn(q * .42 + 11.) - vn(q * .42 + vec2(47., 5.))), a2 = abs(vn(q * 1.3 + 71.) - vn(q * 1.3 + 90.));
+      vec3 ice = mix(${v3('#6fa8c8')}, ${v3('#a4d2e2')}, step(.42, big * .6 + mid * .4)); ice = mix(ice, ${v3('#4f8bb2')}, smoothstep(3., 0., rim) * .35);
+      ice = mix(ice, ${v3('#d6f0f6')}, step(a1, .022)); ice = mix(ice, ${v3('#c2e4ee')}, step(a2, .014) * step(.5, mid));
+      ice = mix(ice, ${v3('#f2f8fb')}, step(.66, vn(q * vec2(.34, .8) + 33.) * .7 + small * .3 + smoothstep(${(ICE.r - 2).toFixed(1)}, ${ICE.r.toFixed(1)}, rim) * .3));
+      c = ice;
+    }
+`;
 export const terrainMaterial = () =>
   material(
     {},
@@ -322,7 +334,7 @@ export const terrainMaterial = () =>
     float lake = step(length(vW.xz - vec2(${POND.x}., ${POND.z}.)), ${(POND.r + 2.5).toFixed(1)});   // beds are tinted here, so shallow water stays clear
     c = mix(c, shade(6., .72 + t * .25), step(vW.y, -.02) * (1. - lake) * .72);
     c = mix(c, shade(7., .5 + t * .3), step(vW.y, ${(POND.level - 0.08).toFixed(2)}) * lake * .75);
-    diffuseColor.rgb = mix(c, ${v3('#0d1120')}, step(.5, vCap));`,
+${COLD ? ICY : ''}    diffuseColor.rgb = mix(c, ${v3('#0d1120')}, step(.5, vCap));`,
       bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * hard); }
     if (vCap > .5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);`,
     },

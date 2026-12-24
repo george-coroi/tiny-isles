@@ -1,5 +1,6 @@
 // Saving. Everything is kept in this browser, on this computer. Pure rules: the caller hands in the storage, so tests can too.
 import { ID, ISLES } from './isles.js';
+import { packWild, unpackWild } from './wild.js';
 import { trees, fruit } from './trees.js';
 import { rocks, MOST, HITS } from './glow.js';
 import { SITES, KEYS, DONE, CROPS } from './sites.js';
@@ -44,6 +45,7 @@ export function pack(p, now = Date.now()) {
     gone: rows(finds, 'gone'),
     fruit: rows(fruit, 'gone'),
     trees: rows(trees, 'rest'),
+    wild: packWild(),
     rocks: rocks.map((b) => (b.on ? 1 : 0)).join(''),
     loose: loose.map((o) => (o.wear === undefined ? [o.kind, tidy(o.x), tidy(o.z)] : [o.kind, tidy(o.x), tidy(o.z), o.wear])),
   };
@@ -94,6 +96,7 @@ export function unpack(text, p, now = Date.now()) {
     const y = h.inside === true && underRoof(x, CAVE.floor, z) ? CAVE.floor : height(x, z);
     Object.assign(p, { x, z, y, vx: 0, vy: 0, vz: 0, mode: 'ground', safe: { x, z } });
   }
+  unpackWild(h.wild, away);
   p.max = Math.round(num(s.max, 100, MOST, 100) / 20) * 20;
   p.health = num(s.health, 20, p.max, p.max);
   p.stones = Math.round(num(s.stones, 0, 9999, 0));

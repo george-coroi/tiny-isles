@@ -3,6 +3,19 @@ import { ITEMS } from './items.js';
 import { goals, stageOf, whereIs, FISH, DISHES, THINGS, PLACES, HINTS, WHERE } from './journal.js';
 import { plan, DONE } from './sites.js';
 import { REEF_LIFE } from './reeflook.js';
+import { COLD } from './isles.js';
+import { summary } from './wild.js';
+
+// How the living part of Pine Isle is getting on, in words.
+function herdWords() {
+  const s = summary(),
+    many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  return [
+    `The herd: ${s.deer} reindeer${s.calves ? `, ${many(s.calves, 'of them a calf', 'of them calves')}` : ''}, in ${many(s.herds, 'group', 'groups')}. ${s.friends ? `${s.friends} ${s.friends === 1 ? 'trusts' : 'trust'} you.` : 'None of them trust you yet. Try lichen.'}`,
+    `Lichen: ${s.food < 24 ? 'very thin. Some of the herd will leave.' : s.food < 36 ? 'thin, but holding on.' : s.food < 55 ? 'growing well.' : 'thick everywhere. The herd will grow.'} ${many(s.bushes, 'patch has', 'patches have')} turned into berry bushes, and ${s.bare ? many(s.bare, 'is', 'are') : 'none are'} still bare rock.`,
+    `Wolves: ${{ rest: 'asleep by the west shore.', stalk: 'awake, and looking for the herd.', chase: 'chasing the herd!', home: 'on their way home.' }[s.wolves]}`,
+  ];
+}
 
 const make = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -64,7 +77,11 @@ export function buildJournal(pictures) {
           known ? name : 'Not found yet',
           text,
         );
+      const today = COLD
+        ? [make('section', {}, make('h3', { textContent: 'Pine Isle today' }), ...herdWords().map((t) => make('p', { textContent: t })))]
+        : [];
       lists.replaceChildren(
+        ...today,
         group(
           'Ruins rebuilt',
           up,

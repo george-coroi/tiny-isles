@@ -1,14 +1,14 @@
 // The journal: what to do next, and everything he has found. Pure rules, no graphics.
 import { ITEMS, KINDS, count } from './items.js';
 import { ID } from './isles.js';
-import { MOUNTAIN, POND, CAVE, WRECK, REEF } from './world.js';
+import { MOUNTAIN, POND, CAVE, WRECK, REEF, ICE, TUNDRA } from './world.js';
 import { KEYS, plan, DONE } from './sites.js';
 import { whereIs } from './bags.js';
 import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
 export { whereIs };
 
 export const WHERE = { hut: 'home', garden: 'home', gate: 'home', lift: 'home', hall: 'castle', shack: 'ring', forge: 'fire' };
-const ISLE = { home: 'Home Isle', castle: 'Castle Isle', ring: 'Ring Isle', fire: 'Fire Isle' };
+const ISLE = { home: 'Home Isle', castle: 'Castle Isle', ring: 'Ring Isle', fire: 'Fire Isle', pine: 'Pine Isle' };
 export const PLACES = {
   summit: { name: 'The summit', hint: 'The highest point of Home Isle.', isle: 'home', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 6, high: true },
   lake: { name: 'The jungle lake', hint: 'Follow the water on Home Isle.', isle: 'home', x: POND.x, z: POND.z, r: 15 },
@@ -36,6 +36,24 @@ export const PLACES = {
   },
   hole: { name: 'The blue hole', hint: 'In the middle of the reef. Straight down.', isle: 'ring', x: REEF.x, z: REEF.z, r: 6, dive: -7.5 },
   crater: { name: 'The crater', hint: 'It glows. On Fire Isle.', isle: 'fire', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 13 },
+  lichen: {
+    name: 'The lichen fields',
+    hint: 'Open ground on Pine Isle, where the herd is.',
+    isle: 'pine',
+    x: TUNDRA.x,
+    z: TUNDRA.z,
+    r: 13,
+  },
+  ice: { name: 'The frozen lake', hint: 'On Pine Isle. Mind your feet.', isle: 'pine', x: ICE.x, z: ICE.z, r: 8 },
+  peak: {
+    name: 'The white peak',
+    hint: 'The top of Pine Isle. Take something warm.',
+    isle: 'pine',
+    x: MOUNTAIN.x,
+    z: MOUNTAIN.z,
+    r: 7,
+    high: true,
+  },
 };
 export const HINTS = {
   bream: 'In the sea.',
@@ -45,7 +63,7 @@ export const HINTS = {
   goldcarp: 'In the jungle lake, if you are very patient.',
 };
 export const FISH = KINDS.filter((k) => ITEMS[k].fish),
-  DISHES = ['grilled', 'bakedyam', 'salad', 'skewer', 'soup', 'glowsoup', 'moonsoup', 'curry', 'stew'],
+  DISHES = ['grilled', 'bakedyam', 'salad', 'skewer', 'soup', 'glowsoup', 'moonsoup', 'curry', 'stew', 'berrytea'],
   THINGS = KINDS.filter((k) => !FISH.includes(k) && !DISHES.includes(k));
 export function note(p, id) {
   if (p.seen[id]) return false;
@@ -120,6 +138,14 @@ export function goals(p) {
   if (p.boat === 1)
     add('Put a copper hull on the raft', `Then it can reach Fire Isle. ${lacking(p, { copperbar: 6, wood: 8, shell: 4 })}`, 'copperbar');
   if (p.boat > 1) ruin('forge');
+  if (p.boat > 1 && !seen('at:lichen'))
+    add('Sail to Pine Isle', 'It is cold there. Take a torch, or berry tea. Look for the reindeer on the open ground.', 'lichen');
+  else if (seen('at:lichen') && !seen('coat'))
+    add(
+      'Make a warm coat',
+      `Reindeer drop wool when they are fed, together and left in peace. ${lacking(p, { wool: 8, fibre: 4 })}`,
+      'wool',
+    );
   if (stageOf(p, 'shack') >= DONE && !p.seen['at:reef'])
     add('Dive to the coral reef', 'Swim out into the lagoon at Ring Isle, where the water turns dark blue. C goes down.', 'coral');
   if (p.room) {
@@ -141,7 +167,9 @@ export function goals(p) {
   }
   const dish = DISHES.find((k) => !seen(k)),
     fish = FISH.find((k) => !seen(k)),
-    place = Object.entries(PLACES).find(([k, q]) => !seen('at:' + k) && (q.isle === 'home' || p.boat > (q.isle === 'fire' ? 1 : 0)));
+    place = Object.entries(PLACES).find(
+      ([k, q]) => !seen('at:' + k) && (q.isle === 'home' || p.boat > (['fire', 'pine'].includes(q.isle) ? 1 : 0)),
+    );
   if (dish) add('Try a new dish', 'Look at what a campfire can make. Food is how you heal.', dish);
   if (fish) add('Catch a new fish', HINTS[fish], 'rod');
   if (place) add('Find somewhere new', place[1].hint, 'stick');

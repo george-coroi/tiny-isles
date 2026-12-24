@@ -5,7 +5,7 @@ const file = fileURLToPath(new URL('./check.mjs', import.meta.url)),
   quiet = !process.argv.includes('-v');
 let bad = 0;
 await Promise.all(
-  ['home', 'castle', 'ring', 'fire'].map(
+  ['home', 'castle', 'ring', 'fire', 'pine'].map(
     (isle) =>
       new Promise((done) => {
         const p = spawn(process.execPath, [file], { env: { ...process.env, ISLE: isle } });

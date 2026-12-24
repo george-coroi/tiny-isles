@@ -224,6 +224,11 @@ export function makeKit(ctx, out, clips = {}) {
       shot('path', { gain: 0.14 * k, rate: 0.75, low: 550, soft: 0.012 });
       shot('sand', { gain: 0.06 * k, rate: 1.1, low: 1600, soft: 0.03 });
     },
+    snow: (k) => {
+      shot('sand', { gain: 0.15 * k, rate: 0.72, low: 2600, soft: 0.02 });
+      shot('grass', { gain: 0.06 * k, rate: 0.6, low: 1500, soft: 0.03 });
+    },
+    ice: (k) => shot('stone', { gain: 0.09 * k, rate: 1.25, low: 2200, soft: 0.01 }),
     stone: (k) => shot('stone', { gain: 0.14 * k, rate: 0.75, low: 1000, soft: 0.01 }),
     water: (k) => shot('water', { gain: 0.2 * k, rate: 0.8, low: 2600, soft: 0.02 }),
   };

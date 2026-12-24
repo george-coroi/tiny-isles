@@ -1,6 +1,7 @@
 // How the castaway moves: walking, climbing, gliding, swimming, stamina and health. Pure rules, no graphics.
 import { HOME, LAVA } from './isles.js';
 import {
+  onIce,
   POND,
   ground,
   height,
@@ -20,7 +21,7 @@ import {
   inFalls,
   SITES,
 } from './world.js';
-import { mendSlowly } from './health.js';
+import { mendSlowly, chilled } from './health.js';
 import { trees } from './trees.js';
 
 export const R = 0.3,
@@ -286,12 +287,13 @@ function walk(p, w, input, dt) {
   speed *= 1 - 0.45 * clamp((climbing - 0.3) / 0.9, 0, 1); // slower as the hill gets steep
   speed *= 1 - 0.4 * clamp((depth - 0.3) / 0.8, 0, 1); // and when wading
   // Quick to answer, quick to start, then a short slide to a stop. Running takes wider turns.
-  const grip = ease(w.len ? (p.fast ? 9.5 : 12) : 9, dt);
+  const slide = onIce(p.x, p.z) ? 0.13 : 1, // the frozen lake
+    grip = ease((w.len ? (p.fast ? 9.5 : 12) : 9) * slide, dt);
   p.vx += (w.x * speed - p.vx) * grip;
   p.vz += (w.z * speed - p.vz) * grip;
   if (!w.len) {
     const v = hyp(p.vx, p.vz),
-      k = v > 0 ? Math.max(0, 1 - (12 * dt) / v) : 0;
+      k = v > 0 ? Math.max(0, 1 - (12 * slide * slide * dt) / v) : 0;
     p.vx *= k;
     p.vz *= k;
   }
@@ -791,7 +793,7 @@ export function step(p, input, dt) {
 
   if (p.mode === 'ground') {
     if (p.y > waterAt(p.x, p.z) + 0.15 && hyp(g[0], g[1]) < 0.8) p.safe = { x: p.x, z: p.z };
-    if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + 45 * dt);
+    if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + (p.chilly ? 22 : 45) * dt);
     if (p.stamina >= 100) p.tired = false;
   }
 
@@ -829,5 +831,6 @@ export function step(p, input, dt) {
   }
   for (const f of p.eaten) f.gone -= dt;
   if (p.eaten.length && p.eaten[0].gone <= 0) p.eaten.shift().gone = 0;
+  p.chilly = chilled(p, fd < 3.8);
   mendSlowly(p, dt, fd < 3.8);
 }

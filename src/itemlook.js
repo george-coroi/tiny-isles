@@ -653,6 +653,101 @@ export const shapes = {
       g,
     );
   },
+  lichen() {
+    const s = new Shape().add(ball(9, 6), M(0, 0.08, 0, 0, 0, 0, 0.27, 0.11, 0.22), shade(tones('#5f6280', '#8f94a8', '#c4c8cc')));
+    for (const [x, z, w, c] of [
+      [0.08, 0.05, 0.15, 0],
+      [-0.13, 0.04, 0.12, 0],
+      [0, -0.1, 0.12, 1],
+      [0.17, -0.06, 0.09, 0],
+    ])
+      s.add(
+        ball(6, 4),
+        M(x, 0.18, z, 0, 0, 0, w, w * 0.6, w),
+        shade(c ? tones('#a85a34', '#f0a050', '#ffe0a0') : tones('#8a9a72', '#d4dca8', '#fdf8d8')),
+      );
+    return s;
+  },
+  berry() {
+    const s = new Shape();
+    for (const [x, y, z] of [
+      [0, 0.1, 0.09],
+      [0.12, 0.1, -0.05],
+      [-0.11, 0.1, -0.05],
+      [0, 0.24, 0],
+    ])
+      s.add(ball(8, 6), M(x, y, z, 0, 0, 0, 0.1), shade(tones('#8a0c20', '#e8323c', '#ff9a90')));
+    for (const e of [1, -1])
+      s.add(ball(6, 4), M(e * 0.12, 0.33, 0, 0, 0, e * 0.4, 0.13, 0.025, 0.07), shade(tones('#1f6c38', '#5fae44', '#b8e060')));
+    return s;
+  },
+  wool() {
+    const s = new Shape();
+    for (const [x, y, z, w] of [
+      [0, 0.13, 0, 0.19],
+      [0.16, 0.1, 0.04, 0.14],
+      [-0.15, 0.1, 0.06, 0.14],
+      [0.02, 0.1, -0.15, 0.14],
+      [0.04, 0.25, 0.02, 0.12],
+    ])
+      s.add(ball(7, 5), M(x, y, z, 0, 0, 0, w, w * 0.8, w), shade(tones('#b8a894', '#ece0cc', '#fffaf0')));
+    return s;
+  },
+  coat() {
+    const s = new Shape(),
+      C = shade(tones('#6a3428', '#a85c40', '#d89468')),
+      F = shade(tones('#b8a894', '#ece0cc', '#fffaf0'));
+    s.add(ball(10, 8), M(0, 0.3, 0, 0, 0, 0, 0.24, 0.3, 0.16), C)
+      .add(ball(9, 5), M(0, 0.57, 0, 0, 0, 0, 0.17, 0.08, 0.14), F)
+      .add(ball(10, 4), M(0, 0.08, 0, 0, 0, 0, 0.25, 0.06, 0.17), F);
+    for (const e of [1, -1])
+      s.add(
+        tube(
+          [
+            [e * 0.18, 0.5, 0],
+            [e * 0.33, 0.2, 0.02],
+          ],
+          [0.08, 0.075],
+          6,
+        ),
+        M(),
+        C,
+      ).add(ball(6, 4), M(e * 0.35, 0.14, 0.02, 0, 0, 0, 0.09, 0.05, 0.09), F);
+    return s;
+  },
+  berrytea: () =>
+    bowl('#d8364a', [
+      [0.09, 0.05, '#ff9a90'],
+      [-0.09, 0.04, '#5fae44', 0.05],
+    ]),
+  armchair() {
+    const s = new Shape(),
+      F = shade(tones('#a89880', '#e0d2ba', '#fffaf0'));
+    for (const x of [-0.42, 0.42])
+      for (const z of [-0.36, 0.36])
+        s.add(
+          tube(
+            [
+              [x, 0, z],
+              [x, 0.2, z],
+            ],
+            [0.05, 0.06],
+            6,
+          ),
+          M(),
+          grain,
+        );
+    s.add(box(0.9, 0.3, 0.86), M(0, 0.32, 0), F).add(
+      box(0.62, 0.14, 0.66),
+      M(0, 0.53, 0.08),
+      shade(tones('#8f2a26', '#d8503c', '#ff9a70')),
+    );
+    for (let k = 0; k < 5; k++) s.add(ball(8, 6), M((k - 2) * 0.19, 1.02 - Math.abs(k - 2) * 0.05, -0.36, 0, 0, 0, 0.16, 0.2, 0.15), F);
+    s.add(box(0.92, 0.6, 0.2), M(0, 0.7, -0.37), F);
+    for (const e of [1, -1])
+      for (let k = 0; k < 4; k++) s.add(ball(8, 6), M(e * 0.47, 0.62, -0.28 + k * 0.21, 0, 0, 0, 0.13, 0.16, 0.14), F);
+    return s;
+  },
   coral() {
     const s = new Shape(),
       T = tones('#c02a5a', '#ff6a8a', '#ffe0e0');
@@ -1634,6 +1729,7 @@ export function buildItems(scene, bits) {
       bed: 1,
       wheel: 1,
       coral: 1.6,
+      armchair: 1,
       stove: 1,
       stash: 1,
       moonflower: 1.7,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { U, pixelPass, calmPass, HERO, FEET } from './look.js';
-import { ID, ISLES, HOME, LAVA } from './isles.js';
+import { ID, ISLES, HOME, LAVA, COLD } from './isles.js';
 import {
   MOUNTAIN,
   POND,
@@ -33,6 +33,7 @@ import { stepGlow, rocks, PER_HEART } from './glow.js';
 import { Bits, buildGlow } from './glowlook.js';
 import { buildHud } from './hud.js';
 import {
+  count,
   add,
   gain,
   finds,
@@ -80,6 +81,8 @@ import { STATIONS, TOP, levelOf, upgradeNeed, raise, toStash, oneOnly } from './
 import { light, partOfDay, passTime, rain } from './sky.js';
 import { buildRain } from './rainlook.js';
 import { buildReef, REEF_LIFE } from './reeflook.js';
+import { buildTaiga } from './taigalook.js';
+import { stepWild, patchNear, bare_, thick, berries, plantLichen, gather, deerNear, feed, woolNear, pickWool, wild } from './wild.js';
 import { note, lookThrough, lookRound, goals, stageOf } from './journal.js';
 import { stepGuide, nextTip } from './guide.js';
 import { readSettings, keepSettings } from './settings.js';
@@ -211,7 +214,8 @@ player.gentle = likes.gentle;
 lookThrough(player);
 for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !player.perks.includes(k)) player.perks.push(k); // rewards added since he finished them
 const drizzle = buildRain(scene, bits),
-  reef = buildReef(scene, bits);
+  reef = buildReef(scene, bits),
+  taiga = buildTaiga(scene);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -1445,6 +1449,28 @@ function bedOffer(i) {
     },
   };
 }
+let frozen = 0; // seconds until he may be told again
+function shiver(dt) {
+  frozen -= dt;
+  if (!player.chilly || frozen > 0 || (player.stamina > 60 && player.calm > 5)) return;
+  frozen = 150;
+  say('You are freezing! A torch or hot food helps.', 3200);
+}
+// Pine Isle: lichen to gather or plant, berries, wool, and reindeer to feed.
+function wildOffers() {
+  const list = [],
+    push = (o, word, act, up = 0.9, first = 0) =>
+      list.push({ d: Math.hypot(o.x - player.x, o.z - player.z) - first, word, x: o.x, y: height(o.x, o.z) + up, z: o.z, act });
+  const q = patchNear(player),
+    w = woolNear(player),
+    o = player.handKind === 'lichen' && deerNear(player);
+  if (w) push(w, ITEMS.wool.name, () => pickWool(player, w), 0.9, 0.5);
+  if (o) push(o, 'Give it lichen', () => feed(player, o), 1.9, 1);
+  if (q && berries(q)) push(q, 'Pick lingonberries', () => gather(player, q), 1.1, 0.3);
+  else if (q && bare_(q) && count(player.pack, 'lichen')) push(q, 'Plant lichen', () => plantLichen(player, q));
+  else if (q && thick(q)) push(q, 'Gather lichen', () => gather(player, q));
+  return list;
+}
 // The nearest thing F would do something with: { word, x, y, z, act }. Things to pick up have no act of their own.
 function offer() {
   // Swimming off the edge of the chart, with something in his belly that keeps him going.
@@ -1573,6 +1599,7 @@ function offer() {
     plot = bedNear(player);
   if (o) list.push(o);
   if (plot >= 0) list.push(bedOffer(plot));
+  if (COLD) list.push(...wildOffers());
   return list.sort((a, b) => a.d - b.d)[0] || null;
 }
 // Turns him towards the pointer before he swings or casts.
@@ -1684,6 +1711,15 @@ const SAY = {
   notempty: 'Empty it first.',
   sizzle: 'Lava! Very hot.',
   faded: 'The dish has worn off.',
+  howl: 'Wolves are howling, somewhere in the west.',
+  chased: 'The wolves are chasing the herd! They hate torches.',
+  scared: 'The wolves run from your light. The herd will remember that.',
+  newcalf: 'There is a new calf in the herd!',
+  newdeer: 'Another reindeer has come down from the hills.',
+  leftdeer: 'A reindeer has gone off to the hills. There is not enough lichen here.',
+  planted: 'Lichen, on bare rock. In a few days this will be soil.',
+  fed: 'It likes that. Give it some more another time.',
+  befriended: 'It trusts you now. Hold lichen and it will follow you.',
   cooking: '',
 };
 function bag(on, chest = null, page = 'bag') {
@@ -1718,6 +1754,8 @@ function say(text, ms = 1600) {
 // ---- Small answers to everything he does: sound, dust, splashes, prints ----
 const DUST = {
   sand: ['#e8cf9a', '#dcc08a', '#c4a878'],
+  snow: ['#ffffff', '#e8f2f6', '#c4d8e8'],
+  ice: ['#ffffff', '#d6f0f6', '#a4d2e2'],
   path: ['#b98a5e', '#9a6f4a', '#c49a6c'],
   grass: ['#8fb745', '#5a983e', '#b6d45c'],
   stone: ['#8d8f98', '#a7a49a', '#6d7080'],
@@ -1747,7 +1785,7 @@ function footfalls() {
     const ground = mine ? 'stone' : indoor ? 'path' : surface(s.x, player.y, s.z),
       fast = s.speed > 5.5;
     sound.step(ground, fast ? 1.3 : clamp(s.speed / 4.6, 0.5, 1));
-    if (ground === 'sand' && !under()) prints.add(s.x, s.z, s.face, s.side);
+    if ((ground === 'sand' || ground === 'snow') && !under()) prints.add(s.x, s.z, s.face, s.side);
     if (fast || ground === 'water') dust(ground, ground === 'water' ? 5 : 3, s.x, player.y, s.z);
   }
   hero.steps.length = 0;
@@ -1800,7 +1838,7 @@ function surroundings(dt, cave) {
       {
         cave: 0,
         sea: 0.22,
-        rain: sheets * 0.7,
+        rain: COLD ? 0 : sheets * 0.7,
         indoors: true,
         falls: 0,
         fallsPan: 0,
@@ -1831,7 +1869,7 @@ function surroundings(dt, cave) {
       high: clamp((over - 6) / 18, 0, 1),
       wild: wildness(player.x, player.z),
       night: U.uNight.value,
-      rain: sheets,
+      rain: COLD ? 0 : sheets,
       fire: Math.max(near(FIRE.x, height(FIRE.x, FIRE.z), FIRE.z, 9), LAVA ? near(POND.x, POND.level, POND.z, 20) * 0.8 : 0),
       firePan: side(FIRE.x, FIRE.z),
       glide: player.mode === 'glide',
@@ -1996,10 +2034,13 @@ function update(dt) {
   if (!busy()) passTime(player, dt);
   stepJobs(player, dt);
   player.inside = indoor;
+  player.torch = [player.tool, player.offTool].some((k) => ITEMS[k]?.light);
+  player.handKind = held(player)?.kind;
   const wetter = rain(player.days, player.time);
-  if (wetter > 0.5 && !(sheets > 0.5) && !under()) say(player.beds ? 'Rain. Your garden will love it.' : 'Here comes the rain.', 2400);
+  if (wetter > 0.5 && !(sheets > 0.5) && !under())
+    say(COLD ? 'The snow is getting heavier.' : player.beds ? 'Rain. Your garden will love it.' : 'Here comes the rain.', 2400);
   sheets = wetter;
-  player.rain = under() || inCave(player.x, player.y + 0.5, player.z) ? 0 : wetter;
+  player.rain = COLD || under() || inCave(player.x, player.y + 0.5, player.z) ? 0 : wetter;
   hours.night = light(player.time).night;
   growBeds(player, busy() ? 0 : dt * (1 + sheets));
   while (spare >= 1 / 60) {
@@ -2029,6 +2070,8 @@ function update(dt) {
       stepGlow(player, input, 1 / 60);
       stepStrike(player);
       stepFish(player, 1 / 60, held(player)?.kind === 'rod');
+      if (!busy()) stepWild(1 / 60, player, hours.night);
+      if (COLD) shiver(1 / 60);
     }
     if (player.woke) wakeAtHome();
     spare -= 1 / 60;
@@ -2246,7 +2289,8 @@ function draw(dt) {
     );
   } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time));
   else {
-    drizzle(dt, player, sheets, dark > 0.3 || player.mode === 'dive');
+    if (taiga) taiga(dt, time, player, sheets, player.mode === 'dive');
+    else drizzle(dt, player, sheets, dark > 0.3 || player.mode === 'dive');
     const met = reef?.update(dt, time, player, U.uNight.value);
     if (met && note(player, 'reef:' + met)) {
       say(`You met a ${REEF_LIFE[met].name.toLowerCase()}!`.replace('a octopus', 'an octopus'), 2400);
@@ -2270,7 +2314,7 @@ function draw(dt) {
     const l = light(player.time),
       n = l.night;
     U.uNight.value = n;
-    U.uRain.value = sheets;
+    U.uRain.value = COLD ? 0 : sheets;
     const deep = !under() && player.mode === 'dive';
     ease(U.uDive, 'value', deep ? 1 : 0, dt, deep ? 5 : 7);
     if (U.uDive.value < 0.01) U.uDive.value = 0;

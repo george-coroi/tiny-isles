@@ -30,7 +30,7 @@ Your browser or Windows may warn you about the file. That is because the game is
 
 It needs 64-bit Windows. Your game saves itself on your own computer. Installing a newer version keeps your save, and so does removing the game.
 
-## Four islands
+## Five islands
 
 <p align="center">
   <img src="docs/isles.png" alt="Home Isle's beach hut and campfire, Castle Isle's red roofs in the jungle, Ring Isle's stones in a lagoon, and Fire Isle's lava crater" width="100%">
@@ -42,6 +42,7 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Castle Isle** | Old walls and red roofs above the trees |
 | **Ring Isle** | Thin strips of sand round a bright lagoon, with a coral reef below |
 | **Fire Isle** | Black sand, obsidian and a crater full of lava |
+| **Pine Isle** | Snow, pines, a frozen lake, and a reindeer herd that never stays put |
 
 ## What you can do
 
@@ -49,7 +50,7 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | --- | --- |
 | **Explore** | Climb any cliff, glide off the top, swim, and sail between islands |
 | **Gather and craft** | Trees, rocks, shells and ore become tools, charms, chests and furniture |
-| **Cook** | Nine dishes, some with effects: swim for ever, run faster, glow in the dark |
+| **Cook** | Ten dishes, some with effects: swim for ever, run faster, glow in the dark |
 | **Fish** | Five fish, and one of them is very rare |
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
@@ -61,6 +62,14 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 </p>
 
 Rebuild the fishing shack on Ring Isle and you learn to dive. There is a coral garden, a deep blue hole, two shipwrecks to open and five creatures to meet. One of them only comes up at night. Watch your breath.
+
+## An island that looks after itself
+
+<p align="center">
+  <img src="docs/pine.png" alt="Reindeer grazing on pale lichen between snowy pines, beside a frozen lake" width="100%">
+</p>
+
+On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until berry bushes grow. Reindeer follow the thickest lichen, and wander off when there is too little. Now and then wolves chase the herd somewhere new, but they never catch one. It all carries on while you are away, and you can help: plant lichen, scare the wolves with a torch, and pick up the wool that happy reindeer drop. Wrap up warm.
 
 ## Rain and moonlight
 

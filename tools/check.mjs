@@ -1,6 +1,7 @@
 // Run with: node tools/check.mjs   Walks, climbs, glides and swims the island with no graphics.
 import assert from 'node:assert';
-import { ID, ISLES, HOME, LAVA } from '../src/isles.js';
+import { ID, ISLES, HOME, LAVA, COLD } from '../src/isles.js';
+import * as T from '../src/wild.js';
 import * as W from '../src/world.js';
 import { trees, fruit } from '../src/trees.js';
 import { makePlayer, step, HEIGHT } from '../src/player.js';
@@ -536,6 +537,11 @@ const tests = {
     p.calm = 0;
     play(p, none, 13);
     assert.equal(p.health, 30);
+    if (COLD) {
+      play(p, none, 20);
+      assert.equal(p.health, 30, 'the cold stops him getting better');
+      p.warm = true;
+    }
     play(p, none, 5);
     assert(p.health > 30, 'heals after a rest');
     play(p, none, 60);
@@ -677,6 +683,7 @@ const tests = {
         castle: { yam: 10, pineapple: 6, pepper: 4, metal: 2, shell: 4 },
         ring: { shell: 14, pearl: 5, seagrass: 12, coconut: 5 },
         fire: { obsidian: 7, pepper: 8, shell: 3 },
+        pine: { stick: 12, stone: 10, metal: 3, crystal: 2 },
       }[ID],
     ))
       assert((tally[k] || 0) >= least, `only ${tally[k]} of ${k}`);
@@ -787,7 +794,7 @@ const tests = {
       gain('coral', have.has('raft'));
       gain('wheel', have.has('raft'));
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
-      for (const k of ['obsidian', 'embercharm']) gain(k, have.has('hull'));
+      for (const k of ['obsidian', 'embercharm', 'lichen', 'berry', 'wool']) gain(k, have.has('hull'));
       if (have.has('rod')) for (const k of ['bream', 'parrotfish', 'carp', 'catfish', 'goldcarp', '@fish']) gain(k, true);
     }
     for (const k of KINDS) assert(have.has(k), 'there is no way to get ' + k);
@@ -2401,6 +2408,112 @@ const tests = {
     return JSON.stringify(modes) + ` washed ashore ${washed}`;
   },
 };
+if (COLD)
+  Object.assign(tests, {
+    'the lichen, the reindeer and the wolves look after themselves'() {
+      const w = T.wild,
+        r = W.rng(3),
+        p = spot(34, 34),
+        fields = new Set();
+      let least = 99,
+        most = 0,
+        thin = 1,
+        near = 99;
+      for (let s = 0; s < 12000 * 14; s++) {
+        const day = (s / 12000) % 1;
+        T.stepWild(0.1, p, day > 0.7 && day < 0.95 ? 1 : 0, r);
+        if (w.wool.length > 5) w.wool.length = 2;
+        if (s % 50) continue;
+        fields.add(w.herds[0].goal);
+        least = Math.min(least, w.deer.length);
+        most = Math.max(most, w.deer.length);
+        thin = Math.min(thin, w.food);
+        for (const o of [...w.deer, ...w.wolves])
+          assert(W.height(o.x, o.z) > 0.5 && Number.isFinite(o.x + o.z + o.face), `out of place at ${o.x}, ${o.z}`);
+        if (w.pack.mode === 'chase')
+          for (const a of w.wolves) for (const o of w.deer) near = Math.min(near, Math.hypot(a.x - o.x, a.z - o.z));
+      }
+      const n = (e) => p.events.filter((q) => q === e).length;
+      assert(least >= T.FEWEST && most <= T.MOST_DEER && most > least, `herd ${least} to ${most}`);
+      assert(thin > 0.08, 'the lichen always comes back');
+      assert(fields.size > 12, 'the herd moves about');
+      assert(n('howl') >= 3 && n('howl') <= 12 && n('chased') >= 2, `${n('howl')} hunts`);
+      assert(near > 0.3, 'no wolf ever catches one');
+      return `${least} to ${most} reindeer, ${fields.size} places grazed, ${n('howl')} hunts, nearest wolf ${near.toFixed(1)}`;
+    },
+    'you can help Pine Isle along'() {
+      const w = T.wild,
+        q = w.patches[0],
+        p = spot(q.x + 0.5, q.z);
+      Object.assign(q, { l: 0.02, s: 0.1, a: 0, b: 0 });
+      assert(!T.plantLichen(p, q), 'you need some to plant');
+      add(p.pack, 'lichen', 3);
+      assert(T.plantLichen(p, q) && q.l === 0.3 && count(p.pack, 'lichen') === 2);
+      q.l = 0.9;
+      assert(T.gather(p, q) && count(p.pack, 'lichen') === 4 && q.l < 0.65);
+      Object.assign(q, { s: 0.9, b: 0 });
+      assert(T.gather(p, q) && count(p.pack, 'berry') === 3 && !T.berries(q), 'berries take time');
+      const o = w.deer[0];
+      o.trust = 0;
+      T.feed(p, o);
+      T.feed(p, o);
+      assert(o.trust === 2 && p.events.includes('befriended'));
+      w.wool = [{ x: p.x, z: p.z }];
+      assert(T.pickWool(p, T.woolNear(p)) && count(p.pack, 'wool') === 1 && !w.wool.length);
+      const full = makePack();
+      add(full, 'stick', 9999);
+      p.pack = full;
+      q.l = 0.9;
+      assert(!T.gather(p, q) && q.l === 0.9 && !q.b === false, 'nothing is lost when the bag is full');
+      // A torch sends the wolves home.
+      Object.assign(w.pack, { mode: 'stalk', t: 60 });
+      Object.assign(p, { x: w.wolves[0].x + 2, z: w.wolves[0].z, torch: true });
+      T.stepWild(0.1, p, 1, () => 0.5);
+      assert(w.pack.mode !== 'stalk' && p.events.includes('scared'));
+    },
+    'Pine Isle is saved, and goes on while you are away'() {
+      const w = T.wild;
+      w.deer[0].trust = 7;
+      w.patches[3].s = 0.42;
+      const text = JSON.stringify(T.packWild());
+      T.unpackWild(JSON.parse(text), 0);
+      assert(w.patches[3].s === 0.42 && w.deer.some((o) => o.trust === 7), 'it comes back as it was');
+      const before = JSON.stringify(T.packWild());
+      T.unpackWild(JSON.parse(text), SKY.DAY * 3);
+      assert(JSON.stringify(T.packWild()) !== before && w.deer.some((o) => o.trust === 7), 'three days change things, and friends stay');
+      T.unpackWild(JSON.parse(text), 1e9);
+      assert(w.deer.length >= T.FEWEST && w.deer.length <= T.MOST_DEER);
+      for (const bad of [null, 5, 'x', [], { p: 3, d: 'no' }, { p: [[NaN, 'a', {}]], d: [[1], [2], [null, 1e99]], t: 'soon' }]) {
+        T.unpackWild(bad, 100);
+        assert(
+          w.patches.every((o) => o.l >= 0 && o.l <= 1 && o.s >= 0 && o.s <= 1) &&
+            w.deer.every((o) => Number.isFinite(o.x + o.trust + o.age)),
+          'a broken save does no harm',
+        );
+      }
+    },
+    'the frozen lake is slippery and the cold bites'() {
+      const glide = (x, z) => {
+        const p = spot(x, z);
+        play(p, { x: 1, z: 0 }, 1);
+        const from = p.x;
+        play(p, none, 1.5);
+        return p.x - from;
+      };
+      const ice = glide(W.ICE.x - 5, W.ICE.z),
+        snow = glide(30, 24);
+      assert(ice > snow * 3 && ice > 1, `ice ${ice}, snow ${snow}`);
+      const rest = (o) => {
+        const p = spot(30, 24);
+        Object.assign(p, o, { stamina: 10 });
+        play(p, none, 1);
+        return p.stamina;
+      };
+      const cold = rest({});
+      for (const o of [{ warm: true }, { torch: true }, { gentle: true }]) assert(rest(o) > cold * 1.5, JSON.stringify(o));
+      return `slides ${ice.toFixed(1)} on ice, ${snow.toFixed(1)} on snow`;
+    },
+  });
 const only = process.argv[2];
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {

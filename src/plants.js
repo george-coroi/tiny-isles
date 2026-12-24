@@ -1,7 +1,9 @@
 // Trees, grass, flowers, creepers and fruit, dressed in the sprites from sprites.js.
 import * as THREE from 'three';
-import { ID, HOME, LAVA } from './isles.js';
+import { ID, HOME, LAVA, COLD } from './isles.js';
 import {
+  onIce,
+  tundra,
   SITES,
   hillDist,
   TERRACES,
@@ -260,7 +262,57 @@ export function buildPlants(scene) {
     }
   }
 
+  // A pine: drooping branches in rings, wide at the bottom, with snow on the upper ones. Small ones lean, and lose half their branches to the wind.
+  const conifer = (t, T, ph, small) => {
+    const a = r() * TAU,
+      bend = small ? 0.22 : 0.04,
+      at = (f) => [t.x + Math.cos(a) * bend * f * f * t.h, t.y + t.h * f, t.z + Math.sin(a) * bend * f * f * t.h],
+      w = small ? 0.09 : 0.21,
+      tiers = small ? 4 : Math.round(3.5 + t.h * 0.62),
+      wide = small ? 0.42 + t.h * 0.16 : 0.95 + t.h * 0.12;
+    tube([[t.x, t.y - 0.3, t.z], at(0.35), at(0.89)], [w * 1.3, w, 0.04], '#2c2228', '#80604c', { phase: ph, sway: small ? 0.5 : 0.7 });
+    for (let i = 0; i < tiers; i++) {
+      const f = i / (tiers - 0.3),
+        q = at((small ? 0.25 : 0.2) + (small ? 0.68 : 0.74) * f),
+        L = wide * Math.pow(1 - f, 0.75) + 0.3,
+        n = Math.max(5, Math.round(small ? 5 : 5 + L * 2.2)),
+        turn = r() * TAU;
+      for (let k = 0; k < n; k++) {
+        if (small && r() < 0.18) continue;
+        blade(q[0], q[1], q[2], turn + (k / n) * TAU + (r() - 0.5) * 0.2, {
+          L: L * (0.88 + r() * 0.26),
+          W: 0.24 + L * 0.13,
+          rise: 0.1 + L * 0.1,
+          drop: 0.18 + L * 0.42,
+          fold: 0.5,
+          art: 'fern',
+          row: 'broad',
+          tone: T + 0.55 + f * 1.1 + (r() - 0.5) * 1.5,
+          phase: ph,
+          sway: small ? 0.5 : 0.7,
+          seg: 3,
+        });
+      }
+    }
+    const top = at(0.87);
+    for (let k = 0; k < 4; k++)
+      blade(top[0], top[1], top[2], ph + k * 1.57, {
+        L: small ? 0.22 : 0.34,
+        W: 0.13,
+        rise: small ? 0.32 : 0.6,
+        drop: 0.2,
+        fold: 0.6,
+        art: 'fern',
+        row: 'broad',
+        tone: T + 1.9,
+        phase: ph,
+        sway: 0.7,
+        seg: 3,
+      });
+  };
   const draw = {
+    pine: (t, T, ph) => conifer(t, T, ph, false),
+    dwarf: (t, T, ph) => conifer(t, T, ph, true),
     palm(t, T, ph) {
       const n = 10,
         pts = [],
@@ -607,6 +659,7 @@ export function buildPlants(scene) {
             y = height(x, z),
             roll = r(),
             p = pathDist(x, z);
+          if (COLD && (roll > (tundra(x, z) > 0.4 ? 0.055 : patch > 0.6 ? 0.16 : 0.025) || onIce(x, z))) continue; // mostly bare snow
           if (p < 1.1 || slope(x, z) > 1.1 || boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)) continue;
           const long = patch > 0.5 ? 0.42 + (patch - 0.5) : 0.1,
             T = (patch - 0.5) * 1.4 + (r() - 0.5) * 0.8;
@@ -614,7 +667,7 @@ export function buildPlants(scene) {
             low.add('tuft', r, x, y - 0.04, z, { sway: 2, row, tone: 0.35 + T, phase: x * 0.7, bend: 1, scale: 0.8 + r() * 0.45 });
           else if (roll < (rock ? 0.12 : 0.72))
             low.add('short', r, x, y - 0.03, z, { row, tone: 0.1 + T, bend: 1, scale: 0.85 + r() * 0.4 });
-          else if (roll > 0.955 && other > 0.5)
+          else if (roll > 0.955 && other > 0.5 && !COLD)
             low.add('flower', r, x, y - 0.03, z, {
               sway: 2,
               row,
@@ -633,7 +686,7 @@ export function buildPlants(scene) {
           bend: 1,
           scale: 0.8 + r() * 0.3,
         });
-      if (camp || busy(X, Z, 0.9) || path < 2.2 || Y < 0.9) continue;
+      if (COLD || camp || busy(X, Z, 0.9) || path < 2.2 || Y < 0.9) continue;
       const roll = r(),
         s = 0.85 + r() * 0.35;
       if (sand > 0.5) {
@@ -706,7 +759,7 @@ export function buildPlants(scene) {
     });
   }
   // Creepers hanging over the cliff edges.
-  for (let n = 0, made = 0; !LAVA && n < 9000 && made < 260; n++) {
+  for (let n = 0, made = 0; !LAVA && !COLD && n < 9000 && made < 260; n++) {
     const a = r() * TAU,
       d = 8 + r() * 26,
       x = MOUNTAIN.x + Math.cos(a) * d,
