@@ -42,8 +42,21 @@ export const cost = (r, st) => {
 export const freeMending = (st) => st?.kind === 'bench' && levelOf(st) >= 2;
 export const speedOf = (st) => ((st.kind === 'furnace' || st.kind === 'stove') && levelOf(st) >= 2 ? 2 : 1),
   yieldOf = (st) => (st.kind === 'furnace' && levelOf(st) >= 3 ? 2 : 1);
-// Called once the materials are paid.
+// Called once the materials are paid. The station carries on as it was until the work is done.
+export const UPGRADE_TIME = [0, 120, 300];
+export function startRaise(p, t) {
+  t.work = UPGRADE_TIME[levelOf(t)];
+  p.events.push('started');
+}
+export function stepUpgrades(p, dt) {
+  for (const t of p.room?.things || [])
+    if (t.work > 0 && (t.work -= dt) <= 0) {
+      raise(p, t);
+      p.events.push('upgraded:' + t.kind);
+    }
+}
 export function raise(p, t) {
+  t.work = 0;
   t.level = levelOf(t) + 1;
   if (t.kind === 'stash') while (t.store.length < t.level * SHELF) t.store.push(null);
   if (t.kind === 'stove' && t.level >= TOP && !p.perks.includes('kitchen')) p.perks.push('kitchen');

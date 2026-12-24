@@ -42,7 +42,7 @@ export const TASKS = [
     pic: 'stick',
     text: 'Start the beach hut, at its signpost',
     parts: need(...Object.entries(plan('hut').need[0])),
-    done: (p) => (p.sites.hut || 0) > 0,
+    done: (p) => (p.sites.hut || 0) > 0 || !!p.works?.hut,
   },
 ];
 export function stepGuide(p) {

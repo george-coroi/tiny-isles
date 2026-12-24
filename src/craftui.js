@@ -1,6 +1,6 @@
 // The crafting window, and a small one for choosing between a few things.
 import { ITEMS, MORE, count } from './items.js';
-import { stage, needs, canBuild } from './sites.js';
+import { howLong, BUILD_TIME, stage, needs, canBuild } from './sites.js';
 import { cost, freeMending, levelOf, STATIONS, TOP } from './base.js';
 import { RECIPES, PLACES, have, ready, worn, timeOf, LINE } from './craft.js';
 
@@ -105,6 +105,7 @@ export function buildCraftUi(pictures, act) {
               ? 'Uses what is in your bag and your stash.'
               : 'When it is finished: ' + site.gives[0].toLowerCase() + site.gives.slice(1) + ' And one more heart.',
           }),
+          make('p', { className: 'about', textContent: `Takes ${howLong(site.secs || BUILD_TIME[k])}. It carries on while you are away.` }),
         );
         foot.prepend(b);
       }

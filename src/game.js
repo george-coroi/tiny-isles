@@ -6,6 +6,7 @@ import {
   POND,
   HALF,
   CHESTS,
+  chestY,
   inCave,
   waterAt,
   inFalls,
@@ -20,7 +21,7 @@ import {
   CAVE,
   SHAFT,
 } from './world.js';
-import { makePlayer, step, canDive } from './player.js';
+import { makePlayer, step, canDive, mountUp, dismount } from './player.js';
 import { buildTerrain } from './terrain.js';
 import { buildPlants, SUN } from './plants.js';
 import { buildLife, cries } from './life.js';
@@ -29,7 +30,7 @@ import { makeSound } from './sound.js';
 import { buildRuins } from './ruins.js';
 import { buildIsleRuins } from './isleruins.js';
 import { buildHero } from './hero.js';
-import { stepGlow, rocks, PER_HEART } from './glow.js';
+import { stepGlow, rocks, PER_HEART, MOST as MOST_HEARTS } from './glow.js';
 import { Bits, buildGlow } from './glowlook.js';
 import { buildHud } from './hud.js';
 import {
@@ -77,16 +78,35 @@ import { pictures as drawPictures } from './icons.js';
 import { stepRoom, spotIn, putIn, shiftTo, takeUp, moveIn, reachIn, WAY, POT, WALLS, FLOORS } from './room.js';
 import { buildRoom } from './roomlook.js';
 import { wakeUp, bagsHere, openBag, material } from './bags.js';
-import { STATIONS, TOP, levelOf, upgradeNeed, raise, toStash, oneOnly } from './base.js';
+import { stationIn, UPGRADE_TIME, startRaise, stepUpgrades, STATIONS, TOP, levelOf, upgradeNeed, raise, toStash, oneOnly } from './base.js';
 import { light, partOfDay, passTime, rain } from './sky.js';
 import { buildRain } from './rainlook.js';
 import { buildReef, REEF_LIFE } from './reeflook.js';
 import { buildTaiga } from './taigalook.js';
-import { stepWild, patchNear, bare_, thick, berries, plantLichen, gather, deerNear, feed, woolNear, pickWool, wild } from './wild.js';
+import { buildTrials } from './trialook.js';
+import { trialNear, startTrial, stepTrial, stopTrial, bestOf, timeText, TRIALS } from './trials.js';
+import {
+  steed,
+  stepWild,
+  patchNear,
+  bare_,
+  thick,
+  berries,
+  plantLichen,
+  gather,
+  deerNear,
+  feed,
+  woolNear,
+  pickWool,
+  wild,
+} from './wild.js';
 import { note, lookThrough, lookRound, goals, stageOf } from './journal.js';
 import { stepGuide, nextTip } from './guide.js';
 import { readSettings, keepSettings } from './settings.js';
 import {
+  howLong,
+  working,
+  stepWorks,
   SITES,
   siteNear,
   needs,
@@ -215,7 +235,8 @@ lookThrough(player);
 for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !player.perks.includes(k)) player.perks.push(k); // rewards added since he finished them
 const drizzle = buildRain(scene, bits),
   reef = buildReef(scene, bits),
-  taiga = buildTaiga(scene);
+  taiga = buildTaiga(scene),
+  gates = buildTrials(scene, bits);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -466,6 +487,7 @@ function hud(dt) {
   bench.tick();
   below();
   clock();
+  clockUp();
   teach(dt);
   // What F would do here, or when to pull.
   const f = busy()
@@ -488,7 +510,7 @@ function hud(dt) {
     if (b) ui.tag('Hit it', ...place(b.x, b.y + 1.9, b.z), 'Click');
   }
   const air = player.mode === 'dive' || player.breath < 99,
-    s = air ? player.breath : player.stamina,
+    s = air ? player.breath : player.mount ? (player.mount.wind ?? 100) : player.stamina,
     key = Math.round(s / 3) + '' + player.tired + air,
     el = $('ring');
   el.style.opacity = s < 99.9 ? 1 : 0;
@@ -566,7 +588,8 @@ function shiftOffer(b) {
   if (b.kind === 'chest' && player.room)
     list.push({ label: 'Send it all to my stash', stay: true, act: () => (toStash(player, b.store), soon()) });
   if (indoor) {
-    if (upgradeNeed(b)) list.push({ label: `Upgrade to level ${levelOf(b) + 1}`, act: () => improve(b) });
+    if (b.work > 0) list.push({ label: `Upgrading, ${howLong(b.work)} to go`, stay: true, act: () => {} });
+    else if (upgradeNeed(b)) list.push({ label: `Upgrade to level ${levelOf(b) + 1}`, act: () => improve(b) });
     list.push({
       label: 'Move it',
       act: () => {
@@ -592,19 +615,27 @@ function improve(t) {
   pressed.clear();
   mouse.down = false;
   bench.site(
-    { key: t.kind, name: `${s.name}: level ${level + 1}`, text: s.text, steps: s.steps, level, need: upgradeNeed(t) },
+    {
+      key: t.kind,
+      name: `${s.name}: level ${level + 1}`,
+      text: s.text,
+      steps: s.steps,
+      level,
+      need: upgradeNeed(t),
+      secs: UPGRADE_TIME[level],
+    },
     player,
     () => {
       if (!buy(player, upgradeNeed(t))) return;
-      raise(player, t);
-      say(`${s.name}, level ${levelOf(t)}. ${s.steps[levelOf(t) - 1]}.`, 2600);
+      startRaise(player, t);
+      say(`The upgrade takes ${howLong(t.work)}. You can use it as it is until then.`, 2600);
       bits.spray(40, t.x, 1, t.z, { hues: ['#fff3cf', '#ffd96a', '#c4a878'], out: 2, up: 3, pull: 4, life: 1, size: 3.4 });
       due = Math.min(due, 0.5);
     },
   );
   sound.play('bag');
 }
-const canPack = (b) => b.kind !== 'stash' && levelOf(b) < 2;
+const canPack = (b) => b.kind !== 'stash' && levelOf(b) < 2 && !b.work;
 function settingsList() {
   const set = (k, after) => (v) => {
       likes[k] = v;
@@ -1088,10 +1119,10 @@ function openChest(i) {
     for (const [kind, n] of Object.entries(c.loot))
       for (let j = 0; j < n; j++, k++) {
         const a = Math.atan2(player.x - c.x, player.z - c.z) + (k - 2) * 0.45;
-        toss(kind, c.x + Math.sin(a) * 0.7, height(c.x, c.z) + 0.9, c.z + Math.cos(a) * 0.7, Math.sin(a) * 1.6, 4.5, Math.cos(a) * 1.6);
+        toss(kind, c.x + Math.sin(a) * 0.7, chestY(c) + 0.9, c.z + Math.cos(a) * 0.7, Math.sin(a) * 1.6, 4.5, Math.cos(a) * 1.6);
       }
   sound.play('treasure');
-  bits.spray(26, c.x, height(c.x, c.z) + 1, c.z, {
+  bits.spray(26, c.x, chestY(c) + 1, c.z, {
     hues: ['#fff3cf', '#ffd96a', '#7deccb'],
     out: 1.6,
     up: 3.4,
@@ -1386,8 +1417,16 @@ function siteOffer(s) {
       x: s.x + s.sign[0],
       y: s.y + 1.9,
       z: s.z + s.sign[1],
-      word: k ? `Keep building: ${s.name.toLowerCase()}` : `Rebuild the ${s.name.toLowerCase()}`,
+      word: working(player, s.key)
+        ? `Building, ${howLong(working(player, s.key))} to go`
+        : k
+          ? `Keep building: ${s.name.toLowerCase()}`
+          : `Rebuild the ${s.name.toLowerCase()}`,
       act: () => {
+        if (working(player, s.key)) {
+          say('It carries on by itself, even while you are away.', 2200);
+          return;
+        }
         keys.clear();
         pressed.clear();
         mouse.down = false;
@@ -1464,6 +1503,60 @@ function shiver(dt) {
   frozen = 150;
   say('You are freezing! A torch or hot food helps.', 3200);
 }
+function stoneOffer(t) {
+  const at = { x: t.x, y: height(t.x, t.z) + 2.5, z: t.z };
+  if (player.trial) return { ...at, word: 'Give up', act: () => stopTrial(player, 'gaveup') };
+  const best = bestOf(player, t);
+  return {
+    ...at,
+    word: t.name,
+    act: () =>
+      ask(best ? `${t.name}. Your best: ${timeText(best)}` : t.name, [
+        {
+          label: best ? 'Beat your best' : 'Start',
+          text: `${t.how} You have ${t.secs} seconds.${best ? '' : player.max < MOST_HEARTS ? ' Win it for a new heart.' : ' Win it and everything tires you a little less, for good.'}`,
+          act: () => begin(t),
+        },
+      ]),
+  };
+}
+function begin(t) {
+  if (!startTrial(player, t)) return;
+  const g = t.gates[0],
+    a = Math.atan2(g.x - t.x, g.z - t.z),
+    x = t.x + Math.sin(a) * 1.5,
+    z = t.z + Math.cos(a) * 1.5;
+  Object.assign(player, { x, z, y: height(x, z), vx: 0, vz: 0, vy: 0, face: a, mode: 'ground', stamina: 100, tired: false });
+  if (player.mount) Object.assign(player.mount, { wind: 100, puffed: false });
+}
+let hoof = 0;
+function hooves(dt) {
+  const v = Math.hypot(player.vx, player.vz);
+  if (!player.mount || player.mode !== 'ground' || v < 1) return;
+  if ((hoof += v * dt) < (v > 7 ? 1.9 : 1.1)) return;
+  hoof = 0;
+  const ground = surface(player.x, player.y, player.z);
+  sound.step(ground, v > 7 ? 1.4 : 0.9);
+  if (v > 7) dust(ground, 4, player.x - player.vx * 0.08, player.y, player.z - player.vz * 0.08, 1.3);
+}
+function clockUp() {
+  const r = player.trial,
+    n = $('trial'),
+    t = r && TRIALS.find((q) => q.id === r.id),
+    text = !r ? '' : r.ready > 0 ? String(Math.ceil(r.ready)) : r.t < 0.7 ? 'Go!' : `${r.t.toFixed(1)} s   ${r.next}/${t.gates.length}`;
+  if (n.textContent !== text) n.textContent = text;
+  n.className = r && (r.ready > 0 || r.t < 0.7) ? 'big' : '';
+  // An arrow at the edge of the screen when the next gate is out of sight.
+  const g = t?.gates[r.next],
+    w = $('way');
+  if (g) {
+    const [x, y] = place(g.x, g.y, g.z),
+      X = clamp(x, 60, innerWidth - 60),
+      Y = clamp(y, 110, innerHeight - 110);
+    w.hidden = Math.hypot(X - x, Y - y) < 24;
+    w.style.transform = `translate(${Math.round(X)}px,${Math.round(Y)}px) rotate(${Math.atan2(x - innerWidth / 2, innerHeight / 2 - y)}rad)`;
+  } else w.hidden = true;
+}
 // Pine Isle: lichen to gather or plant, berries, wool, and reindeer to feed.
 function wildOffers() {
   const list = [],
@@ -1473,6 +1566,8 @@ function wildOffers() {
     w = woolNear(player),
     o = player.handKind === 'lichen' && deerNear(player);
   if (w) push(w, ITEMS.wool.name, () => pickWool(player, w), 0.9, 0.5);
+  const ride = player.handKind !== 'lichen' && steed(player);
+  if (ride) push(ride, 'Ride', () => mountUp(player, ride), 1.9, 1);
   if (o) push(o, 'Give it lichen', () => feed(player, o), 1.9, 1);
   if (q && berries(q)) push(q, 'Pick lingonberries', () => gather(player, q), 1.1, 0.3);
   else if (q && bare_(q) && count(player.pack, 'lichen')) push(q, 'Plant lichen', () => plantLichen(player, q));
@@ -1495,13 +1590,17 @@ function offer() {
       return {
         word: 'Open the sunken chest',
         x: CHESTS[i].x,
-        y: height(CHESTS[i].x, CHESTS[i].z) + 1.4,
+        y: chestY(CHESTS[i]) + 1.4,
         z: CHESTS[i].z,
         act: () => openChest(i),
       };
     return n ? { word: ITEMS[n.thing.kind].name, x: n.thing.x, y: n.thing.y + 0.75, z: n.thing.z } : null;
   }
   if (player.mode !== 'ground') return null;
+  const stone = !mine && trialNear(player);
+  if (stone) return stoneOffer(stone);
+  if (player.trial) return null;
+  if (player.mount) return { word: 'Get off', x: player.x, y: player.y + 2.6, z: player.z, act: () => dismount(player) };
   if (mine) {
     const sack = sackOffer();
     if (sack) return sack;
@@ -1595,8 +1694,8 @@ function offer() {
   }
   CHESTS.forEach((c, i) => {
     const e = Math.hypot(c.x - player.x, c.z - player.z);
-    if (e < 1.9 && !player.opened.includes(i) && Math.abs(height(c.x, c.z) - player.y) < 1.4)
-      list.push({ d: e - 0.5, word: 'Open the old chest', x: c.x, y: height(c.x, c.z) + 1.4, z: c.z, act: () => openChest(i) });
+    if (e < 1.9 && !player.opened.includes(i) && Math.abs(chestY(c) - player.y) < 1.4)
+      list.push({ d: e - 0.5, word: 'Open the old chest', x: c.x, y: chestY(c) + 1.4, z: c.z, act: () => openChest(i) });
   });
   if (d < 1.7 && inCave(player.x, player.y + 0.5, player.z))
     list.push({ d, word: 'Down the mine', x: SHAFT.x, y: CAVE.floor + 1.5, z: SHAFT.z, act: enter });
@@ -1658,7 +1757,7 @@ function useHand(input) {
   const o = held(player),
     it = o && ITEMS[o.kind],
     again = input.useHeld && player.swing > 0.46;
-  if (!input.use && !again) return;
+  if ((!input.use && !again) || (player.mount && !it?.food)) return;
   if (it?.tool === 'rod') {
     if (!input.use) return;
     if (player.fish) pull(player);
@@ -1689,7 +1788,18 @@ function useHand(input) {
     input.hit = true;
   }
 }
-const LOUD = new Set(['gone', 'befriended', 'scared', 'chased', 'newcalf']); // said even when something else has just been said
+const LOUD = new Set([
+  'gone',
+  'mounted',
+  'needmount',
+  'trialfell',
+  'triallanded',
+  'triallate',
+  'befriended',
+  'scared',
+  'chased',
+  'newcalf',
+]); // said even when something else has just been said
 const SAY = {
   rested: 'Good morning. You slept well.',
   nightfall: 'It is getting dark. A torch would help.',
@@ -1719,6 +1829,8 @@ const SAY = {
   busy: 'Take what is there first.',
   notempty: 'Empty it first.',
   sizzle: 'Lava! Very hot.',
+  started: 'Work has started. It carries on while you do other things.',
+  soak: 'Lovely and warm. Your hearts fill up in here.',
   faded: 'The dish has worn off.',
   howl: 'Wolves are howling, somewhere in the west.',
   chased: 'The wolves are chasing the herd! They hate torches.',
@@ -1728,7 +1840,13 @@ const SAY = {
   leftdeer: 'A reindeer has gone off to the hills. There is not enough lichen here.',
   planted: 'Lichen, on bare rock. In a few days this will be soil.',
   fed: 'It likes that. Give it some more another time.',
-  befriended: 'It trusts you now. Hold lichen and it will follow you.',
+  befriended: 'It trusts you now! Hold lichen to lead it, or put the lichen away and ride it.',
+  mounted: 'Shift to gallop, Space to jump, F to get off.',
+  needmount: 'You need to be riding a reindeer. Feed one lichen, twice, until it trusts you.',
+  trialfell: 'You came off! Touch the stone to try again.',
+  triallanded: 'You landed too soon. Touch the stone to try again.',
+  triallate: 'Out of time! Touch the stone to try again.',
+  gaveup: 'Another time, then.',
   cooking: '',
 };
 function bag(on, chest = null, page = 'bag') {
@@ -1771,7 +1889,7 @@ const DUST = {
   water: ['#f3fbef', '#b9e6d0', '#7ed0b8'],
 };
 const underfoot = () => (mine ? 'stone' : indoor ? 'path' : surface(player.x, player.y, player.z)),
-  wetAt = (x, z) => (under() ? -99 : waterAt(x, z));
+  wetAt = (x, z) => (under() ? -99 : waterAt(x, z, player.y));
 function dust(ground, n, x, y, z, k = 1) {
   const wet = ground === 'water';
   bits.spray(n, x, (wet ? waterAt(x, z) : y) + 0.06, z, {
@@ -2042,6 +2160,8 @@ function update(dt) {
   boons(player, busy() ? 0 : dt);
   if (!busy()) passTime(player, dt);
   stepJobs(player, dt);
+  stepWorks(player, dt);
+  stepUpgrades(player, dt);
   player.inside = indoor;
   player.torch = [player.tool, player.offTool].some((k) => ITEMS[k]?.light);
   player.handKind = held(player)?.kind;
@@ -2072,7 +2192,10 @@ function update(dt) {
       grow(player, 1 / 60, true);
       if (out) goOut();
     } else {
+      if (player.trial?.ready > 0) input.x = input.z = input.jump = 0; // on your marks
       step(player, input, 1 / 60);
+      if (!busy()) stepTrial(player, 1 / 60);
+      hooves(1 / 60);
       stepBuilt(player);
       useHand(input);
       stepPick(player, input, 1 / 60);
@@ -2103,6 +2226,43 @@ function update(dt) {
     if (e.startsWith('got:')) {
       sound.play('got');
       note(player, e.slice(4));
+      continue;
+    }
+    if (e === 'gate' || e === 'count' || e === 'go') {
+      sound.play(e === 'gate' ? 'stone' : 'task');
+      if (e === 'gate')
+        bits.spray(16, player.x, player.y + 1.2, player.z, {
+          hues: ['#ffe07a', '#ffc83c', '#fff6cf'],
+          out: 2.6,
+          up: 2.4,
+          pull: 5,
+          life: 0.7,
+          size: 3.4,
+        });
+      continue;
+    }
+    if (e === 'trialwon') {
+      const w = player.won;
+      banner(`${w.name}: ${timeText(w.time)}`, 3600);
+      say(
+        w.first
+          ? 'You won! The stone is yours now.'
+          : w.record
+            ? `A new best! It was ${timeText(w.old)}.`
+            : `Your best is still ${timeText(w.old)}.`,
+        3400,
+      );
+      sound.play('restored');
+      due = Math.min(due, 0.5);
+      continue;
+    }
+    if (e.startsWith('upgraded:')) {
+      const kind = e.slice(9),
+        s = STATIONS[kind],
+        lv = levelOf(stationIn(player, kind));
+      say(`${s.name}, level ${lv}: ${s.steps[lv - 1].toLowerCase()}.`, 2800);
+      sound.play('restored');
+      due = Math.min(due, 1);
       continue;
     }
     if (e.startsWith('made:')) {
@@ -2201,6 +2361,7 @@ function update(dt) {
       e === 'mended' ||
       e === 'broke' ||
       e === 'raised' ||
+      e === 'started' ||
       e === 'planted' ||
       e === 'rested'
     ) {
@@ -2298,7 +2459,7 @@ function draw(dt) {
     );
   } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time));
   else {
-    if (taiga) taiga(dt, time, player, sheets, player.mode === 'dive');
+    if (taiga) taiga(dt, time, player, sheets, player.mode === 'dive', hero.root.position);
     else drizzle(dt, player, sheets, dark > 0.3 || player.mode === 'dive');
     const met = reef?.update(dt, time, player, U.uNight.value);
     if (met && note(player, 'reef:' + met)) {
@@ -2306,6 +2467,7 @@ function draw(dt) {
       sound.play('treasure');
       due = Math.min(due, 1);
     }
+    gates?.(dt, time, player);
     plants(time, player);
     life(time, dt, player, dark);
     glow(time, dt, player);
@@ -2471,6 +2633,7 @@ function lamps() {
   else put(view.x, view.y + 1, view.z, 2.2);
   put(FIRE.x, height(FIRE.x, FIRE.z) + 0.6, FIRE.z, 9);
   for (const o of reef?.lights || []) put(...o);
+  for (const t of TRIALS) put(t.x, height(t.x, t.z) + 1.2, t.z, 4);
   for (const s of SITES)
     if (finished(player, s.key) && s.key !== 'lift')
       put(s.x + s.sign[0] * 0.8, height(s.x, s.z) + 1.4, s.z + s.sign[1] * 0.8, s.key === 'forge' ? 8 : 7);

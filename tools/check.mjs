@@ -2,6 +2,8 @@
 import assert from 'node:assert';
 import { ID, ISLES, HOME, LAVA, COLD } from '../src/isles.js';
 import * as T from '../src/wild.js';
+import * as Q from '../src/trials.js';
+import { mountUp, dismount } from '../src/player.js';
 import * as W from '../src/world.js';
 import { trees, fruit } from '../src/trees.js';
 import { makePlayer, step, HEIGHT } from '../src/player.js';
@@ -92,7 +94,7 @@ function play(p, input, secs, stop) {
     );
     assert(p.y >= W.ground(p.x, p.y, p.z) - 1e-6, 'below ground: ' + where());
     assert(!W.inCave(p.x, p.y, p.z) || p.y + HEIGHT <= W.caveCeil(p.x, p.z) + 0.05, 'head in the cave roof: ' + where());
-    assert(!W.inCave(p.x, p.y, p.z) || W.caveS(p.x, p.z) < -0.1, 'in the cave wall: ' + where());
+    assert(!W.inCave(p.x, p.y, p.z) || W.hollow(p.x, p.z) < -0.1, 'in the cave wall: ' + where());
     assert(Math.abs(p.x) <= W.HALF && Math.abs(p.z) <= W.HALF, 'left the world');
     if (!p.events.includes('wash') && ((m0 === 'ground' && p.mode === 'ground') || (m0 === 'climb' && p.mode === 'climb')))
       assert(Math.abs(p.y - y0) < 0.3, `hop of ${(p.y - y0).toFixed(2)}: ` + where());
@@ -572,9 +574,9 @@ const tests = {
     assert(w.y < 2.5 && Math.hypot(w.x - sea[0], w.z - sea[1]) < 40, 'on the nearest beach, not the last dry spot: ' + [w.x, w.y, w.z]);
   },
   'glow rocks break, pay out and come back'() {
+    if (COLD) return assert(!rocks.length) || 'none: this island has trial stones';
     assert(
-      rocks.filter((b) => b.on).length >= (HOME ? 12 : 6) &&
-        rocks.some((b) => b.on && Math.hypot(b.x - W.SPAWN.x, b.z - W.SPAWN.z) < (HOME ? 12 : 18)),
+      rocks.filter((b) => b.on).length === 4 && rocks.some((b) => b.on && Math.hypot(b.x - W.SPAWN.x, b.z - W.SPAWN.z) < (HOME ? 12 : 18)),
       'one near the start',
     );
     const p = spot(W.SPAWN.x, W.SPAWN.z);
@@ -646,7 +648,7 @@ const tests = {
     });
     for (const b of rocks) b.on = false;
     const s = spot(W.SPAWN.x, W.SPAWN.z);
-    play(s, none, 76);
+    play(s, none, 601);
     const back = rocks.filter((b) => b.on);
     assert(back.length === 1 && back[0].fall === 0 && Math.hypot(back[0].x - s.x, back[0].z - s.z) > 30, 'one comes back, far from you');
     return `${broken} rocks`;
@@ -659,7 +661,7 @@ const tests = {
     for (const [from, f] of all) {
       hours.night = f.night ? 1 : 0; // moonflowers only open after dark
       tally[f.kind] = (tally[f.kind] || 0) + 1;
-      const cave = f.y === W.CAVE.floor && W.caveS(f.x, f.z) < 0;
+      const cave = f.y === W.CAVE.floor && W.hollow(f.x, f.z) < 0;
       const way = [...Array(16).keys()]
         .map((k) => (k / 16) * TAU)
         .find((a) => {
@@ -791,6 +793,7 @@ const tests = {
       gain('mushroom', true);
       gain('moonflower', true);
       gain('stash', true); // comes with the hut
+      gain('fountain', true); // in the chest behind the waterfall
       gain('coral', have.has('raft'));
       gain('wheel', have.has('raft'));
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
@@ -1898,7 +1901,12 @@ const tests = {
           assert(ITEMS[kind], kind);
           assert.equal(add(p.pack, kind, n), n);
         }
-        assert(R.build(p, s) && p.pack.every((o) => !o) && R.stage(p, s.key) === k + 1);
+        assert(R.build(p, s) && p.pack.every((o) => !o) && R.stage(p, s.key) === k, 'work takes time');
+        assert(!R.build(p, s) && R.working(p, s.key) === R.BUILD_TIME[k]);
+        R.stepWorks(p, R.BUILD_TIME[k] - 1);
+        assert(R.stage(p, s.key) === k, 'not yet');
+        R.stepWorks(p, 1.1);
+        assert(R.stage(p, s.key) === k + 1 && !R.working(p, s.key));
       }
       assert(R.finished(p, s.key) && p.max === 120 && !R.build(p, s) && p.events.includes('restored'));
       if (s.perk) assert(p.perks.includes(s.key));
@@ -2410,6 +2418,89 @@ const tests = {
 };
 if (COLD)
   Object.assign(tests, {
+    'every trial can be won, and pays once'() {
+      const run = (t, p, speed = 1) => {
+        assert(Q.startTrial(p, t));
+        for (let s = 0; s < 60 * 70 && p.trial; s++) {
+          const g = t.gates[p.trial.next],
+            go = p.trial.ready <= 0,
+            lead = t.kind === 'slide' ? 0.75 : t.kind === 'ride' ? 0.22 : 0,
+            dx = g.x - p.x - p.vx * lead,
+            dz = g.z - p.z - p.vz * lead,
+            l = Math.hypot(dx, dz) || 1,
+            jump =
+              go && t.kind === 'glide' && ((p.mode === 'ground' && p.trial.t > 0.1 && p.trial.t < 3) || (p.mode === 'air' && p.vy < 2));
+          step(p, { x: go ? (dx / l) * speed : 0, z: go ? (dz / l) * speed : 0, run: t.kind !== 'slide', jump, jumpHeld: true }, DT);
+          Q.stepTrial(p, DT);
+        }
+        return p.won;
+      };
+      const note = [];
+      for (const t of Q.TRIALS) {
+        for (const g of t.gates)
+          assert(
+            ![...trees, ...W.boulders, ...W.solids].some(
+              (o) => g.y < W.height(o.x, o.z) + 3 && Math.hypot(o.x - g.x, o.z - g.z) < o.r + 0.9,
+            ),
+            `something stands in a gate of ${t.name}`,
+          );
+        const p = spot(t.x + Math.sin(t.face), t.z + Math.cos(t.face));
+        if (t.kind === 'ride') {
+          assert(!Q.startTrial(p, t) && p.events.includes('needmount'), 'you need a reindeer');
+          const o = T.wild.deer.find((d) => !T.isCalf(d));
+          Object.assign(o, { x: p.x, z: p.z, trust: 2 });
+          assert(T.steed(p) === o && mountUp(p, o) && p.mount === o);
+        }
+        const w = run(t, p);
+        assert(w?.first && p.max === 120 && Q.bestOf(p, t) === w.time, `${t.name} was not won: ${p.events.join()}`);
+        assert(w.time < t.secs * 0.65, `${t.name} is too tight: ${w.time} of ${t.secs}`);
+        // Again, slower: no second heart, and the best time stands.
+        Object.assign(p, { x: t.x + Math.sin(t.face), z: t.z + Math.cos(t.face), mode: 'ground', vx: 0, vz: 0, stamina: 100, won: null });
+        p.y = W.height(p.x, p.z);
+        run(t, p, 0.9);
+        assert(p.max === 120 && Q.bestOf(p, t) === w.time);
+        note.push(`${t.name} ${w.time} of ${t.secs} s`);
+        if (p.mount) dismount(p);
+      }
+      return note.join(', ');
+    },
+    'you can ride, and get off, anywhere'() {
+      const o = T.wild.deer.find((d) => !T.isCalf(d)),
+        p = spot(20, 22);
+      Object.assign(o, { x: 20, z: 22, trust: 2, wind: 100, puffed: false });
+      mountUp(p, o);
+      const from = p.x;
+      for (let s = 0; s < 60; s++) step(p, { x: -1, z: 0, run: true }, DT);
+      assert(from - p.x > 7 && p.stamina === 100, `a gallop is fast: ${from - p.x}`);
+      assert(Math.hypot(o.x - p.x, o.z - p.z) < 0.01, 'it goes where he goes');
+      const at = p.x;
+      T.stepWild(DT, p, 0, () => 0.5);
+      assert(o.x === at, 'and does not wander off with him');
+      dismount(p);
+      assert(!p.mount && !o.ridden);
+      // Into deep water: it will not swim.
+      mountUp(p, o);
+      Object.assign(p, { x: 72, z: 0 });
+      p.y = 0;
+      for (let s = 0; s < 120; s++) step(p, { x: 1, z: 0, run: true }, DT);
+      assert(!p.mount, 'he gets off to swim');
+      // Ten minutes of anything at all on its back.
+      const r = W.rng(4);
+      let k = { x: 0, z: 0 };
+      const q = spot(-10, 22);
+      Object.assign(o, { x: -10, z: 22 });
+      play(
+        q,
+        (h) => {
+          if (!h.mount && h.mode === 'ground' && r() < 0.02) mountUp(h, Object.assign(o, { x: h.x, z: h.z }));
+          if (r() < 0.03) k = { x: Math.cos(r() * TAU), z: Math.sin(r() * TAU), run: r() < 0.7 };
+          return { ...k, jump: r() < 0.02, jumpHeld: r() < 0.5 };
+        },
+        300,
+      );
+      if (q.mount) dismount(q);
+      Object.assign(o, { x: -10, z: 22 });
+    },
     'the lichen, the reindeer and the wolves look after themselves'() {
       const w = T.wild,
         r = W.rng(3),
@@ -2557,6 +2648,58 @@ if (COLD)
       return `slides ${ice.toFixed(1)} on ice, ${snow.toFixed(1)} on snow`;
     },
   });
+Object.assign(tests, {
+  'building goes on while you are away, and trials are remembered'() {
+    const fresh = () => {
+        const p = spot(W.SPAWN.x - 2, W.SPAWN.z - 2);
+        assert(unpack(JSON.stringify({ v: 1 }), p));
+        return p;
+      },
+      load = (text, later) => {
+        const q = fresh();
+        assert(unpack(text, q, Date.now() + later * 1000));
+        return q;
+      },
+      p = fresh();
+    p.best = { herd: 24.9 };
+    p.lungs = 2;
+    let site = null;
+    if (HOME) {
+      p.sites.hut = R.DONE;
+      p.room = H.newRoom();
+      B.startRaise(p, p.room.things[1]);
+      assert(p.room.things[1].work === 120 && B.levelOf(p.room.things[1]) === 1, 'an upgrade takes time');
+    }
+    if (W.SITES.length) {
+      site = W.SITES.at(-1).key;
+      p.works = { [site]: 90 };
+    }
+    const text = saveText(p),
+      soon = load(text, 30),
+      late = load(text, 4000);
+    assert(soon.best.herd === 24.9 && soon.lungs === 2);
+    if (HOME) {
+      B.stepUpgrades(soon, 1);
+      assert(B.levelOf(soon.room.things[1]) === 1 && Math.abs(soon.room.things[1].work - 89) < 2);
+      B.stepUpgrades(late, 0.1);
+      assert(B.levelOf(late.room.things[1]) === 2 && late.room.things[1].store.length === 60 && late.events.includes('upgraded:stash'));
+    }
+    if (site) {
+      R.stepWorks(soon, 1);
+      assert(R.stage(soon, site) === 0 && Math.abs(R.working(soon, site) - 59) < 2);
+      R.stepWorks(late, 0.1);
+      assert(R.stage(late, site) === 1 && !R.working(late, site), 'finished while he was away');
+    }
+    // Things dropped in a cave are still in it afterwards.
+    if (HOME) {
+      loose.push({ kind: 'pearl', x: 4, y: 3.02, z: -19, vx: 0, vy: 0, vz: 0, age: 9, still: true, turn: 0 });
+      load(saveText(p), 5);
+      assert(Math.abs(loose.at(-1).y - 3.02) < 0.1, `a pearl on the cave floor came back at ${loose.at(-1).y}`);
+      loose.length = 0;
+    }
+    for (const bad of [{ best: 5 }, { best: { herd: 'x', '<b>': 3 } }, { lungs: -4 }]) load(JSON.stringify({ v: 1, ...bad }), 0);
+  },
+});
 const only = process.argv[2];
 let failed = 0;
 for (const [name, test] of Object.entries(tests)) {

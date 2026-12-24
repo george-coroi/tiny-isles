@@ -1,9 +1,10 @@
 // The journal: what to do next, and everything he has found. Pure rules, no graphics.
 import { ITEMS, KINDS, count, called } from './items.js';
 import { ID } from './isles.js';
-import { MOUNTAIN, POND, CAVE, WRECK, REEF, ICE, TUNDRA } from './world.js';
+import { MOUNTAIN, POND, CAVE, WRECK, REEF, ICE, TUNDRA, GROTTO } from './world.js';
 import { KEYS, plan, DONE } from './sites.js';
 import { whereIs } from './bags.js';
+import { ALL_TRIALS } from './trials.js';
 import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
 export { whereIs };
 
@@ -22,6 +23,15 @@ export const PLACES = {
     low: true,
   },
   wreck: { name: 'The wreck', hint: 'Half a boat, on a beach on Home Isle.', isle: 'home', x: WRECK.x, z: WRECK.z, r: 5 },
+  behind: {
+    name: 'The secret room',
+    hint: 'Some waterfalls hide things. On Home Isle.',
+    isle: 'home',
+    x: GROTTO.x,
+    z: GROTTO.z,
+    r: 4,
+    low: true,
+  },
   castle: { name: 'The castle top', hint: 'Up through three walls on Castle Isle.', isle: 'castle', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 7 },
   village: { name: 'The red village', hint: 'Red roofs on Castle Isle.', isle: 'castle', x: 37, z: 3, r: 9 },
   stones: { name: 'The standing stones', hint: 'In the middle of Ring Isle.', isle: 'ring', x: 0, z: 0, r: 7 },
@@ -136,6 +146,15 @@ export function goals(p) {
   if (p.boat === 1)
     add('Put a copper hull on the raft', `Then it can reach Fire Isle. ${lacking(p, { copperbar: 6, wood: 8, shell: 4 })}`, 'copperbar');
   if (p.boat > 1) ruin('forge');
+  if (seen('at:lichen')) {
+    const t = ALL_TRIALS.find((q) => !p.best?.[q.id]);
+    if (t)
+      add(
+        'Win a trial stone',
+        `${ISLE[t.isle]}: ${t.name.toLowerCase()}. ${t.kind === 'ride' ? 'First, feed a reindeer until it lets you ride. ' : ''}Look for a tall carved stone.`,
+        'lichen',
+      );
+  }
   if (p.boat > 1 && !seen('at:lichen'))
     add('Sail to Pine Isle', 'It is cold there. Take a torch, or berry tea. Look for the reindeer on the open ground.', 'lichen');
   else if (seen('at:lichen') && !seen('coat'))

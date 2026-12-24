@@ -71,6 +71,16 @@ Rebuild the fishing shack on Ring Isle and you learn to dive. There is a coral g
 
 On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until berry bushes grow. Reindeer follow the thickest lichen, and wander off when there is too little. Now and then wolves chase the herd somewhere new, but they never catch one. It all carries on while you are away, and you can help: plant lichen, scare the wolves with a torch, and pick up the wool that happy reindeer drop. Wrap up warm.
 
+## Ride a reindeer
+
+<p align="center">
+  <img src="docs/ride.png" alt="Riding a reindeer through snowy pines, just after winning the reindeer race in 24.9 seconds" width="100%">
+</p>
+
+Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win one for a new heart, then go back and beat your time. There are three on Pine Isle so far.
+
+And on Home Isle, have a good look at the waterfall.
+
 ## Rain and moonlight
 
 <p align="center">

@@ -34,11 +34,21 @@ export function pack(p, now = Date.now()) {
     hearth: job(p.hearth.job),
     opened: p.opened,
     sites: p.sites,
+    works: Object.fromEntries(Object.entries(p.works || {}).map(([k, v]) => [k, Math.ceil(v)])),
     room: p.room
       ? [
           p.room.wall,
           p.room.floor,
-          p.room.things.map((b) => [b.kind, tidy(b.x), tidy(b.z), b.turn, job(b.job), b.store ? bag(b.store) : 0, b.level || 1]),
+          p.room.things.map((b) => [
+            b.kind,
+            tidy(b.x),
+            tidy(b.z),
+            b.turn,
+            job(b.job),
+            b.store ? bag(b.store) : 0,
+            b.level || 1,
+            Math.ceil(b.work || 0),
+          ]),
         ]
       : 0,
     beds: p.beds ? p.beds.map((b) => b && [b.kind, Math.ceil(b.left)]) : 0,
@@ -47,7 +57,13 @@ export function pack(p, now = Date.now()) {
     trees: rows(trees, 'rest'),
     wild: packWild(),
     rocks: rocks.map((b) => (b.on ? 1 : 0)).join(''),
-    loose: loose.map((o) => (o.wear === undefined ? [o.kind, tidy(o.x), tidy(o.z)] : [o.kind, tidy(o.x), tidy(o.z), o.wear])),
+    loose: loose.map((o) => {
+      const row = [o.kind, tidy(o.x), tidy(o.z)];
+      if (underRoof(o.x, o.y + 0.3, o.z))
+        row.push(o.wear ?? 0, 1); // lying in a cave
+      else if (o.wear !== undefined) row.push(o.wear);
+      return row;
+    }),
   };
   return JSON.stringify({
     v: VERSION,
@@ -69,6 +85,8 @@ export function pack(p, now = Date.now()) {
     tips: p.tips,
     bags: p.bags.map((b) => [b.isle, tidy(b.x), tidy(b.z), b.depth, b.things]),
     perks: p.perks,
+    best: p.best || {},
+    lungs: p.lungs || 0,
     buff: p.buff && [p.buff.kind, tidy(p.buff.left)],
     isles: { ...p.others, [ID]: here },
   });
@@ -169,8 +187,19 @@ export function unpack(text, p, now = Date.now()) {
         });
     }
   p.perks = list(s.perks).filter((k, i, a) => (KEYS.includes(k) || k === 'kitchen') && a.indexOf(k) === i);
+  p.best = {};
+  if (plain(s.best))
+    for (const [k, v] of Object.entries(s.best).slice(0, 60))
+      if (/^[a-z]{1,12}$/.test(k) && num(v, 1, 600, 0)) p.best[k] = num(v, 1, 600, 0);
+  p.lungs = Math.round(num(s.lungs, 0, 15, 0));
   p.sites = {};
   if (plain(h.sites)) for (const q of SITES) p.sites[q.key] = Math.round(num(h.sites[q.key], 0, DONE, 0));
+  p.works = {};
+  if (plain(h.works))
+    for (const q of SITES) {
+      const w = num(h.works[q.key], 0, 600, 0);
+      if (w && p.sites[q.key] < DONE) p.works[q.key] = Math.max(0.01, w - away);
+    }
   p.room = null;
   if (p.sites.hut === DONE) {
     p.room = newRoom(bag(h.larder, SLOTS));
@@ -183,7 +212,11 @@ export function unpack(text, p, now = Date.now()) {
       for (const b of list(things).slice(0, 80))
         if (Array.isArray(b) && known(b[0]) && ITEMS[b[0]].place) {
           const o = { kind: b[0], x: num(b[1], 0, 99, -1), z: num(b[2], 0, 99, -1), turn: Math.round(num(b[3], 0, 3, 0)) };
-          if (STATIONS[o.kind]) o.level = Math.round(num(b[6], 1, TOP, 1));
+          if (STATIONS[o.kind]) {
+            o.level = Math.round(num(b[6], 1, TOP, 1));
+            const w = num(b[7], 0, 600, 0);
+            if (w && o.level < TOP) o.work = Math.max(0.01, w - away); // finished on the first tick, so he is told
+          }
           if (o.kind === 'furnace') o.job = job(b[4], 'furnace', o);
           if (o.kind === 'stove') o.job = job(b[4], 'fire', o);
           if (o.kind === 'chest') o.store = bag(b[5], SLOTS);
@@ -246,7 +279,19 @@ export function unpack(text, p, now = Date.now()) {
       const X = num(o[1], -HALF, HALF, null),
         Z = num(o[2], -HALF, HALF, null);
       if (X !== null && Z !== null)
-        loose.push({ kind: o[0], x: X, z: Z, y: height(X, Z), vx: 0, vy: 0, vz: 0, age: 9, still: true, turn: X * 7, ...wear(o[0], o[3]) });
+        loose.push({
+          kind: o[0],
+          x: X,
+          z: Z,
+          y: o[4] === 1 && underRoof(X, CAVE.floor, Z) ? CAVE.floor + 0.02 : height(X, Z),
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          age: 9,
+          still: true,
+          turn: X * 7,
+          ...wear(o[0], o[3]),
+        });
     }
   return true;
 }

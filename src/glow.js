@@ -1,6 +1,6 @@
 // Glow rocks: round boulders with light inside. Hit one three times and it bursts into glowstones; five glowstones make a new heart.
 // Broken ones come back one at a time, out of sight. Pure rules, no graphics.
-import { ID, HOME } from './isles.js';
+import { ID, HOME, COLD } from './isles.js';
 import {
   SITES,
   MOUNTAIN,
@@ -28,7 +28,8 @@ export const REACH = 2,
   PER_HEART = 5,
   MOST = 300,
   HITS = 3,
-  REFILL = 75,
+  REFILL = 600,
+  LEFT = 4, // how many there are on an island: they are meant to be a find
   FAR = 30;
 export const rocks = []; // { x, y, z, r, hits left, hurt: time since the last hit, on, fall: height still to drop }
 export const shards = []; // { x, y, z, vx, vy, vz, age }
@@ -63,6 +64,7 @@ const r = rng(41),
       }
     }
   };
+  if (COLD) return; // Pine Isle has trial stones instead
   if (!HOME) {
     near(28, 28, 0, 10, 2, true);
     near(0, 0, 14, 58, ID === 'ring' ? 5 : 8, true);
@@ -96,6 +98,20 @@ const r = rng(41),
   near(-18, -22, 12, 17, 1, true);
   near(-18, -22, 3, 7, 1, true);
 })();
+
+// Keep only a few, as far apart as they will go. The first one is always the one near the start.
+if (rocks.length > LEFT) {
+  const keep = [rocks[0]];
+  while (keep.length < LEFT)
+    keep.push(
+      rocks
+        .filter((b) => !keep.includes(b))
+        .map((b) => [Math.min(...keep.map((k) => hyp(k.x - b.x, k.z - b.z))), b])
+        .sort((a, b) => b[0] - a[0])[0][1],
+    );
+  rocks.splice(0, rocks.length, ...keep);
+  for (const b of rocks) b.on = true;
+}
 
 // A heart costs five glowstones, or ten once he has ten hearts. p.bank: how many towards the next.
 export const heartCost = (p) => (p.max >= 200 ? PER_HEART * 2 : PER_HEART);

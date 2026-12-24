@@ -8,7 +8,9 @@ import {
   bare,
   gradient,
   underRoof,
-  caveS,
+  hollow,
+  nearGrotto,
+  SPA,
   caveCeil,
   waterAt,
   clamp,
@@ -28,6 +30,8 @@ export const R = 0.3,
   HEIGHT = 1.5;
 const WALK = 4.6,
   RUN = 7.4,
+  TROT = 5.8,
+  GALLOP = 11,
   SWIM = 3.2,
   DASH = 4.8,
   GLIDE = 8,
@@ -41,12 +45,13 @@ const STEEP = 1.2; // rise over run, about 50 degrees: the most you can walk up
 const LUMP = 0.95; // steep bits lower than this are simply stepped over
 const SAFE_LANDING = 21; // speed after a drop of about 9
 const COST = { run: 13, glide: 5, climb: 14.5, hang: 2, leap: 20, swim: 5, dash: 12 };
+const SPA_TOP = CAVE.floor + 1;
 const FIRE = { x: SPAWN.x + 3, z: SPAWN.z - 2, r: 0.7 };
 const hyp = Math.hypot,
   ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 // The cave test is slow, so skip it away from the cave.
-const nearCave = (x, z) => x > -26 && x < -2 && z > -16 && z < 24;
+const nearCave = (x, z) => (x > -26 && x < -2 && z > -16 && z < 24) || nearGrotto(x, z);
 const under = (x, y, z) => y < 9 && nearCave(x, z) && underRoof(x, y, z);
 // The surface below someone at height y.
 const surf = (x, y, z) => (nearCave(x, z) ? ground(x, y, z) : height(x, z));
@@ -105,6 +110,8 @@ export function makePlayer(x = SPAWN.x, z = SPAWN.z) {
     fast: false,
     jumped: false,
     held: false,
+    mount: null,
+    trial: null,
   };
 }
 
@@ -119,7 +126,8 @@ function spend(p, amount) {
 }
 // Out of hearts: he wakes at home, or at camp, with half of them. p.woke tells the game to look after the rest (see bags.js).
 function die(p) {
-  const flat = p.y > waterAt(p.x, p.z) - 0.2 && hyp(...gradient(p.x, p.z)) < 0.8 && !(LAVA && hyp(p.x - POND.x, p.z - POND.z) < POND.r + 1),
+  const flat =
+      p.y > waterAt(p.x, p.z, p.y) - 0.2 && hyp(...gradient(p.x, p.z)) < 0.8 && !(LAVA && hyp(p.x - POND.x, p.z - POND.z) < POND.r + 1),
     at = p.depth ? { x: 0, z: 0, depth: p.depth } : flat ? { x: p.x, z: p.z } : { ...p.safe },
     hut = HOME && p.sites?.hut === 3 && SITES.find((s) => s.key === 'hut');
   restart(p, hut ? hut.x + hut.sign[0] * 1.15 : SPAWN.x, hut ? hut.z + hut.sign[1] * 1.15 : SPAWN.z);
@@ -136,7 +144,7 @@ function restart(p, x, z, keep) {
 }
 // Worn out at sea: the waves carry you to the nearest beach. In the pond: back to the last dry spot.
 function ashore(p) {
-  if (waterAt(p.x, p.z) > SEA) return p.safe;
+  if (waterAt(p.x, p.z, p.y) > SEA) return p.safe;
   for (let r = 1; r < 90; r++)
     for (let a = 0; a < 6.28; a += 0.26) {
       const x = p.x + Math.sin(a) * r,
@@ -155,6 +163,25 @@ export function hurt(p, amount) {
   p.calm = 0;
   p.events.push('hurt');
   if (p.health <= 0) die(p);
+}
+
+// ---- Riding ----
+export function mountUp(p, o) {
+  if (p.mode !== 'ground' || p.mount) return false;
+  p.mount = o;
+  Object.assign(o, { ridden: true, eating: false, leave: 0, y: p.y });
+  Object.assign(p, { x: o.x, z: o.z, face: o.face, vx: 0, vz: 0 });
+  p.events.push('mounted');
+  return true;
+}
+export function dismount(p) {
+  const o = p.mount;
+  if (!o) return;
+  p.mount = null;
+  Object.assign(o, { ridden: false, v: 0 }, height(o.x, o.z) < 0.8 ? p.safe : {}); // never left standing in the sea
+  p.x += Math.cos(p.face) * 0.6;
+  p.z -= Math.sin(p.face) * 0.6;
+  p.events.push('dismounted');
 }
 
 // ---- Reading the ground ----
@@ -210,9 +237,9 @@ function clear(p, x, z) {
   });
   if (under(x, p.y, z) || under(p.x, p.y, p.z))
     for (let i = 0; i < 4; i++) {
-      const s = caveS(x, z) + R;
+      const s = hollow(x, z) + R;
       if (s <= 0 || bare(x, z) < CAVE.floor + 0.3) break;
-      const [a, b] = gradient(x, z, caveS, 0.15),
+      const [a, b] = gradient(x, z, hollow, 0.15),
         l = Math.max(0.3, hyp(a, b));
       x -= (a / l) * (s / l + 0.005);
       z -= (b / l) * (s / l + 0.005);
@@ -228,7 +255,7 @@ function clear(p, x, z) {
 
 // Never from inside the cave: the rock above it is a different surface.
 const inside = (x, y, z) => under(x, y, z) && bare(x, z) > CAVE.floor + 0.3;
-const canGrab = (p) => !inFalls(p.x, p.z) && !tooWet(p) && !p.tired && p.lock <= 0 && !inside(p.x, p.y, p.z);
+const canGrab = (p) => !p.mount && !inFalls(p.x, p.z) && !tooWet(p) && !p.tired && p.lock <= 0 && !inside(p.x, p.y, p.z);
 const tooWet = (p) => inFalls(p.x + Math.sin(p.face) * 0.6, p.z + Math.cos(p.face) * 0.6); // nobody can hold on under a waterfall
 function grab(p, x, z, u, w) {
   // Go in until the rock is at the height of our feet.
@@ -273,22 +300,24 @@ function takeOff(p, vy) {
 
 // ---- Walking ----
 function walk(p, w, input, dt) {
-  const depth = waterAt(p.x, p.z) - p.y;
+  const depth = waterAt(p.x, p.z, p.y) - p.y;
   if (depth > FLOAT + 0.15) {
     p.mode = 'swim';
     p.vy = 0;
     return;
   }
-  const running = input.run && w.len > 0.3 && !p.tired,
+  const ride = p.mount,
+    running = ride ? input.run && w.len > 0.3 && !ride.puffed : input.run && w.len > 0.3 && !p.tired,
     lump = LUMP + Math.max(0, depth); // water lifts you over higher banks
   const here = grade(p.x, p.y, p.z),
     climbing = w.x * here[0] + w.z * here[1];
-  let speed = (running ? RUN : WALK) * (p.quick ?? 1) * w.len * (p.tired ? 0.6 : 1);
+  let speed =
+    (ride ? (running ? GALLOP : TROT) : running ? RUN : WALK) * (ride ? 1 : (p.quick ?? 1)) * w.len * (p.tired && !ride ? 0.6 : 1);
   speed *= 1 - 0.45 * clamp((climbing - 0.3) / 0.9, 0, 1); // slower as the hill gets steep
   speed *= 1 - 0.4 * clamp((depth - 0.3) / 0.8, 0, 1); // and when wading
   // Quick to answer, quick to start, then a short slide to a stop. Running takes wider turns.
   const slide = onIce(p.x, p.z) ? 0.13 : 1, // the frozen lake
-    grip = ease((w.len ? (p.fast ? 9.5 : 12) : 9) * slide, dt);
+    grip = ease((ride ? (running ? 3.4 : 6) : w.len ? (p.fast ? 9.5 : 12) : 9) * slide, dt);
   p.vx += (w.x * speed - p.vx) * grip;
   p.vz += (w.z * speed - p.vz) * grip;
   if (!w.len) {
@@ -301,7 +330,12 @@ function walk(p, w, input, dt) {
   p.coyote = 0.12;
   p.jumped = false;
   p.fall = 0;
-  if (running) spend(p, COST.run * dt);
+  if (ride) {
+    // The reindeer gets out of breath, not him.
+    ride.wind = clamp((ride.wind ?? 100) + (running ? -9 : 26) * dt, 0, 100);
+    if (ride.wind <= 0) ride.puffed = true;
+    if (ride.wind > 45) ride.puffed = false;
+  } else if (running) spend(p, COST.run * dt);
   if (p.buffer > 0) {
     takeOff(p, JUMP + Math.max(0, climbing) * speed * 0.6);
     return;
@@ -500,7 +534,7 @@ function climb(p, w, input, dt) {
     p.mode = 'ground';
     p.push = 0;
   } // feet back on the ground
-  if (waterAt(nx, nz) - y > FLOAT + 0.15) p.mode = 'swim';
+  if (waterAt(nx, nz, p.y) - y > FLOAT + 0.15) p.mode = 'swim';
 }
 
 // Hot air, for the ember sail: over campfires, the lit forge and the lava. Gives how fast it lifts, or 0.
@@ -525,10 +559,11 @@ function fly(p, w, input, dt) {
     } else if (p.coyote > 0 && !p.jumped) {
       takeOff(p, JUMP);
     } else if (!p.tired && !(p.vy <= 0 && above < 1.1)) {
+      dismount(p); // straight off its back and into the air
       p.mode = 'glide';
       p.buffer = 0;
     } // that low, it is an early jump press instead
-  } else if (p.mode === 'air' && input.jumpHeld && !p.held && !p.tired && p.fall > 0.35 && above > 1.5) p.mode = 'glide';
+  } else if (p.mode === 'air' && input.jumpHeld && !p.held && !p.tired && p.fall > 0.35 && above > 1.5 && !p.mount) p.mode = 'glide';
   p.coyote -= dt;
   const gliding = p.mode === 'glide';
   p.fall = p.vy < 0 && !gliding ? p.fall + dt : 0;
@@ -546,7 +581,7 @@ function fly(p, w, input, dt) {
     if (!hot) spend(p, COST.glide * (p.windborne ?? 1) * dt);
     if (p.tired) p.mode = 'air';
   } else {
-    const v = (p.fast ? RUN : WALK) * (p.quick ?? 1) * w.len;
+    const v = (p.mount ? (p.fast ? GALLOP : TROT) : (p.fast ? RUN : WALK) * (p.quick ?? 1)) * w.len;
     tx = w.x * v;
     tz = w.z * v;
     k = w.len ? 6 : 2;
@@ -565,7 +600,7 @@ function fly(p, w, input, dt) {
     p.vy = Math.min(0, p.vy);
   }
 
-  const level = waterAt(nx, nz);
+  const level = waterAt(nx, nz, p.y);
   if (p.vy <= 0 && ny < level - 0.7 && level - surf(nx, p.y, nz) > FLOAT + 0.15) {
     p.x = nx;
     p.z = nz;
@@ -647,9 +682,9 @@ function land(p, depth) {
 // Under the water, once the fishing shack has taught him how. C goes down, Space comes up, and he hangs where he is in between.
 export const BREATH = 5, // how much of 100 each second takes
   SHALLOW = 1.9;
-export const canDive = (p) => !!p.perks?.includes('shack') && waterAt(p.x, p.z) - height(p.x, p.z) > SHALLOW;
+export const canDive = (p) => !!p.perks?.includes('shack') && waterAt(p.x, p.z, p.y) - height(p.x, p.z) > SHALLOW;
 function dive(p, w, input, dt) {
-  const level = waterAt(p.x, p.z),
+  const level = waterAt(p.x, p.z, p.y),
     top = level - FLOAT,
     dash = input.run && w.len > 0.3 && p.breath > 0;
   p.breath = Math.max(0, p.breath - BREATH * (p.buoyant ?? 1) * (dash ? 1.6 : 1) * dt);
@@ -687,7 +722,7 @@ function dive(p, w, input, dt) {
 }
 
 function swim(p, w, input, dt) {
-  const level = waterAt(p.x, p.z),
+  const level = waterAt(p.x, p.z, p.y),
     dash = input.run && w.len > 0.3;
   if (input.drop && canDive(p)) {
     p.mode = 'dive';
@@ -772,8 +807,10 @@ export function step(p, input, dt) {
   if (p.mode !== 'dive') p.breath = Math.min(100, (p.breath ?? 100) + 60 * dt);
 
   ({ ground: walk, climb, air: fly, glide: fly, swim, dive })[p.mode](p, w, input, dt);
+  if (p.mount && p.mode !== 'ground' && p.mode !== 'air') dismount(p); // it will not swim or climb
   const floor = surf(p.x, p.y, p.z);
   if (p.y < floor) p.y = floor;
+  if (p.mount) Object.assign(p.mount, { x: p.x, z: p.z, y: p.y, v: hyp(p.vx, p.vz), face: p.face });
 
   // Facing and lean
   const goal =
@@ -784,7 +821,7 @@ export function step(p, input, dt) {
         : w.len
           ? Math.atan2(w.x, w.z)
           : p.face;
-  p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * ease(14, dt);
+  p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * ease(p.mount ? 6 : 14, dt);
   p.wallFace = Math.atan2(p.wall[0], p.wall[1]);
   const g = p.mode === 'ground' || p.mode === 'climb' ? grade(p.x, p.y, p.z, 0.45) : [0, 0],
     l = hyp(g[0], 1, g[1]),
@@ -792,13 +829,13 @@ export function step(p, input, dt) {
   p.n = [p.n[0] + (-g[0] / l - p.n[0]) * s, p.n[1] + (1 / l - p.n[1]) * s, p.n[2] + (-g[1] / l - p.n[2]) * s];
 
   if (p.mode === 'ground') {
-    if (p.y > waterAt(p.x, p.z) + 0.15 && hyp(g[0], g[1]) < 0.8) p.safe = { x: p.x, z: p.z };
+    if (p.y > waterAt(p.x, p.z, p.y) + 0.15 && hyp(g[0], g[1]) < 0.8) p.safe = { x: p.x, z: p.z };
     if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + (p.chilly ? 22 : 45) * dt);
     if (p.stamina >= 100) p.tired = false;
   }
 
   // Lava: a jump out of it, and it hurts, unless something keeps the heat off
-  if (LAVA && p.y < POND.level + 0.05 && waterAt(p.x, p.z) === POND.level) {
+  if (LAVA && p.y < POND.level + 0.05 && waterAt(p.x, p.z, p.y) === POND.level) {
     const ax = p.x - POND.x,
       az = p.z - POND.z,
       d = hyp(ax, az) || 1;
@@ -832,5 +869,11 @@ export function step(p, input, dt) {
   for (const f of p.eaten) f.gone -= dt;
   if (p.eaten.length && p.eaten[0].gone <= 0) p.eaten.shift().gone = 0;
   p.chilly = chilled(p, fd < 3.8);
+  if (HOME && p.mode === 'ground' && p.y < SPA_TOP && hyp(p.x - SPA.x, p.z - SPA.z) < SPA.r + 0.3) {
+    // the warm pool in the secret room
+    if (!p.soak) p.events.push('soak');
+    p.soak = true;
+    p.health = Math.min(p.max, p.health + 14 * dt);
+  } else p.soak = false;
   mendSlowly(p, dt, fd < 3.8);
 }

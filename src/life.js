@@ -16,6 +16,8 @@ import {
   inland,
   pathDist,
   caveS,
+  nearGrotto,
+  SPA,
   boulders,
   splat,
   SPAWN,
@@ -920,10 +922,30 @@ function crystals(scene, r) {
     }
   });
   cluster(-5.6, 10.5, 1.15, 7); // marks the way in
+  // The secret room: crystals round the walls, and a warm pool with a rim of stones.
+  cluster(1.3, -21.2, 1.3, 7);
+  cluster(6.9, -17.5, 1, 6);
+  cluster(2.2, -17.6, 0.75, 5);
+  cluster(8.2, -20.6, 0.6, 4);
+  s.add(ball(18, 5), M(SPA.x, CAVE.floor - 0.02, SPA.z, 0, 0, 0, SPA.r, 0.1, SPA.r), (l) => ICE(0.5 + (0.5 - Math.hypot(l.x, l.z)) * 0.7));
+  for (let k = 0; k < 15; k++) {
+    const a = (k / 15) * TAU,
+      w = 0.2 + r() * 0.12;
+    s.add(
+      ball(7, 5),
+      M(SPA.x + Math.cos(a) * (SPA.r + 0.08), CAVE.floor + 0.04, SPA.z + Math.sin(a) * (SPA.r + 0.08), 0, a, 0, w, w * 0.75, w),
+      (l, n) => ROCK(0.1 + n.y * 0.25).multiplyScalar(0.5),
+    );
+  }
   const mesh = new THREE.Mesh(s.geometry(), material({ vertexColors: true, emissive: col('#1f7f8a'), emissiveIntensity: 0.6 }));
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
-  return { lights, tris: s.idx.length / 3 };
+  return {
+    lights,
+    home: lights.map((l) => l.position.clone()),
+    hidden: [V(2.4, CAVE.floor + 2.3, -20.6), V(6.3, CAVE.floor + 2.3, -18.6)],
+    tris: s.idx.length / 3,
+  };
 }
 
 // ---- Animals: one mesh for all of them. Each part is moved by writing its vertices, so a whole flock is one draw call ----
@@ -1794,7 +1816,12 @@ export function buildLife(scene) {
       flap(time);
     }
     glow.intensity = (1.6 + Math.sin(time * 2.7) * 0.1 + Math.sin(time * 4.3) * 0.07) * (1 - inCave);
-    for (const l of ice.lights) l.intensity = 12 * inCave;
+    // The same two lights serve both caves, wherever he is.
+    const hid = nearGrotto(player.x, player.z);
+    ice.lights.forEach((l, i) => {
+      l.intensity = 12 * inCave;
+      l.position.copy(hid ? ice.hidden[i] : ice.home[i]);
+    });
     zoo.step(Math.min(dt, 0.1), time, player);
   }
   update.triangles = Math.round(tris + ice.tris + zoo.tris + fire.mesh.geometry.index.count / 3 + 144);

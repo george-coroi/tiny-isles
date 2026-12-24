@@ -39,6 +39,8 @@
   .pickone{display:flex;gap:4px} .pickone button{font:600 14px/1 ui-monospace,Consolas,monospace;color:#cfd6cc;background:#33454f;border:0;padding:9px 12px;cursor:pointer} .pickone button.on{background:#5f8f4a;color:#fff} .pane dl{display:grid;grid-template-columns:auto 1fr;gap:7px 20px;margin:0} .pane dt{color:#f2c65a;font-weight:600} .pane dd{margin:0}
   #clock{position:fixed;right:92px;top:26px;width:105px;height:39px;image-rendering:pixelated;box-shadow:0 0 0 3px #0b1a24,0 0 0 5px #b98a45,0 0 0 8px #0b1a24}
   #task{display:flex;align-items:center;gap:10px;color:#fff3cf;font:600 16px/1.2 ui-monospace,Consolas,monospace;background:#17202cd9;padding:7px 14px 7px 8px;margin-top:4px} #task[hidden]{display:none} #task img{width:32px;height:32px;image-rendering:pixelated} #task span{display:inline-flex;align-items:center;gap:3px;color:#cfd6cc} #task span.ok{color:#b6e04f}
+  #trial{position:fixed;left:50%;top:64px;transform:translateX(-50%);color:#ffe07a;font:700 24px/1 ui-monospace,Consolas,monospace;white-space:pre;text-shadow:0 3px 0 #0b1a24,0 0 8px #0b1a24;pointer-events:none} #trial.big{font-size:72px;top:26%}
+  #way{position:fixed;left:-15px;top:-13px;width:30px;height:26px;background:#ffc83c;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%);filter:drop-shadow(0 0 0 #0b1a24);pointer-events:none} #way[hidden]{display:none}
   #tip{position:fixed;left:50%;top:21%;transform:translateX(-50%);color:#241d2b;background:#f6eed8;font:700 18px/1 ui-monospace,Consolas,monospace;padding:12px 18px;box-shadow:0 4px 0 #a08f78,0 0 0 3px #241d2b,0 7px 0 #241d2b;opacity:0;transition:opacity .35s;pointer-events:none;white-space:nowrap}
   #help[hidden]{display:none} .goal{display:flex;gap:14px;align-items:center;background:#24333d;padding:9px 14px;margin-bottom:6px} .goal img{width:48px;height:48px;image-rendering:pixelated;flex:none} .goal small{display:block;color:#cfd6cc;font-size:14px;line-height:1.4} .goal.big{background:#2f4a50;padding:14px 16px} .goal.big img{width:64px;height:64px} #pack .goal h2{margin:0 0 4px;font-size:21px} #pack .or{min-height:0;margin:10px 0 6px;color:#a9b7b0;font-size:14px}
   #pack .journal section{margin-top:16px} #pack .journal section h3{margin:0 0 7px!important}
@@ -99,6 +101,8 @@
 <div id="tip" role="status"></div>
 <div id="note" role="status"></div>
 <div id="banner" role="status"></div>
+<div id="trial" role="timer"></div>
+<div id="way" aria-hidden="true" hidden></div>
 <div id="fade"></div>
 <div id="oops"></div>
 <script type="module">

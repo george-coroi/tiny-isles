@@ -4,6 +4,7 @@ import { goals, stageOf, whereIs, FISH, DISHES, THINGS, PLACES, HINTS, WHERE } f
 import { plan, DONE } from './sites.js';
 import { REEF_LIFE } from './reeflook.js';
 import { COLD } from './isles.js';
+import { ALL_TRIALS, timeText } from './trials.js';
 import { summary } from './wild.js';
 
 // How the living part of Pine Isle is getting on, in words.
@@ -122,6 +123,23 @@ export function buildJournal(pictures) {
               ),
               known ? q.name : 'Not found yet',
               q.hint,
+            );
+          }),
+        ),
+        group(
+          'Trial stones',
+          ALL_TRIALS.filter((t) => p.best?.[t.id]).length,
+          ALL_TRIALS.length,
+          ...ALL_TRIALS.map((t) => {
+            const b = p.best?.[t.id];
+            return tell(
+              make('button', {
+                type: 'button',
+                className: 'word' + (b ? '' : ' no'),
+                textContent: b ? `${t.name} ${timeText(b)}` : t.name,
+              }),
+              t.name,
+              b ? `Your best is ${timeText(b)}. Go back and beat it.` : t.how,
             );
           }),
         ),

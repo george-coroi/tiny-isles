@@ -95,14 +95,34 @@ export const KEYS = Object.keys(PLANS),
   DONE = 3;
 export const stage = (p, key) => p.sites[key] || 0,
   finished = (p, key) => stage(p, key) >= DONE;
+// Building takes time, and goes on while he is away. p.works: key -> seconds left
+export const BUILD_TIME = [30, 90, 180],
+  working = (p, key) => p.works?.[key] || 0,
+  howLong = (secs) =>
+    secs < 60 ? `${Math.ceil(secs)} s` : `${Math.floor(secs / 60)} min${Math.ceil(secs % 60) ? ` ${Math.ceil(secs % 60)} s` : ''}`;
 export const needs = (p, s) => s.need[stage(p, s.key)] || null,
   canBuild = (p, s) => {
     const n = needs(p, s);
-    return !!n && Object.entries(n).every(([k, v]) => count(p.pack, k) >= v);
+    return !!n && !working(p, s.key) && Object.entries(n).every(([k, v]) => count(p.pack, k) >= v);
   };
 export function build(p, s) {
   if (!canBuild(p, s)) return false;
   for (const [k, v] of Object.entries(needs(p, s))) spend(p.pack, k, v);
+  (p.works ??= {})[s.key] = BUILD_TIME[stage(p, s.key)];
+  p.events.push('started');
+  return true;
+}
+export function stepWorks(p, dt) {
+  for (const k in p.works)
+    if ((p.works[k] -= dt) <= 0) {
+      delete p.works[k];
+      raiseUp(
+        p,
+        SITES.find((s) => s.key === k),
+      );
+    }
+}
+function raiseUp(p, s) {
   p.sites[s.key] = stage(p, s.key) + 1;
   p.events.push('raised');
   if (finished(p, s.key)) {
@@ -113,7 +133,6 @@ export function build(p, s) {
     if (s.key === 'hut') p.room ??= newRoom();
     if (s.key === 'garden') p.beds ??= Array(6).fill(null);
   }
-  return true;
 }
 // The site he is standing by, or null.
 export function siteNear(p) {

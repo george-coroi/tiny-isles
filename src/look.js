@@ -1,7 +1,7 @@
 // Everything about how it looks: colours, light, ground, water, leaves, and the final pixel-art pass.
 // Steady-picture rule: every texture and dot pattern is tied to the world, never to the screen, and things sway by whole pixels.
 import * as THREE from 'three';
-import { ICE, GN, HALF, RES, at, caveS, splat, CAVE, POND, stream } from './world.js';
+import { ICE, GN, HALF, RES, at, hollow, caveCeil, splat, CAVE, POND, stream } from './world.js';
 import { ID, LAVA, COLD, TINTS, LEAF_TINTS } from './isles.js';
 
 THREE.ColorManagement.enabled = false; // before any colour is made: the hex codes here are exactly what reaches the screen
@@ -129,11 +129,11 @@ for (let j = 0; j < GN; j++)
     const k = (j * GN + i) * 4,
       x = i / RES - HALF,
       z = j / RES - HALF,
-      near = x > -30 && x < 2 && z > -20 && z < 24,
-      s = near ? caveS(x, z) : 9;
+      near = x > -30 && x < 14.5 && z > -25 && z < 24,
+      s = near ? hollow(x, z) : 9;
     field[k] = half(at(i, j));
     field[k + 1] = half(Math.min(9, s));
-    field[k + 2] = half(near ? Math.max(0, CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4)) : 0);
+    field[k + 2] = half(near && s < 0 ? caveCeil(x, z) : near ? Math.max(0, CAVE.floor + 2.1 - s * 1.2) : 0);
     field[k + 3] = half(1);
   }
 const smoothTex = (data, type) => {
@@ -478,6 +478,7 @@ export const waterMaterial = () =>
   void main(){
     vec2 q = vW.xz; vec3 c; float a, t = uTime;
     if (vFlow.y >= 0.) {
+      if (vW.y > uCut) discard;   // the stream over the roof, when he is in the room behind the falls
       float side = dot(q, vec2(.8, 1.)), run = floor((vFlow.x * 1.6 - t * mix(1.1, 3.4, vFlow.y)) * 10.) / 10.;
       float strand = vn(vec2(side * 5.5, run * .16)) * .55 + vn(vec2(side * 13., run * .34 + 7.)) * .45;   // long thin strands
       // Falling water: loose ropes with gaps between them, torn edges that shift as it falls, and white where it breaks up.

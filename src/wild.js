@@ -146,7 +146,7 @@ function go(o, vx, vz, dt) {
       az = z + (vx * s + vz * c) * 0.12,
       h = height(ax, az);
     if (
-      h < 0.75 ||
+      (h < 0.75 && h <= y) || // never down into the sea, but always out of it
       inRock(x, z) > stuck ||
       Math.abs(h - y) > 0.9 ||
       solids.some((b) => hyp(b.x - x, b.z - z) < b.r + 0.5) ||
@@ -175,7 +175,7 @@ export function stepWild(dt, p, night, r = Math.random) {
   wild.calm += d;
   const change = season(d);
   if (change === 'leave') {
-    const q = deer.filter((o) => !isCalf(o) && !o.leave).sort((a, b) => a.trust - b.trust)[0];
+    const q = deer.filter((o) => !isCalf(o) && !o.leave && !o.ridden).sort((a, b) => a.trust - b.trust)[0];
     if (q) q.leave = 0.01;
   } else if (change) {
     const mother = deer.find((o) => !isCalf(o) && !o.leave),
@@ -241,6 +241,7 @@ export function stepWild(dt, p, night, r = Math.random) {
     carrying = p.handKind === 'lichen';
   let content = 0;
   for (let i = deer.length - 1; i >= 0; i--) {
+    if (deer[i].ridden) continue; // he decides where that one goes
     const o = deer[i],
       q = patches[herds[Math.min(o.herd, herds.length - 1)].goal],
       small = isCalf(o);
@@ -429,6 +430,11 @@ export function feed(p, o) {
   p.events.push(o.trust === 2 ? 'befriended' : 'fed');
   return true;
 }
+// A grown reindeer that trusts him, near enough to climb on.
+export const steed = (p) => {
+  const o = deerNear({ ...p, x: p.x, z: p.z }, 2);
+  return o && o.trust >= 2 && !isCalf(o) && !o.leave ? o : null;
+};
 export const woolNear = (p) => wild.wool.find((w) => hyp(w.x - p.x, w.z - p.z) < 1.5) || null;
 export function pickWool(p, w) {
   if (!add(p.pack, 'wool', 1)) {

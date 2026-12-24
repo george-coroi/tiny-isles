@@ -196,9 +196,29 @@ export function caveS(x, z) {
     tunnel = polyDist(TUNNEL, x, z) - 2.2;
   return Math.min(hall, tunnel) + (noise(x * 0.4, z * 0.4) - 0.5) * 0.7;
 }
+// The secret room behind the waterfall on Home Isle, and the way in through the water. It has its own shape, so nothing that grows on the island has to move.
+export const GROTTO = HOME ? { x: 4.4, z: -19.6, rx: 4.6, rz: 3.7 } : { x: FAR, z: FAR, rx: 1, rz: 1 };
+export const SPA = { x: 5.6, z: -21.3, r: 1 }; // the warm pool in there
+export const nearGrotto = (x, z) => HOME && x > -2 && x < 13.6 && z > -25 && z < -14;
+export const grottoS = (x, z) =>
+  Math.min(
+    (Math.hypot((x - GROTTO.x) / GROTTO.rx, (z - GROTTO.z) / GROTTO.rz) - 1) * 3.7,
+    polyDist(
+      [
+        [6, -19.4],
+        [11.6, -19.3],
+      ],
+      x,
+      z,
+    ) - 1.35,
+  ) +
+  (noise(x * 0.5 + 3, z * 0.5) - 0.5) * 0.4;
+// Every hollow place in the rock: negative inside.
+export const hollow = (x, z) => (nearGrotto(x, z) ? Math.min(caveS(x, z), grottoS(x, z)) : caveS(x, z));
 export const caveCeil = (x, z) => {
-  const s = caveS(x, z);
-  return s < 0 ? CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4) : -99;
+  const s = hollow(x, z);
+  if (s >= 0) return -99;
+  return nearGrotto(x, z) ? CAVE.floor + 2.1 + Math.min(-s * 0.9, 1.5) : CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4);
 };
 
 function homeShape(x, z) {
@@ -430,7 +450,7 @@ export const GUARDS = HOME
 // Old chests with something good in them, one or two on every island but Home: x, z, what is inside.
 export const CHESTS = {
   pine: [[13, -27, { wool: 4, ironbar: 3, crystal: 2 }]],
-  home: [],
+  home: [[1.6, -19.9, { fountain: 1, pearl: 4, crystal: 4 }, 'low']],
   castle: [
     [-11, -13, { tidecharm: 1, ironbar: 2 }],
     [33, -3.4, { yam: 3, copperbar: 3 }],
@@ -441,7 +461,8 @@ export const CHESTS = {
     [-12.4, -16.2, { crystal: 4, ironbar: 4, obsidian: 3 }, true],
   ],
   fire: [[-10, 32.5, { embercharm: 1, obsidian: 4 }]],
-}[ID].map(([x, z, loot, deep = false]) => ({ x, z, loot, deep })); // deep: on the sea bed, by a wreck
+}[ID].map(([x, z, loot, where]) => ({ x, z, loot, deep: where === true, low: where === 'low' })); // deep: on the sea bed, by a wreck. low: in a cave
+export const chestY = (c) => (c.low ? CAVE.floor : height(c.x, c.z));
 // Old ships on the reef: one in the garden, one at the bottom of the blue hole.
 export const WRECKS =
   ID === 'ring'
@@ -487,7 +508,7 @@ export const solids = [
   ...GUARDS.map(([x, z]) => [x, z, 0.85]),
   ...pillars.map(([x, z]) => [x, z, 0.55]),
   ...HOUSES.flatMap(([x, z, a]) => [-1.3, 0, 1.3].map((k) => [x + Math.cos(a) * k, z - Math.sin(a) * k, 1.6])),
-  ...CHESTS.map(({ x, z }) => [x, z, 0.5]),
+  ...CHESTS.filter((c) => !c.low).map(({ x, z }) => [x, z, 0.5]),
   ...STONES.map(([x, z]) => [x, z, 0.5]),
   ...HUTS.map(([x, z]) => [x, z, 1.7]),
   ...SITES.flatMap((s) =>
@@ -512,11 +533,13 @@ export function slope(x, z) {
 }
 
 // Standing in the cave's footprint and below its roof?
-export const underRoof = (x, y, z) => caveS(x, z) < 0 && y < caveCeil(x, z);
+// By the waterfall the cliff leans, so on its face you are outside until you are right down at the bottom.
+export const underRoof = (x, y, z) =>
+  hollow(x, z) < 0 && y < caveCeil(x, z) && (!nearGrotto(x, z) || y < CAVE.floor + 0.6 || y < bare(x, z) - 0.6);
 // Same, but only where there really is rock overhead (not outside the mouth or under the skylight).
 export const inCave = (x, y, z) => underRoof(x, y, z) && bare(x, z) > caveCeil(x, z);
 // The surface you stand on, or would land on when falling from y.
-export const ground = (x, y, z) => (underRoof(x, y, z) ? CAVE.floor : height(x, z));
+export const ground = (x, y, z) => (underRoof(x, y, z) && (!nearGrotto(x, z) || bare(x, z) > CAVE.floor) ? CAVE.floor : height(x, z));
 // The stretch of stream at this spot: its surface, and how steeply it drops there. Nothing if there is no stream.
 export function streamAt(x, z) {
   if (!HOME || x < -5 || x > POND.x || z < -21 || z > -16) return null;
@@ -535,7 +558,9 @@ export function streamAt(x, z) {
     : { y: stream[best].y, drop: stream[Math.max(0, best - 1)].y - stream[Math.min(stream.length - 1, best + 1)].y };
 }
 export const inFalls = (x, z) => (streamAt(x, z)?.drop ?? 0) > 0.55;
-export const waterAt = (x, z) => {
+// y: how high he is, so the stream overhead does not count when he is in the room underneath it.
+export const waterAt = (x, z, y = 99) => {
+  if (y < 7 && nearGrotto(x, z) && underRoof(x, y, z)) return SEA;
   if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) return POND.level;
   const s = streamAt(x, z);
   return s && s.drop < 0.3 ? s.y : SEA;
@@ -567,7 +592,7 @@ for (let j = 0; j < GN; j++)
 
 // What is underfoot: sets the sound of a step and whether it leaves a print.
 export function surface(x, y, z) {
-  if (waterAt(x, z) - y > 0.08) return 'water';
+  if (waterAt(x, z, y) - y > 0.08) return 'water';
   if (underRoof(x, y, z) || height(x, z) - bare(x, z) > 0.1 || slope(x, z) > 1) return 'stone';
   const k = (Math.round((clamp(z, -HALF, HALF) + HALF) * RES) * GN + Math.round((clamp(x, -HALF, HALF) + HALF) * RES)) * 4;
   if (ID === 'pine') return onIce(x, z) ? 'ice' : splat[k + 2] > 127 ? 'path' : splat[k + 3] > 140 ? 'stone' : 'snow';

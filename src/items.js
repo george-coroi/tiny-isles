@@ -1,6 +1,7 @@
 // Things you can carry, where they lie, the backpack, and what trees and boulders give when hit. Pure rules, no graphics.
 import { ID, HOME } from './isles.js';
 import {
+  ground,
   onIce,
   SITES,
   HOUSES,
@@ -165,6 +166,7 @@ export const ITEMS = {
     lasts: 300,
     does: 'Warm inside',
   },
+  fountain: { name: 'Little waterfall', text: 'For your hut. The only one of its kind.', place: true, home: true, size: [1.1, 1] },
   armchair: { name: 'Woolly armchair', text: 'For your hut. You may never get up again.', place: true, home: true, size: [1.2, 1.1] },
   coral: { name: 'Coral', text: 'A broken branch from the reef floor. Still the colour of a sunset.' },
   wheel: {
@@ -217,6 +219,7 @@ const BACK = {
     yam: 260,
     pineapple: 300,
     moonflower: 600,
+    mushroom: 600,
     crystal: 900,
     coral: 400,
     obsidian: 300,
@@ -556,6 +559,14 @@ export const finds = [],
   wade('seagrass', 8);
   near('shell', 0, 0, 0, 64, 8, (x, z) => inland(x, z) < 8);
   moon(12, 10);
+  // In the secret room.
+  for (const [kind, x, z] of [
+    ['mushroom', 3.3, -17.9],
+    ['mushroom', 6, -18],
+    ['crystal', 7, -20.9],
+    ['crystal', 3, -21.3],
+  ])
+    put(kind, x, z, CAVE.floor);
 })();
 
 // Some flowers only open after dark. The game keeps this up to date.
@@ -702,6 +713,7 @@ export function boons(p, dt) {
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   if (p.perks?.includes('hall')) grip *= 0.67;
+  thrift *= 0.95 ** (p.lungs || 0);
   Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, swift, warm: warm || (!!p.buff && !!ITEMS[p.buff.kind]), fireproof });
 }
 
@@ -718,7 +730,7 @@ export function stepPick(p, input, dt) {
     o.x += o.vx * dt;
     o.y += o.vy * dt;
     o.z += o.vz * dt;
-    const g = height(o.x, o.z) + 0.02;
+    const g = ground(o.x, o.y + 0.4, o.z) + 0.02; // the floor he is on, not the mountain above it
     if (o.y < g) {
       o.y = g;
       if (o.vy < -2.5) {
@@ -727,7 +739,7 @@ export function stepPick(p, input, dt) {
         o.vz *= 0.5;
       } else {
         o.still = true;
-        const w = waterAt(o.x, o.z);
+        const w = waterAt(o.x, o.z, o.y);
         if (g < w - 0.5) {
           o.x = p.safe.x;
           o.z = p.safe.z;

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ID } from './isles.js';
 import { U } from './look.js';
 import { HOME } from './isles.js';
-import { GN, HALF, RES, SEA, POND, CAVE, at, bare, caveS, smooth, clamp, stream, boulders, dome, rng } from './world.js';
+import { GN, HALF, RES, SEA, POND, CAVE, at, bare, hollow, smooth, clamp, stream, boulders, dome, rng } from './world.js';
 import { terrainMaterial, caveMaterial, waterMaterial, stoneMaterial } from './look.js';
 
 const geometry = (attributes, index) => {
@@ -158,11 +158,17 @@ export function buildTerrain(scene) {
     }
   rocks(scene);
   const g = (v) => Math.round((v + HALF) * RES),
-    wall = (i, j) => CAVE.floor + smooth(-0.15, 0.8, caveS(i / RES - HALF, j / RES - HALF)) * 6.5;
+    wall = (i, j) => CAVE.floor + smooth(-0.15, 0.8, hollow(i / RES - HALF, j / RES - HALF)) * 6.5;
   if (HOME) {
-    const cave = new THREE.Mesh(sheet(g(-26), g(-1), g(-17), g(16), wall), caveMaterial());
-    cave.receiveShadow = true;
-    scene.add(cave);
+    const look = caveMaterial();
+    for (const [x0, x1, z0, z1] of [
+      [-26, -1, -17, 16],
+      [-1.5, 13.5, -25, -14.5],
+    ]) {
+      const cave = new THREE.Mesh(sheet(g(x0), g(x1), g(z0), g(z1), wall), look);
+      cave.receiveShadow = true;
+      scene.add(cave);
+    }
   }
 
   const pos = [],

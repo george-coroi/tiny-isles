@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { material, col } from './look.js';
 import { finds, loose, ITEMS, KINDS, here as isHere } from './items.js';
 import { Shape, ball, tube, lens, crystal, M, V, tones } from './life.js';
-import { gradient, height, CHESTS } from './world.js';
+import { gradient, height, CHESTS, chestY } from './world.js';
 import { FIRE } from './craft.js';
 
 const TAU = Math.PI * 2,
@@ -746,6 +746,28 @@ export const shapes = {
     s.add(box(0.92, 0.6, 0.2), M(0, 0.7, -0.37), F);
     for (const e of [1, -1])
       for (let k = 0; k < 4; k++) s.add(ball(8, 6), M(e * 0.47, 0.62, -0.28 + k * 0.21, 0, 0, 0, 0.13, 0.16, 0.14), F);
+    return s;
+  },
+  // A small waterfall on a stack of rocks, for the hut.
+  fountain() {
+    const s = new Shape(),
+      R = shade(tones('#4a5064', '#7c8494', '#b4bac0')),
+      W = shade(tones('#1f8ea0', '#5fd0d0', '#d8fbf2'));
+    s.add(ball(12, 6), M(0, 0.12, 0, 0, 0, 0, 0.56, 0.16, 0.5), R).add(ball(12, 5), M(0, 0.21, 0.06, 0, 0, 0, 0.45, 0.07, 0.38), W);
+    for (const [x, y, z, w] of [
+      [-0.2, 0.45, -0.24, 0.27],
+      [0.18, 0.42, -0.26, 0.25],
+      [0, 0.74, -0.27, 0.25],
+      [-0.13, 1.0, -0.29, 0.18],
+      [0.15, 0.98, -0.29, 0.17],
+    ])
+      s.add(ball(7, 5), M(x, y, z, 0, x * 5, 0, w, w * 0.8, w * 0.8), R);
+    s.add(box(0.16, 0.8, 0.04), M(0.01, 0.62, -0.03), W).add(ball(6, 4), M(0, 1.03, -0.12, 0, 0, 0, 0.1, 0.05, 0.12), W);
+    for (const [x, z, h] of [
+      [-0.42, 0.12, 0.2],
+      [0.44, -0.02, 0.26],
+    ])
+      s.add(crystal(h, 0.055, 0.09), M(x, 0.18, z, 0, 0, x * -0.5), shade(tones('#3fd0b4', '#b4f8dc', '#ffffff')));
     return s;
   },
   coral() {
@@ -1730,6 +1752,7 @@ export function buildItems(scene, bits) {
       wheel: 1,
       coral: 1.6,
       armchair: 1,
+      fountain: 1,
       stove: 1,
       stash: 1,
       moonflower: 1.7,
@@ -1795,7 +1818,7 @@ export function buildItems(scene, bits) {
   // The old chests on this island. An opened one tips its lid back.
   const old = CHESTS.map((c) => {
     const m = made('chest');
-    m.position.set(c.x, height(c.x, c.z) - 0.03, c.z);
+    m.position.set(c.x, chestY(c) - 0.03, c.z);
     m.rotation.y = Math.atan2(34 - c.x, 36 - c.z);
     m.visible = true;
     return m;

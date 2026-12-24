@@ -319,14 +319,23 @@ function herd(scene) {
       a = height(o.x + fx * 0.4, o.z + fz * 0.4),
       b = height(o.x - fx * 0.4, o.z - fz * 0.4),
       e = 1 - Math.exp(-dt * 9);
-    k.y += ((a + b) / 2 - k.y) * (dt ? e : 1);
+    k.y = o.ridden ? o.at.y : k.y + ((a + b) / 2 - k.y) * (dt ? e : 1);
     k.pitch += (clamp(Math.atan2(b - a, 0.8), -0.5, 0.5) - k.pitch) * (dt ? e : 1);
     k.step += (dt * o.v * 4.4) / size;
     k.head += (bow - k.head) * (1 - Math.exp(-dt * 2.6));
     const go = clamp(o.v / 1.2, 0, 1),
       run = clamp((o.v - 2.5) / 3, 0, 1),
       bob = Math.abs(Math.sin(k.step)) * 0.035 * go + Math.abs(Math.sin(k.step)) * 0.09 * run;
-    place(mat, o.x, k.y + (tall + bob) * size, o.z, k.pitch + Math.sin(k.step) * 0.09 * run, o.face, 0, size);
+    place(
+      mat,
+      o.ridden ? o.at.x : o.x,
+      k.y + (tall + bob) * size,
+      o.ridden ? o.at.z : o.z,
+      k.pitch + Math.sin(k.step) * 0.09 * run,
+      o.face,
+      0,
+      size,
+    );
     zoo.write(s.body, mat);
     LEGS.forEach(([x, z, f], i) => {
       const beat = run > 0.5 ? (i < 2 ? 0 : 2.4) + (i % 2) * 0.5 : f;
@@ -417,7 +426,9 @@ export function buildTaiga(scene) {
     move = herd(scene),
     fall = snow(scene);
   move(0, 0, { x: 0, z: 0 }, true);
-  const update = (dt, time, p, sheets, hidden) => {
+  // rider: where he is drawn, so the one he rides is drawn exactly under him
+  const update = (dt, time, p, sheets, hidden, rider) => {
+    if (p.mount) p.mount.at = rider;
     grow();
     move(Math.min(dt, 0.1), time, p);
     fall(sheets, hidden);
