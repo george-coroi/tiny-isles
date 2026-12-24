@@ -57,6 +57,7 @@ const pool = stream[stream.length - 1];
 export const U = {   // shared by every material
   uTime: { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uPpu: { value: 24 },
   uPlayer: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(4, 4) }, uShake: { value: new THREE.Vector4() },   // uShake: x, z and strength of a tree that was just hit
+  uNight: { value: 0 }, uWarm: { value: 0 }, uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) },   // uLamps: where light falls at night, and how far
   uCut: { value: 99 }, uCave: { value: 0 }, uOpen: { value: 0 }, uWet: { value: 0 },
   uField: { value: smoothTex(field, THREE.HalfFloatType) }, uSplat: { value: smoothTex(splat, THREE.UnsignedByteType) },
   uFall: { value: new THREE.Vector2(pool.x, pool.z) }, uDragon: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlow: { value: new THREE.Vector4(0, -99, 0, 0) },
@@ -65,7 +66,7 @@ export const U = {   // shared by every material
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -84,7 +85,14 @@ vec3 weather(vec3 c, vec3 w){
   c = mix(c, c * vec3(.70,.74,.85), cloud(w.xz) * (1. - uCave));
   c = mix(c, vec3(.42, 1., .86) * (dot(c, vec3(.3, .59, .11)) * 1.15 + .04), uGlow.w * smoothstep(11., 3., distance(w, uGlow.xyz)) * .5);   // the dragon lights what it passes
   return c * mix(1., .06 + .94 * smoothstep(2.4, .1, fieldAt(w.xz).g), uCave);
-}`;
+}
+// Night: blue and dim, but light enough to see by, with warm pools round every lamp. own: how much a thing glows by itself.
+vec3 nightly(vec3 c, vec3 w, float own){
+  float n = uNight * (1. - uCave), e = uWarm * (1. - uCave); if (n + e < .004) return c; float lit = 0.;
+  for (int i = 0; i < 6; i++) if (uLamps[i].w > .1) lit = max(lit, 1. - distance(w, uLamps[i].xyz) / uLamps[i].w);
+  lit = clamp(floor(max(0., lit + (vn(w.xz * 3.1) - .5) * .1) * 6.) / 4., 0., 1.);
+  c = mix(c, c * vec3(1.07, .93, .85), e * (1. - n)); float l = dot(c, vec3(.3, .59, .11)); vec3 dim = mix(vec3(l), c, .6) * vec3(.44, .57, .88) + vec3(.012, .026, .06);
+  return mix(c, mix(dim, c * vec3(1.06, .9, .68), lit), n * (1. - clamp(own, 0., 1.))); }`;
 // Rock split into tall, broken pillars. Gives: x = distance to the nearest upright crack, y = to the nearest level break, z and w = random numbers for this block.
 const SLABS = `vec4 pillars(vec2 p){
   float x = p.x + (vn(p * vec2(.9, .7)) - .5) * .9 + (vn(p * 3.1 + 5.) - .5) * .16, i = floor(x), best = 9., next = 9., id = i;
@@ -111,7 +119,7 @@ export function material(opts, { vertexHead = '', vertex = '', world = '', after
     else s.fragmentShader = s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? '' : 'if (vW.y > uCut + .02) discard; if (uOpen > 0. && windowed(vW)) discard;'}\n${cut}\n${colour}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump}`)
-      .replace('#include <opaque_fragment>', `${plain ? '' : 'outgoingLight = weather(outgoingLight, vW);'}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `${plain ? '' : 'outgoingLight = nightly(weather(outgoingLight, vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`);
   };
   m.onBeforeCompile = s => patch(s, false);
   m.customProgramCacheKey = () => vertexHead + vertex + world + after + cut + colour + bump + plain;
@@ -321,7 +329,7 @@ export const waterMaterial = () => new THREE.ShaderMaterial({
       if (lake > .5 && ${LAVA ? 'true' : 'false'}) { float crust = vn(q * 1.4 + vec2(t * .05, -t * .03)) * .6 + vn(q * 3.7 - t * .04) * .4, vein = abs(vn(q * .9 + t * .03) - .5); c = shade(7., clamp(.95 - crust * 1.05 + smoothstep(.09, .0, vein) * .5 + sin(t * .9 + q.x) * .03, .05, .99)); a = 1.; gl_FragColor = vec4(c, 1.); return; }   // lava
       if (d < -1.) { c = ${v3('#2a3040')}; a = 1.; }   // never shows through cracks in the rock
     }
-    gl_FragColor = vec4(weather(c, vW), a);
+    gl_FragColor = vec4(nightly(weather(c, vW), vW, 0.), a);
   }`,
 });
 

@@ -3,6 +3,7 @@ import { ID } from './isles.js';
 import { SITES as PLACES_, height, underRoof, CAVE } from './world.js';
 import { ITEMS, EXTRA, add, count, spend, gain } from './items.js';
 import { newRoom } from './room.js';
+import { sleep } from './sky.js';
 import { MOST } from './glow.js';
 
 // need: what each of the three stages takes. gives: what you get at the end. perk: works everywhere, for good.
@@ -26,7 +27,8 @@ export function build(p, s) {
 export function siteNear(p) { let best = null; for (const s of SITES) { const d = Math.hypot(s.x - p.x, s.z - p.z), y = s.key === 'lift' ? CAVE.floor : height(s.x, s.z); if (d < s.reach && Math.abs(y - p.y) < 2.2 && (s.key !== 'lift' || underRoof(p.x, p.y, p.z)) && (!best || d < best.d)) best = { ...s, y, d }; } return best; }
 
 // ---- The hut's bed, the hall's armoury ----
-export function rest(p) { p.health = p.max; p.stamina = 100; p.tired = false; p.buff = { kind: 'rested', left: EXTRA.rested.lasts }; p.events.push('rested'); }
+export function rest(p) {
+  sleep(p); p.health = p.max; p.stamina = 100; p.tired = false; p.buff = { kind: 'rested', left: EXTRA.rested.lasts }; p.events.push('rested'); }
 export function mendAll(p) { let n = 0; for (const o of [...p.pack, ...p.off]) if (o && ITEMS[o.kind].uses && o.wear < ITEMS[o.kind].uses) { o.wear = ITEMS[o.kind].uses; n++; } p.events.push(n ? 'mended' : 'nothingworn'); return n; }
 
 // ---- The garden: six beds, each { kind, left } or null ----

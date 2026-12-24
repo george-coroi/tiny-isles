@@ -42,8 +42,8 @@ export const ITEMS = {
   curry: { name: 'Coconut curry', text: 'Everything costs half the stamina for three minutes.', food: 80, effect: { thrift: 0.5 }, lasts: 180, does: 'Tireless' },
   soup: { name: 'Sea soup', text: 'Swim without getting tired for two minutes.', food: 40, effect: { buoyant: 0 }, lasts: 120, does: 'Swim for ever' },
   glowsoup: { name: 'Glow soup', text: 'You shine in the dark for four minutes.', food: 40, effect: { shine: 17 }, lasts: 240, does: 'Glowing' },
-  salad: { name: 'Fruit salad', text: 'Every colour on the island in half a coconut shell.', food: 90 },
-  stew: { name: 'Island stew', text: 'Fish, coconut and patience.', food: 140 },
+  salad: { name: 'Fruit salad', text: 'Climbing takes a third less out of you for two minutes.', food: 90, effect: { grip: 0.67 }, lasts: 120, does: 'Strong grip' },
+  stew: { name: 'Island stew', text: 'Two gold hearts on top of your own, until you lose them.', food: 140, extra: 40 },
   axe: { name: 'Stone axe', text: 'Hit trees with it to get wood.', tool: 'axe', power: 1, uses: 60, mend: 'stone' },
   pick: { name: 'Stone pick', text: 'Digs rock, coal and copper. Try it on boulders too.', tool: 'pick', power: 1, uses: 60, mend: 'stone' },
   copperaxe: { name: 'Copper axe', text: 'Bites twice as deep.', tool: 'axe', power: 2, uses: 200, mend: 'copperbar' },
@@ -72,7 +72,7 @@ export const ITEMS = {
 };
 export const KINDS = Object.keys(ITEMS), SLOTS = 30, MORE = 40, HOT = 10, STACK = 12, GRAB = 1.35;
 export const stackOf = kind => ITEMS[kind].tool || ITEMS[kind].place || ITEMS[kind].light || ITEMS[kind].charm ? 1 : STACK;
-const BACK = { stick: 240, stone: 300, fibre: 200, clay: 300, metal: 900, fruit: 200, shell: 260, pearl: 700, seagrass: 220, pepper: 260, yam: 260, pineapple: 300, obsidian: 420 }, TREE = 240, AWAY = 16, LOOSE = 40;
+const BACK = { stick: 240, stone: 300, fibre: 200, clay: 300, metal: 900, fruit: 200, shell: 260, pearl: 700, seagrass: 220, pepper: 260, yam: 260, pineapple: 300, obsidian: 300 }, TREE = 240, AWAY = 16, LOOSE = 40;
 const DROPS = { palm: ['coconut', 'fibre'], banana: ['banana', 'fibre'], broad: ['mango', 'stick'], gold: ['stick'], giant: ['stick', 'stick'], fern: ['fibre'] };
 const LOGS = { palm: 2, broad: 3, gold: 2, giant: 5 };
 
@@ -121,7 +121,7 @@ export const finds = [], loose = [];   // loose: dropped or knocked down. { kind
   const dry = (x, z) => height(x, z) > Math.max(0.35, waterAt(x, z) + 0.12) && slope(x, z) < 0.42 && !(caveS(x, z) < 1.2 && bare(x, z) < 8);
   // Level, dry room to stand on at least three sides.
   const roomy = (x, z) => { let ok = 0; for (let a = 0; a < 8; a++) { const X = x + Math.cos(a * 0.785) * 1.05, Z = z + Math.sin(a * 0.785) * 1.05, h = height(X, Z); if (Math.abs(h - height(x, z)) < 0.55 && h > waterAt(X, Z) - 0.5 && free(X, Z, 0.35, true)) ok++; } return ok > 2; };
-  const near = (kind, cx, cz, from, to, n, ok = () => true) => { for (let k = 0, made = 0; k < 900 && made < n; k++) { const a = r() * 6.283, d = from + r() * (to - from), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) { put(kind, x, z); made++; } } };
+  const near = (kind, cx, cz, from, to, n, ok = () => true) => { for (let k = 0, made = 0; k < 6000 && made < n; k++) { const a = r() * 6.283, d = from + r() * (to - from), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) { put(kind, x, z); made++; } } };
   // In the shallows, where you can still stand.
   const wade = (kind, n, least = 0.3) => { for (let k = 0, made = 0; k < 6000 && made < n; k++) { const x = (r() - 0.5) * 150, z = (r() - 0.5) * 150, d = -height(x, z); if (d > least && d < 0.85 && waterAt(x, z) <= 0 && slope(x, z) < 0.3 && free(x, z, 0.4) && [0, 1, 2, 3].filter(a => { const q = -height(x + Math.cos(a * 1.57), z + Math.sin(a * 1.57)); return q > -0.6 && q < 1; }).length > 2) { put(kind, x, z); made++; } } };
   const inn = least => (x, z) => inland(x, z) > least;
@@ -163,8 +163,8 @@ export function throwDown(p, got) { const s = Math.sin(p.face), c = Math.cos(p.f
 export function drop(p, slot, n = 1) { const got = take(p.pack, slot, n); return got ? throwDown(p, got) : false; }
 // Eats one. Never wastes food on a full set of hearts.
 export function eat(p, slot, bag = p.pack) {
-  const food = ITEMS[bag[slot]?.kind]?.food; if (!food) return false; if (p.health >= p.max && !ITEMS[bag[slot].kind].effect) { p.events.push('hearty'); return false; }
-  const it = ITEMS[bag[slot].kind]; take(bag, slot); p.health = Math.min(p.max, p.health + food); p.events.push('ate'); if (it.effect) { p.buff = { kind: KINDS.find(k => ITEMS[k] === it), left: it.lasts }; p.events.push('buff'); } return true;
+  const food = ITEMS[bag[slot]?.kind]?.food; if (!food) return false; if (p.health >= p.max && !ITEMS[bag[slot].kind].effect && !(ITEMS[bag[slot].kind].extra > (p.extra || 0))) { p.events.push('hearty'); return false; }
+  const it = ITEMS[bag[slot].kind]; take(bag, slot); p.health = Math.min(p.max, p.health + food); if (it.extra) p.extra = it.extra; p.events.push('ate'); if (it.effect) { p.buff = { kind: KINDS.find(k => ITEMS[k] === it), left: it.lasts }; p.events.push('buff'); } return true;
 }
 
 // Effects that do not come from food.
@@ -172,9 +172,9 @@ export const EXTRA = { rested: { name: 'Well rested', effect: { thrift: 0.6 }, l
 // Charms he carries and the last dish he ate, turned into the numbers player.js uses.
 export function boons(p, dt) {
   if (p.buff && (p.buff.left -= dt) <= 0) { p.buff = null; p.events.push('faded'); }
-  let quick = 1, thrift = 1, buoyant = 1, windborne = 1, shine = 0, fireproof = false; const use = e => { quick *= e.quick ?? 1; thrift *= e.thrift ?? 1; buoyant *= e.buoyant ?? 1; windborne *= e.windborne ?? 1; shine = Math.max(shine, e.shine ?? 0); fireproof ||= !!e.fireproof; };
+  let quick = 1, thrift = 1, buoyant = 1, windborne = 1, shine = 0, grip = 1, fireproof = false; const use = e => { quick *= e.quick ?? 1; thrift *= e.thrift ?? 1; buoyant *= e.buoyant ?? 1; windborne *= e.windborne ?? 1; grip *= e.grip ?? 1; shine = Math.max(shine, e.shine ?? 0); fireproof ||= !!e.fireproof; };
   const seen = new Set(); for (const o of [...p.pack, ...(p.off || [])]) { const c = o && ITEMS[o.kind].charm; if (c && !seen.has(o.kind)) { seen.add(o.kind); use(c); } } if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
-  Object.assign(p, { quick, thrift, buoyant, windborne, shine, fireproof });
+  Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, fireproof });
 }
 
 // F picks up. Held down, it keeps picking up.

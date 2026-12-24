@@ -20,7 +20,7 @@ export const RECIPES = [
   { special: 'raft', name: 'Mend the raft', text: 'New logs, new rope and a patched sail. Takes you to other islands.', icon: 'wood', at: 'raft', from: { wood: 10, fibre: 8, metal: 2 } }, { special: 'hull', name: 'Copper hull', text: 'Strong enough for the hot, rough water round Fire Isle.', icon: 'copperbar', at: 'raft', from: { copperbar: 6, wood: 8, shell: 4 } },
 ];
 export const PLACES = { hand: 'By hand', bench: 'Workbench', furnace: 'Furnace', fire: 'Campfire', chest: 'Chest', raft: 'Raft' };
-const fish = KINDS.filter(k => ITEMS[k].fish).sort((a, b) => ITEMS[a].food - ITEMS[b].food);   // the golden one is used up last
+const fish = KINDS.filter(k => ITEMS[k].fish && k !== 'goldcarp');   // nobody wants to find their golden carp in a stew
 export const has = (pack, kind) => kind === '@fish' ? fish.reduce((s, k) => s + count(pack, k), 0) : count(pack, kind);
 export const ready = (p, r) => Object.entries(r.from).every(([k, n]) => has(p.pack, k) >= n) && !(r.special === 'pockets' && p.pack.length >= MORE) && !(r.special === 'raft' && p.boat >= 1) && !(r.special === 'hull' && p.boat !== 1);
 // At a fire or furnace (st), things take time: they join the queue there instead. st.job: { make, n still to do, left: seconds on this one, done }

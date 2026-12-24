@@ -2,7 +2,9 @@
 // Each level is a grid of cells: open floor, or rock with something in it. Walls are smooth: "stuff" blends the cells.
 import { rng, noise, clamp } from './world.js';
 import { ITEMS, add, gain, held, force, wearOut, room } from './items.js';
-import { SWING, STRIKE, PER_HEART, MOST } from './glow.js';
+import { SWING, STRIKE, gotStone } from './glow.js';
+import { mendSlowly } from './health.js';
+import { hurt } from './player.js';
 
 export const N = 36, C = 1.5, WALL = 1.9, FULL = N * C;
 export const OPEN = 0, ROCK = 1, EDGE = 9, ORES = { 2: 'coal', 3: 'copper', 4: 'iron', 5: 'crystal', 6: 'glow' };
@@ -35,6 +37,9 @@ export function makeLevel(depth, seed) {
     const spot = k => ({ x: mid(k % N), z: mid(k / N | 0) });
     const L = { depth, seed, cell, hurt: new Float32Array(N * N), up: spot(up), down: spot(down), version: 0, shrooms: [], picked: 0 };
     for (let k = 0; k < 900 && L.shrooms.length < 14; k++) { const x = r() * FULL, z = r() * FULL, d = stuff(L, x, z); if (d > 0.08 && d < 0.3 && [L.up, L.down].every(s => hyp(x - s.x, z - s.z) > 1.8) && L.shrooms.every(s => hyp(x - s.x, z - s.z) > 2.5)) L.shrooms.push({ x, z, gone: false }); }
+    // Dangers, on open floor and never by a ladder. Each has a warning: see stepDanger.
+    const q = rng(seed * 31 + depth * 977), spots = (n, apart, taken) => { const out = []; for (let k = 0; k < 900 && out.length < n; k++) { const x = q() * FULL, z = q() * FULL; if (stuff(L, x, z) < 0.1 && [L.up, L.down].every(s => hyp(x - s.x, z - s.z) > 3) && [...out, ...taken].every(s => hyp(x - s.x, z - s.z) > apart)) out.push({ x, z, t: 0, turn: q() * 3 }); } return out; };
+    L.rocks = []; L.time = 0; L.planks = depth >= ROTTEN ? spots(7, 4, []) : []; L.vents = depth >= STEAM ? spots(6, 4, L.planks) : [];
     return L;
   }
 }
@@ -43,6 +48,16 @@ export const cellAt = (L, x, z) => { const i = Math.floor(x / C), j = Math.floor
 export function stuff(L, x, z) {
   const u = clamp(x / C - 0.5, 0, N - 1.001), v = clamp(z / C - 0.5, 0, N - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, m = (p, q) => L.cell[q * N + p] ? 1 : 0;
   return (m(i, j) * (1 - a) + m(i + 1, j) * a) * (1 - b) + (m(i, j + 1) * (1 - a) + m(i + 1, j + 1) * a) * b + (noise(x * 1.1 + L.depth * 13, z * 1.1) - 0.5) * 0.16;
+}
+// How deep each danger starts.
+export const FALLING = 8, ROTTEN = 11, STEAM = 16, WARN = 1, BEAT = 5;
+// Rocks from the roof (a second of dust first), rotten planks (they creak, then give way) and steam (it hisses, on a steady beat). Returns 'fall' if he goes through the floor.
+export function stepDanger(L, p, dt, r = Math.random) {
+  L.time += dt; if (L.depth >= FALLING) { L.next = (L.next ?? 6 + r() * 6) - dt; if (L.next <= 0) { L.next = Math.max(5, 13 - L.depth * 0.25) + r() * 8; const x = p.x + p.vx * 0.6 + (r() - 0.5) * 1.2, z = p.z + p.vz * 0.6 + (r() - 0.5) * 1.2; if (stuff(L, x, z) < 0.35 && hyp(x - L.up.x, z - L.up.z) > 2) { L.rocks.push({ x, z, t: 0, turn: r() * 6 }); p.events.push('rumble'); } } }
+  for (let i = L.rocks.length - 1; i >= 0; i--) { const o = L.rocks[i], was = o.t; o.t += dt; if (was < WARN && o.t >= WARN) { p.events.push('crash'); if (hyp(o.x - p.x, o.z - p.z) < 0.8 && p.y < 1.3) hurt(p, 20); } if (o.t > 2.6) L.rocks.splice(i, 1); if (p.woke) return null; }
+  for (const o of L.planks) { const on = hyp(o.x - p.x, o.z - p.z) < 0.6 && p.y < 0.1; if (on && o.t <= 0) p.events.push('creak'); o.t = on ? o.t + dt : Math.max(0, o.t - dt * 2); if (o.t > 0.75) { o.t = 0; return 'fall'; } }
+  if (L.vents.length) { const beat = L.time % BEAT, was = (L.time - dt + BEAT) % BEAT; if (beat < was) for (const o of L.vents) if (hyp(o.x - p.x, o.z - p.z) < 9) { p.events.push('hiss'); break; } if (beat > WARN && beat < WARN + 1.2 && !(p.hurt > 0)) for (const o of L.vents) if (hyp(o.x - p.x, o.z - p.z) < 0.85 && p.y < 1.5) { if (!p.fireproof) hurt(p, 20); break; } }
+  return null;
 }
 const NEAR = 0.32;   // as close as his shoulders let him get
 // Walking, running and hopping on a flat floor. Used in the mine and in the hut.
@@ -55,7 +70,7 @@ export function walk(p, input, dt) {
   if (p.mode === 'ground' && p.buffer > 0) { p.mode = 'air'; p.vy = 7; p.buffer = 0; p.events.push('jump'); }
   if (p.mode === 'air') { p.vy -= 24 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; p.mode = 'ground'; p.events.push('land'); } } else { p.mode = 'ground'; p.y = 0; p.vy = 0; }
   p.n = [0, 1, 0]; if (w.len) { const goal = Math.atan2(w.x, w.z); p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * (1 - Math.exp(-14 * dt)); }
-  if (p.calm > 8 && p.health < p.max) p.health = Math.min(p.max, p.health + 2 * dt);
+  mendSlowly(p, dt);
 }
 export function stepMine(L, p, input, dt) {
   walk(p, input, dt); let x = p.x + p.vx * dt, z = p.z + p.vz * dt;
@@ -77,7 +92,7 @@ export function stepDig(L, p, input, dt) {
   const gives = kind === ROCK ? 'stone' : ORES[kind]; if (L.hurt[k] + power >= TOUGH[kind] && kind !== ROCK && gives !== 'glow' && !room(p.pack, gives)) { p.events.push('clink', 'full'); return; }   // never waste ore on a full backpack
   p.events.push('dig'); L.hurt[k] += power; if (L.hurt[k] < TOUGH[kind]) return;
   L.cell[k] = OPEN; L.hurt[k] = 0; L.version++; wearOut(p); p.events.push('broke');
-  if (gives === 'glow') { p.stones++; p.events.push('stone'); if (p.stones % PER_HEART === 0 && p.max < MOST) { p.max += 20; p.health = p.max; p.events.push('heart'); } }
+  if (gives === 'glow') gotStone(p);
   else if (kind !== ROCK || (k * 7 + L.seed) % 3 === 0) { if (add(p.pack, gives)) gain(p, gives, x, 0.4, z); }
 }
 export const shroom = (L, p) => L.shrooms.find(s => !s.gone && hyp(s.x - p.x, s.z - p.z) < 1.35);

@@ -77,6 +77,8 @@ export function makeKit(ctx, out, clips = {}) {
     ate: () => { for (const w of [0, 0.17, 0.33]) shot('bite', { gain: 0.4, rate: 1.5, wait: w, vary: 0.15 }); chime(FIVE[3], 0.45, 0.04, 0.4); },
     got: () => { shot('grip', { gain: 0.32, rate: 0.95 }); note({ f: 392, to: 523, dur: 0.12, gain: 0.05, attack: 0.012, wait: 0.05 }); },
     raised: () => { for (const w of [0, 0.2, 0.36]) shot('hit', { gain: 0.4, rate: 0.75, low: 2200, wait: w }); shot('thump', { gain: 0.6, rate: 0.8, wait: 0.5 }); shot('rubble', { gain: 0.25, rate: 0.9, low: 2500, wait: 0.5 }); }, restored: () => [0, 2, 4, 5, 7].forEach((n, i) => chime(FIVE[n], 0.5 + i * 0.13, 0.08, 1.1)), rested: () => [4, 2, 0].forEach((n, i) => chime(FIVE[n], i * 0.22, 0.06, 1)), planted: () => { shot('grass', { gain: 0.3, rate: 0.9 }); shot('thump', { gain: 0.2, rate: 1.3 }); }, ripe: () => [0, 3].forEach((n, i) => chime(FIVE[n], i * 0.12, 0.05, 0.5)), nothingworn: () => chime(FIVE[1], 0, 0.05, 0.5),
+    died: () => [4, 2, 1, 0].forEach((n, i) => chime(FIVE[n] / 2, 0.1 + i * 0.2, 0.07, 0.9)), bagback: () => { shot('cloth', { gain: 0.5, rate: 0.9 }); [0, 2, 4].forEach((n, i) => chime(FIVE[n], 0.1 + i * 0.09, 0.06, 0.6)); }, task: () => [2, 4].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.06, 0.6)), guided: () => [0, 2, 4, 7].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.07, 0.9)),
+    rumble: () => { shot('rubble', { gain: 0.22, rate: 0.55, low: 700, long: 1 }); }, crash: () => { shot('thump', { gain: 0.7, rate: 0.75 }); shot('rubble', { gain: 0.6, rate: 0.85, low: 3000 }); }, creak: () => { note({ f: 190, to: 150, wave: 'sawtooth', soft: 700, dur: 0.28, gain: 0.05, attack: 0.05 }); note({ f: 240, to: 170, wave: 'sawtooth', soft: 800, dur: 0.2, gain: 0.04, attack: 0.04, wait: 0.3 }); }, hiss: () => shot('water', { gain: 0.22, rate: 2.2, low: 8000, long: 1 }),
     put: () => shot('thump', { gain: 0.3, rate: 1.4 }),
     full: () => { note({ f: 220, to: 185, dur: 0.14, gain: 0.07, attack: 0.02 }); note({ f: 185, to: 165, dur: 0.16, gain: 0.06, attack: 0.02, wait: 0.13 }); },
     whack: () => { shot('hit', { gain: 0.42, rate: 0.7, low: 2200 }); shot('grass', { gain: 0.35, rate: 0.7, low: 4000, wait: 0.03 }); shot('grass', { gain: 0.25, rate: 0.6, low: 3500, wait: 0.12 }); },
@@ -132,7 +134,7 @@ export function makePlace(kit) {
     if (at.cave > 0.6 && (drip -= dt) < 0) { drip = rand(1.2, 4.5); kit.play.drip(rand(-0.7, 0.7)); }
     if (open > 0.6 && (bird -= dt) < 0) {
       bird = rand(2.2, 6.5); const pan = rand(-0.8, 0.8), far = rand(1, 2.2), roll = Math.random();
-      if (at.sea > 0.5 && roll < 0.5) kit.play.gull(pan, far); else if (at.wild > 0.5 && roll < 0.35) kit.play.cricket(pan, far); else kit.play[['whistle', 'trill', 'dove'][Math.random() * 3 | 0]](pan, far * (1 - at.sea * 0.5));
+      if (at.night > 0.5) { bird *= 0.55; if (roll < 0.9) kit.play.cricket(pan, far * 0.9); else kit.play.dove(pan, far * 0.6); } else if (at.sea > 0.5 && roll < 0.5) kit.play.gull(pan, far); else if (at.wild > 0.5 && roll < 0.35) kit.play.cricket(pan, far); else kit.play[['whistle', 'trill', 'dove'][Math.random() * 3 | 0]](pan, far * (1 - at.sea * 0.5));
     }
   };
 }

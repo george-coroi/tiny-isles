@@ -89,15 +89,19 @@ export function buildItems(scene, bits) {
   const look = itemMaterial(false), indoors = itemMaterial(true), q = new THREE.Quaternion(), n = new THREE.Vector3();
   const made = (kind, size = 1) => { const m = new THREE.Mesh(geo[kind], look); m.castShadow = m.receiveShadow = true; m.scale.setScalar(size); m.visible = false; root.add(m); return m; };
   const lying = finds.map(f => { const m = made(f.kind), [a, b] = gradient(f.x, f.z); m.position.set(f.x, f.y, f.z); if (f.kind !== 'fibre') m.quaternion.setFromUnitVectors(UP, n.set(-a, 1, -b).normalize()); m.quaternion.multiply(q.setFromAxisAngle(UP, f.turn)); return { f, m, size: f.gone > 0 ? 0 : 1 }; });
-  const spare = {}, flying = [], borrow = kind => { const all = spare[kind] ||= []; return all.pop() || made(kind); }, back = (kind, m) => { m.visible = false; m.scale.setScalar(1); spare[kind].push(m); };
+  const mineish = o => o.b.depth ? indoors : look, spare = {}, flying = [], borrow = kind => { const all = spare[kind] ||= []; return all.pop() || made(kind); }, back = (kind, m) => { m.visible = false; m.scale.setScalar(1); spare[kind].push(m); };
   const tumbling = new Map(), stood = new Map(); let dish = null, turn = 0;
   // The old chests on this island. An opened one tips its lid back.
   const old = CHESTS.map(c => { const m = made('chest'); m.position.set(c.x, height(c.x, c.z) - 0.03, c.z); m.rotation.y = Math.atan2(34 - c.x, 36 - c.z); m.visible = true; return m; });
+  const sackShape = (() => { const s = new Shape(), T = tones('#6b4a2a', '#b08448', '#e0bc7c'); s.add(ball(12, 9), M(0, 0.34, 0, 0, 0, 0, 0.42, 0.38, 0.36), (l, n) => T(0.4 + n.y * 0.35 + Math.sin(l.x * 9) * 0.05)).add(tube([[0, 0.62, 0], [0, 0.72, 0], [0.03, 0.92, 0]], [0.2, 0.1, 0.2], 9), M(), (l, n) => T(0.5 + n.y * 0.3)); return s.add(tube(Array.from({ length: 11 }, (_, k) => [Math.cos(k / 10 * TAU) * 0.12, 0.72, Math.sin(k / 10 * TAU) * 0.12]), Array(11).fill(0.035), 5), M(), CORD); })(); let sacks = [];
   return {
     root,
+    // The bags left where he fell.
+    sacks(list) { for (const o of sacks) root.remove(o.m); sacks = list.map(o => { const m = new THREE.Mesh(sackShape.geometry(), mineish(o)); m.position.set(o.x, o.y, o.z); m.castShadow = true; root.add(m); return { m, ...o }; }); },
     // One thing flies from the ground into his backpack.
     fly(kind, x, y, z) { flying.push({ kind, m: borrow(kind), x, y, z, t: 0 }); },
     update(dt, player, under = false) {
+      for (const o of sacks) if (Math.random() < dt * 9) bits.add(o.x + (Math.random() - 0.5) * 0.3, o.y + 0.9, o.z + (Math.random() - 0.5) * 0.3, { hues: ['#fff3cf', '#ffd96a'], out: 0.04, up: 1.7, pull: 0, life: 1.7, size: 3 });
       old.forEach((m, i) => { const was = player.opened.includes(i); m.visible = !under; m.rotation.x = was ? -0.22 : 0; if (!under && !was && Math.random() < dt * 1.2) bits.add(CHESTS[i].x + (Math.random() - 0.5), m.position.y + 0.9, CHESTS[i].z + (Math.random() - 0.5), { hues: ['#fff3cf', '#ffd96a', '#7deccb'], out: 0.1, up: 0.7, pull: 0, life: 1.1, size: 2.8 }); });
       // Benches and furnaces he has put down. The furnace smokes a little.
       for (const [b, m] of stood) if (!player.built.includes(b)) { root.remove(m); stood.delete(b); }

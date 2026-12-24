@@ -17,13 +17,17 @@ import { buildHud } from './hud.js';
 import { ITEMS, EXTRA, HOT, makePack, throwDown, nearest, held, stepPick, stepStrike, grow, eat, drop, boons, toss } from './items.js';
 import { make, mend, putDown, packUp, stepBuilt, station, stepJobs, collect, PLACES } from './craft.js';
 import { cast, pull, stepFish } from './fish.js';
-import { makeLevel, stepMine, stepDig, ladder, arrive, facing, shroom, pickShroom, tally, ORES, N as CELLS, C as CELL } from './mine.js';
+import { makeLevel, stepMine, stepDanger, stepDig, ladder, arrive, facing, shroom, pickShroom, tally, ORES, N as CELLS, C as CELL } from './mine.js';
 import { buildMine } from './minelook.js';
 import { buildTackle } from './tackle.js';
 import { buildCraftUi } from './craftui.js';
 import { pictures as drawPictures } from './icons.js';
 import { stepRoom, spotIn, putIn, shiftTo, takeUp, moveIn, reachIn, WAY, POT, WALLS, FLOORS } from './room.js';
 import { buildRoom } from './roomlook.js';
+import { wakeUp, bagsHere, openBag } from './bags.js';
+import { light, partOfDay, passTime } from './sky.js';
+import { note, lookThrough, lookRound, goals } from './journal.js';
+import { stepGuide, nextTip } from './guide.js';
 import { readSettings, keepSettings } from './settings.js';
 import { SITES, siteNear, needs, stage, finished, build, rest, mendAll, bedNear, bedAt, plant, pick as pickBed, growBeds, CROPS, DONE } from './sites.js';
 import { buildSites } from './sitelook.js';
@@ -49,7 +53,7 @@ const SHADOW = 2048;
 sun.shadow.mapSize.set(SHADOW, SHADOW);
 
 buildTerrain(scene); buildRuins(scene); buildIsleRuins(scene);
-const plants = buildPlants(scene), life = buildLife(scene), hero = buildHero(scene), player = makePlayer(); Object.assign(player, { pack: makePack(), off: [null], sites: {}, perks: [], room: null, beds: null, hand: 0, built: [], deepest: 0, boat: 0, buff: null, hearth: { job: null }, opened: [], others: {}, gains: [], swing: 9, stones: 0, max: 100 });
+const plants = buildPlants(scene), life = buildLife(scene), hero = buildHero(scene), player = makePlayer(); Object.assign(player, { pack: makePack(), off: [null], sites: {}, perks: [], room: null, beds: null, time: .04, days: 0, bank: 0, extra: 0, seen: {}, guide: 0, tips: [], bags: [], depth: 0, hand: 0, built: [], deepest: 0, boat: 0, buff: null, hearth: { job: null }, opened: [], others: {}, gains: [], swing: 9, stones: 0, max: 100 });
 const returned = restore(localStorageOr(), player);
 const bits = new Bits(scene), glow = buildGlow(scene, bits), prints = buildPrints(scene), sound = makeSound(), items = buildItems(scene, bits), pictures = drawPictures(), tackle = buildTackle(scene, bits), pit = buildMine(), rebuilt = buildSites(scene, bits);
 // What he carries for light, in either hand, also lights the island's cave.
@@ -58,7 +62,7 @@ const lit = () => Math.max(ITEMS[held(player)?.kind]?.light || 0, ITEMS[player.o
 // Down the mine: the level he is on, the ones he has seen on this trip, and which trip it is. Null on the island.
 let mine = null, trip = { seed: 1, levels: new Map() };
 // In the hut: whether he is inside, what he is carrying about, and how far round he has turned it.
-let indoor = false, carry = null, about = 0, want = null; const cabin = buildRoom(items.model), under = () => !!mine || indoor, likes = readSettings(localStorageOr()); sun.castShadow = likes.shadows; sound.levels(likes.volume, likes.nature);
+let indoor = false, carry = null, about = 0, want = null; const cabin = buildRoom(items.model), under = () => !!mine || indoor, likes = readSettings(localStorageOr()); sun.castShadow = likes.shadows; sound.levels(likes.volume, likes.nature); player.gentle = likes.gentle; lookThrough(player);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220, camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, RANGE);
@@ -89,6 +93,7 @@ const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (bench.open) { if (e.code === 'Escape' || e.code === 'KeyR' || e.code === 'KeyF' && !e.repeat) { e.preventDefault(); shutBench(); } return; }
+  if (e.code === 'KeyJ' && !e.repeat) { e.preventDefault(); if (!ui.open) bag(true, null, 'journal'); else if (ui.page === 'journal') bag(false); else ui.turnTo('journal'); return; }
   if (e.code === 'KeyR' && !e.repeat || e.code === 'Escape' && !e.repeat) { e.preventDefault(); if (carry) { carry = null; return; } if (e.code === 'Escape' && !ui.open) { bag(true, null, 'settings'); return; } bag(!ui.open); return; }
   if (ui.open) { if (ui.key(e)) e.preventDefault(); return; }
   if (GAME_KEYS.has(e.code)) e.preventDefault();
@@ -101,7 +106,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomBy(1); if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomBy(-1);
   if (e.code === 'KeyQ' || e.code === 'KeyE') turnedAt = performance.now();
   if (e.code === 'KeyM') say(sound.toggle() ? 'Sound on' : 'Sound off');
-  if (e.code === 'KeyH') $('help').style.opacity = $('help').style.opacity === '0' ? 1 : 0;
+  if (e.code === 'KeyH') $('help').hidden = !$('help').hidden;
 });
 addEventListener('keyup', e => { if (keys.delete(e.code) && (e.code === 'KeyQ' || e.code === 'KeyE') && performance.now() - turnedAt < 220) { cam.spin = 0; swing(cam, e.code === 'KeyE' ? 1 : -1); } });   // a tap goes round one eighth; holding turns freely
 addEventListener('blur', () => { keys.clear(); pressed.clear(); mouse.down = false; });
@@ -109,7 +114,7 @@ let wheel = 0;
 addEventListener('wheel', e => {
   if (e.ctrlKey) e.preventDefault(); if (busy()) return;
   wheel += e.deltaY; if (Math.abs(wheel) < 60) return; const by = Math.sign(wheel); wheel = 0;
-  if (e.buttons & 2) mouse.pulled = 99; const zoom = keys.has('Space') || e.ctrlKey || e.buttons & 2; if (zoom ? likes.wheel === 'items' : likes.wheel === 'zoom') zoomBy(-by); else choose((player.hand + by + HOT) % HOT);
+  if (e.buttons & 2) mouse.pulled = 99; const zoom = e.ctrlKey || e.buttons & 2; if (zoom ? likes.wheel === 'items' : likes.wheel === 'zoom') zoomBy(-by); else choose((player.hand + by + HOT) % HOT);
 }, { passive: false });
 // The left button uses what is in his hand, towards the pointer. The right button opens, eats or places on a click, and turns the view on a drag.
 const mouse = { x: 0, y: 0, down: false, pulled: 99, dx: 0, dy: 0 };
@@ -137,7 +142,7 @@ const spot = new THREE.Vector3();
 const place = (x, y, z) => { spot.set(x, y, z).project(camera); return [(spot.x * .5 + .5) * innerWidth, (.5 - spot.y * .5) * innerHeight]; };
 function hud(dt) {
   hearts.update(player, dt);
-  bar(player); bench.tick(); below();
+  bar(player); bench.tick(); below(); clock(); teach(dt);
   // What F would do here, or when to pull.
   const f = busy() ? null : player.fish ? player.fish.state === 'bite' ? { word: 'Pull!', key: 'Click', x: player.fish.x, y: player.fish.y + .7, z: player.fish.z } : null : offer(); ui.tag(f ? f.word : '', ...(f ? place(f.x, f.y, f.z) : [0, 0]), f?.key);
   if (!taught && !f && !under()) { const b = rocks.find(b => b.on && b.fall <= 0 && Math.hypot(b.x - player.x, b.z - player.z) < 2.6 && Math.abs(b.y - player.y) < 2); if (b) ui.tag('Hit it', ...place(b.x, b.y + 1.9, b.z), 'Click'); }
@@ -165,7 +170,8 @@ function settingsList() {
   const set = (k, after) => v => { likes[k] = v; keepSettings(localStorageOr(), likes); after?.(v); }, loud = () => sound.levels(likes.volume, likes.nature), pct = v => v + '%';
   return [
     { title: 'Sound' }, { label: 'Everything', min: 0, max: 100, step: 5, get: () => likes.volume, set: set('volume', loud), show: pct }, { label: 'Sea, wind and animals', min: 0, max: 100, step: 5, get: () => likes.nature, set: set('nature', loud), show: pct }, { label: 'Mute (M)', get: () => !sound.on, set: () => sound.toggle() },
-    { title: 'Controls' }, { label: 'Mouse wheel', choices: [['items', 'Changes item'], ['zoom', 'Zooms']], get: () => likes.wheel, set: set('wheel'), note: () => likes.wheel === 'items' ? 'Hold Space or Ctrl and scroll to zoom.' : 'Hold Space or Ctrl and scroll to change item.' }, { label: 'Turning speed', min: 40, max: 200, step: 10, get: () => likes.turn, set: set('turn'), show: pct }, { label: 'Turn the view when land hides you', get: () => likes.auto, set: set('auto') },
+    { title: 'Controls' }, { label: 'Mouse wheel', choices: [['items', 'Changes item'], ['zoom', 'Zooms']], get: () => likes.wheel, set: set('wheel'), note: () => likes.wheel === 'items' ? 'Hold Ctrl and scroll to zoom.' : 'Hold Ctrl and scroll to change item.' }, { label: 'Turning speed', min: 40, max: 200, step: 10, get: () => likes.turn, set: set('turn'), show: pct }, { label: 'Turn the view when land hides you', get: () => likes.auto, set: set('auto') },
+    { title: 'Danger' }, { label: 'Gentle mode: hearts refill, falling costs nothing', get: () => likes.gentle, set: set('gentle', v => { player.gentle = v; }) },
     { title: 'Picture' }, { label: 'Zoom', min: 1, max: ZOOMS.length, step: 1, get: () => cam.zoom + 1, set: v => { cam.zoom = v - 1; }, show: v => `${v} of ${ZOOMS.length}` }, { label: 'Full screen', get: () => !!document.fullscreenElement, set: v => { (v ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}); } }, { label: 'Shadows', get: () => likes.shadows, set: set('shadows', v => { sun.castShadow = v; }) }, { label: 'Bigger pixels, for slow computers', get: () => likes.chunky, set: set('chunky', v => { coarse = v ? 1 : 0; resize(); }) },
   ];
 }
@@ -187,6 +193,20 @@ function openBench(at, b) { if (at === 'chest') { bag(true, b); return; } keys.c
 function shutBench() { keys.clear(); pressed.clear(); bench.hide(); sound.play('bag'); }
 function choose(i) { if (i === player.hand) return; player.hand = i; if (player.fish) pull(player); sound.play('grip'); }
 function swapOff() { if (busy()) return; if (player.fish) pull(player); const o = player.pack[player.hand]; player.pack[player.hand] = player.off[0]; player.off[0] = o; sound.play('grip'); due = Math.min(due, 1); }
+
+// The time of day: a little sun or moon crossing a strip of sky.
+const dial = $('clock').getContext('2d'); let dialKey = '';
+function clock() {
+  const t = player.time, k = Math.floor(t * 40) + partOfDay(t); if (k === dialKey) return; dialKey = k; const l = light(t), night = t > .7 && t < .955, u = night ? (t - .7) / .255 : t >= .955 ? (t - .955) / .745 : (t + .045) / .745, x = 3 + Math.round(u * 26), y = 8 - Math.round(Math.sin(u * Math.PI) * 5); dial.fillStyle = l.night > .5 ? '#16224a' : l.warm > .4 ? '#d8784a' : '#5cb8d8'; dial.fillRect(0, 0, 35, 13); dial.fillStyle = l.night > .5 ? '#d8e4ff' : '#a8e4ec'; if (l.night > .5) for (const [a, b] of [[4, 3], [11, 6], [18, 2], [27, 5], [31, 2]]) dial.fillRect(a, b, 1, 1); dial.fillStyle = l.night > .5 ? '#1c3a34' : '#4f9c3e'; dial.fillRect(0, 11, 35, 2); dial.fillStyle = night ? '#f4f0d8' : '#ffe070'; dial.fillRect(x, y - 1, 3, 5); dial.fillRect(x - 1, y, 5, 3); if (night) { dial.fillStyle = '#16224a'; dial.fillRect(x + 1, y - 1, 3, 3); } $('clock').setAttribute('aria-label', partOfDay(t)); $('clock').title = `Day ${player.days + 1}, ${partOfDay(t).toLowerCase()}`;
+}
+// The first minutes: a small job at the top left, and each control when it is first needed.
+let taskKey = '', tip = null, tipFor = 0, look = 0, age = 0;
+function teach(dt) {
+  if (busy()) { $('tip').style.opacity = 0; return; } age += dt; const t = stepGuide(player), parts = t?.parts?.(player) || [], k = t ? t.text + parts.join() : ''; if (k !== taskKey) { taskKey = k; $('task').hidden = !t; if (t) $('task').replaceChildren(Object.assign(new Image(), { alt: '', src: pictures[t.pic] }), Object.assign(document.createElement('b'), { textContent: t.text }), ...parts.map(([kind, n, all]) => { const e = document.createElement('span'); e.className = n >= all ? 'ok' : ''; e.append(Object.assign(new Image(), { alt: ITEMS[kind].name, src: pictures[kind] }), `${n}/${all}`); return e; })); }
+  if ((look -= dt) > 0) return; look = .25; if (!under()) { const q = lookRound(player); if (q) { say(`You found ${q.name[0].toLowerCase()}${q.name.slice(1)}`, 2200); sound.play('got'); } }
+  if (tip) { tipFor += .25; if (tipFor < (tip.id === 'move' ? 9 : 5)) return; tip = null; $('tip').style.opacity = 0; look = 1.5; return; }
+  const s = Math.sin(player.face), c = Math.cos(player.face), out = !under() && player.mode === 'ground' && !inCave(player.x, player.y + .5, player.z), ahead = d => height(player.x + s * d, player.z + c * d) - player.y; tip = nextTip(player, { age, moved: player.moved, found: out && !!nearest(player), cliff: out && ahead(1.2) > 1.6, tired: player.tired, ledge: out && ahead(2.5) < -5, torch: !player.off[0] && player.pack.some(o => o && ITEMS[o.kind].light), weak: player.health < player.max * .5, food: player.pack.some(o => o && ITEMS[o.kind].food), guided: player.guide > 4 }); if (tip) { player.tips.push(tip.id); tipFor = 0; $('tip').textContent = tip.text; $('tip').style.opacity = 1; }
+}
 
 // Top left, under the hearts: which level, what is left to dig, and what the last dish is doing for him.
 let belowKey = '', oreKey = ''; const buffPic = new Image(); buffPic.alt = ''; $('buff').prepend(buffPic);
@@ -214,6 +234,15 @@ function charts(how, title) {
 function openChest(i) { player.opened.push(i); const c = CHESTS[i]; let k = 0; for (const [kind, n] of Object.entries(c.loot)) for (let j = 0; j < n; j++, k++) { const a = Math.atan2(player.x - c.x, player.z - c.z) + (k - 2) * .45; toss(kind, c.x + Math.sin(a) * .7, height(c.x, c.z) + .9, c.z + Math.cos(a) * .7, Math.sin(a) * 1.6, 4.5, Math.cos(a) * 1.6); } sound.play('treasure'); bits.spray(26, c.x, height(c.x, c.z) + 1, c.z, { hues: ['#fff3cf', '#ffd96a', '#7deccb'], out: 1.6, up: 3.4, pull: 4, life: 1.1, size: 3.4 }); due = Math.min(due, .5); }
 
 // ---- Going down the mine and back ----
+// ---- Falling, and the bags it leaves ----
+function wakeAtHome() {   // out of hearts: the rules have already put him home
+  const was = !!mine; if (mine) { mine = null; player.depth = 0; player.shelter = null; scene.add(bits.mesh, items.root); } if (indoor) { indoor = false; carry = want = null; player.shelter = null; scene.add(bits.mesh, items.root); }
+  const b = wakeUp(player); blackout(); sweep(); keys.clear(); pressed.clear(); mouse.down = false; player.fish = null; before = { x: player.x, y: player.y, z: player.z }; cam.focus.set(player.x, player.y + 1, player.z); sacks(); due = 0; say(b ? 'You fell. Some of your materials are in a bag where it happened. J shows where.' : 'You fell, and woke up safe.', 3600); return was;
+}
+function sacks() { items.sacks(bagsHere(player, mine ? mine.depth : 0).map(b => sackAt(b))); }
+const sackAt = b => mine ? { b, x: mine.up.x + 1.3, y: 0, z: mine.up.z + .2 } : { b, x: b.x, y: height(b.x, b.z), z: b.z };
+function sackOffer() { for (const o of bagsHere(player, mine ? mine.depth : 0).map(sackAt)) { const d = Math.hypot(o.x - player.x, o.z - player.z); if (d < 1.5 && Math.abs(o.y - player.y) < 2) return { d: d - 1, word: 'Your bag', x: o.x, y: o.y + 1.2, z: o.z, act: () => { openBag(player, o.b); sacks(); due = Math.min(due, .5); } }; } return null; }
+
 // ---- In and out of the hut ----
 function goIn() { const s = SITES.find(q => q.key === 'hut'); keys.clear(); pressed.clear(); mouse.down = false; player.fish = null; sound.play('ladder'); blackout(); sweep(); player.shelter = { x: s.x + s.sign[0] * 1.15, z: s.z + s.sign[1] * 1.15 }; indoor = true; cabin.scene.add(bits.mesh, items.root); stand(WAY.x, .8, 0); player.face = 0; cam.aim = cam.goal = null; cam.yaw = cam.base = Math.PI / 4; due = Math.min(due, .5); }
 function goOut() { const { x, z } = player.shelter; keys.clear(); pressed.clear(); mouse.down = false; carry = want = null; sound.play('ladder'); blackout(); sweep(); indoor = false; player.shelter = null; scene.add(bits.mesh, items.root); stand(x, z, height(x, z)); player.safe = { x, z }; player.face = Math.PI / 4; due = Math.min(due, .5); }
@@ -224,7 +253,7 @@ function roomOffer() {
   if (Math.hypot(player.x - POT.x, player.z - POT.z) < 1.3) return { word: 'Change the walls and floor', x: POT.x, y: 1.1, z: POT.z, act: paint };
   const t = reachIn(player.room, player); if (!t) return want ? { word: want.ok ? 'Put it here (C turns it)' : 'No room here (C turns it)', key: 'Click', x: want.x, y: 1.9, z: want.z } : null;
   const it = ITEMS[t.kind], j = t.job, at = { x: t.x, y: { bed: 1.2, rug: .5, chair: 1.4, shelf: 2.2 }[t.kind] || 1.6, z: t.z }; if (!it.home) return { ...at, word: j?.done ? `Take ${ITEMS[j.make].name.toLowerCase()}` : j?.n ? `Furnace, ${Math.ceil(j.left)} s` : it.name, act: () => { if (j?.done) { collect(player, t, t.x, 1, t.z); due = Math.min(due, 1); } else openBench(t.kind, t); } };
-  return { ...at, word: it.name, act: () => ask(it.name, [...(t.kind === 'bed' ? [{ label: 'Sleep', text: 'All your hearts back, and less tiring for six minutes.', act: () => { blackout(); rest(player); } }] : []), { label: 'Move it', act: () => { carry = t; about = t.turn; } }, { label: 'Put it in your bag', act: () => takeUp(player.room, player, t) }]) };
+  return { ...at, word: it.name, act: () => ask(it.name, [...(t.kind === 'bed' ? [{ label: 'Sleep', text: 'Until morning. All your hearts back, and less tiring for six minutes.', act: () => { blackout(); rest(player); } }] : []), { label: 'Move it', act: () => { carry = t; about = t.turn; } }, { label: 'Put it in your bag', act: () => takeUp(player.room, player, t) }]) };
 }
 function paint() { const r = player.room, next = (k, n) => () => { r[k] = (r[k] + 1) % n; r.version++; sound.play('planted'); due = Math.min(due, 1); paint(); }; ask('Walls and floor', [{ label: `Walls: ${WALLS[r.wall]}`, text: 'Click to try the next one.', act: next('wall', WALLS.length) }, { label: `Floor: ${FLOORS[r.floor]}`, text: 'Click to try the next one.', act: next('floor', FLOORS.length) }]); }
 // Where the thing he is carrying, or holding, would go.
@@ -232,10 +261,10 @@ function plan() { const o = held(player); want = !indoor || busy() ? null : carr
 function setDown() { if (!want) return; if (carry) { if (shiftTo(player.room, player, carry, want)) carry = null; } else putIn(player.room, player, player.pack, player.hand, want); due = Math.min(due, 1); }
 function goTo(depth, by) {   // by: 'down' or 'up' a ladder. Level 0 is the island.
   keys.clear(); pressed.clear(); mouse.down = false; player.fish = null; sound.play('ladder'); blackout(); sweep();
-  if (depth === 0) { mine = null; player.shelter = null; Object.assign(player, { x: SHAFT.x + 1.1, z: SHAFT.z + 1.1, y: CAVE.floor, vx: 0, vy: 0, vz: 0, mode: 'ground', safe: { x: SHAFT.x + 1.1, z: SHAFT.z + 1.1 } }); scene.add(bits.mesh, items.root); }
+  if (depth === 0) { mine = null; player.depth = 0; player.shelter = null; Object.assign(player, { x: SHAFT.x + 1.1, z: SHAFT.z + 1.1, y: CAVE.floor, vx: 0, vy: 0, vz: 0, mode: 'ground', safe: { x: SHAFT.x + 1.1, z: SHAFT.z + 1.1 } }); scene.add(bits.mesh, items.root); }
   else {
     if (!mine) { trip = { seed: 1 + Math.floor(Math.random() * 1e6), levels: new Map() }; player.shelter = { x: SHAFT.x + 1.1, z: SHAFT.z + 1.1 }; pit.scene.add(bits.mesh, items.root); }
-    if (!trip.levels.has(depth)) trip.levels.set(depth, makeLevel(depth, trip.seed)); mine = trip.levels.get(depth); arrive(mine, player, by); pit.show(mine);
+    if (!trip.levels.has(depth)) trip.levels.set(depth, makeLevel(depth, trip.seed)); mine = trip.levels.get(depth); arrive(mine, player, by); pit.show(mine); player.depth = depth; sacks();
     if (depth > player.deepest) { player.deepest = depth; say(depth === 1 ? 'Level 1. Hold a pick and click on the rock to dig.' : `Level ${depth}: the deepest you have been`); } else say(`Level ${depth}`);
   }
   before = { x: player.x, y: player.y, z: player.z }; cam.focus.set(player.x, player.y + 1, player.z); due = Math.min(due, .5);
@@ -269,7 +298,7 @@ function offer() {
   if (!mine && player.mode === 'swim' && player.buoyant === 0 && Math.max(Math.abs(player.x), Math.abs(player.z)) > HALF - 7) return { word: 'Swim on to another island', x: player.x, y: 1.6, z: player.z, act: () => charts('Swimming to', 'Swim to where?') };
   if (player.mode !== 'ground') return null;
   if (mine) {
-    const l = ladder(mine, player), q = shroom(mine, player); if (q && !(l && Math.hypot(mine[l].x - player.x, mine[l].z - player.z) < 1)) return { word: 'Glow mushroom', x: q.x, y: .9, z: q.z, act: () => pickShroom(mine, player, q) };
+    const sack = sackOffer(); if (sack) return sack; const l = ladder(mine, player), q = shroom(mine, player); if (q && !(l && Math.hypot(mine[l].x - player.x, mine[l].z - player.z) < 1)) return { word: 'Glow mushroom', x: q.x, y: .9, z: q.z, act: () => pickShroom(mine, player, q) };
     if (l === 'down') return { word: `Down to level ${mine.depth + 1}`, x: mine.down.x, y: 1.5, z: mine.down.z, act: () => goTo(mine.depth + 1, 'down') };
     if (l === 'up') return { word: mine.depth > 1 ? 'Go up' : 'Up to the cave', x: mine.up.x, y: 2.4, z: mine.up.z, act: () => { if (mine.depth === 1) { goTo(0, 'up'); return; } keys.clear(); pressed.clear(); mouse.down = false; bench.choose('Go up', [{ label: `Up one, to level ${mine.depth - 1}`, act: () => goTo(mine.depth - 1, 'up') }, { label: 'All the way back to the start', text: 'Out of the mine and into the cave.', act: () => goTo(0, 'up') }]); sound.play('bag'); } };
     // Rock worth digging, when he has something to dig with.
@@ -282,7 +311,7 @@ function offer() {
   else if (s) { const j = s.b?.job; list.push({ d: s.d - .5, word: j?.done ? `Take ${ITEMS[j.make].name.toLowerCase()}` : s.at === 'fire' ? j?.n ? `Cooking, ${Math.ceil(j.left)} s` : 'Cook' : j?.n ? `Furnace, ${Math.ceil(j.left)} s` : PLACES[s.at], x: s.x, y: s.y + (s.at === 'furnace' ? 1.7 : s.at === 'fire' && j ? 1.8 : 1.3), z: s.z, act: () => { if (j?.done) { collect(player, s.b, s.x, s.y + 1, s.z); due = Math.min(due, 1); } else openBench(s.at, s.b); } }); }
   CHESTS.forEach((c, i) => { const e = Math.hypot(c.x - player.x, c.z - player.z); if (e < 1.9 && !player.opened.includes(i) && Math.abs(height(c.x, c.z) - player.y) < 1.4) list.push({ d: e - .5, word: 'Open the old chest', x: c.x, y: height(c.x, c.z) + 1.4, z: c.z, act: () => openChest(i) }); });
   if (d < 1.7 && inCave(player.x, player.y + .5, player.z)) list.push({ d, word: 'Down the mine', x: SHAFT.x, y: CAVE.floor + 1.5, z: SHAFT.z, act: enter });
-  const site = siteNear(player), o = site && siteOffer(site), plot = bedNear(player); if (o) list.push(o); if (plot >= 0) list.push(bedOffer(plot));
+  const sack = sackOffer(); if (sack) list.push(sack); const site = siteNear(player), o = site && siteOffer(site), plot = bedNear(player); if (o) list.push(o); if (plot >= 0) list.push(bedOffer(plot));
   return list.sort((a, b) => a.d - b.d)[0] || null;
 }
 // Turns him towards the pointer before he swings or casts.
@@ -301,7 +330,7 @@ function useHand(input) {
   if (it?.place) { if (input.use) { if (indoor) setDown(); else if (mine) player.events.push('noroom'); else { aim(); putDown(player); } } return; }
   if (player.swing > .42) { aim(); input.hit = true; }
 }
-const SAY = { rested: 'You slept well.', restored: 'It stands again!', nothingworn: 'Your tools are all as good as new.', ripe: 'Something in the garden is ready.', full: 'Your backpack is full. Press R to make room.', hearty: 'Your hearts are full. Save it for later.', blunt: 'Your tool has gone blunt. Mend it at a workbench.', noroom: 'It will not fit there. Try some flat, open ground.', nowater: 'Stand near some water and face it.', gone: 'It got away!', early: 'Too soon! Wait for it to go right under.', needpick: 'You need a pick to dig.', needcopper: 'Too hard. You need a copper pick for iron.', neediron: 'Too hard. You need an iron pick for crystal.', edge: 'Solid rock. It goes on for ever.', bare: 'Nothing left for now. Come back later.', forhome: 'That belongs indoors. Rebuild the beach hut and put it in there.', built: '', busy: 'Take what is there first.', notempty: 'Empty it first.', sizzle: 'Lava! Very hot.', faded: 'The dish has worn off.', cooking: '' };
+const SAY = { rested: 'Good morning. You slept well.', nightfall: 'It is getting dark. A torch would help.', bagback: 'You have your things back.', restored: 'It stands again!', creak: 'That floor does not sound safe.', nothingworn: 'Your tools are all as good as new.', ripe: 'Something in the garden is ready.', full: 'Your backpack is full. Press R to make room.', hearty: 'Your hearts are full. Save it for later.', blunt: 'Your tool has gone blunt. Mend it at a workbench.', noroom: 'It will not fit there. Try some flat, open ground.', nowater: 'Stand near some water and face it.', gone: 'It got away!', early: 'Too soon! Wait for it to go right under.', needpick: 'You need a pick to dig.', needcopper: 'Too hard. You need a copper pick for iron.', neediron: 'Too hard. You need an iron pick for crystal.', edge: 'Solid rock. It goes on for ever.', bare: 'Nothing left for now. Come back later.', forhome: 'That belongs indoors. Rebuild the beach hut and put it in there.', built: '', busy: 'Take what is there first.', notempty: 'Empty it first.', sizzle: 'Lava! Very hot.', faded: 'The dish has worn off.', cooking: '' };
 function bag(on, chest = null, page = 'bag') { keys.clear(); pressed.clear(); mouse.down = false; ui.show(on, player, chest, page); sound.play('bag'); }
 let quiet = 0;
 function keep() { if (!wiped && !left) ui.saved(store(localStorageOr(), player)); }
@@ -334,13 +363,14 @@ function surroundings(dt, cave) {
   if (indoor) { sound.place({ cave: 0, sea: .22, falls: 0, fallsPan: 0, high: 0, wild: 0, fire: player.room.things.some(t => t.job?.n) ? .7 : 0, firePan: 0, glide: false, speed: 0 }, dt); cries.length = 0; return; }
   if (mine) { sound.place({ cave: 1, sea: 0, falls: 0, fallsPan: 0, high: 0, wild: 0, fire: 0, firePan: 0, glide: false, speed: 0 }, dt); cries.length = 0; return; }
   const over = player.y - Math.max(0, waterAt(player.x, player.z));
-  sound.place({ cave, sea: smooth(24, -2, inland(player.x, player.z)) * (1 - .6 * clamp(player.y / 25, 0, 1)), falls: LAVA ? 0 : Math.max(near(pool.x, pool.y, pool.z, 24), near(lip.x, lip.y, lip.z, 24)), fallsPan: side(pool.x, pool.z), high: clamp((over - 6) / 18, 0, 1), wild: wildness(player.x, player.z),
+  sound.place({ cave, sea: smooth(24, -2, inland(player.x, player.z)) * (1 - .6 * clamp(player.y / 25, 0, 1)), falls: LAVA ? 0 : Math.max(near(pool.x, pool.y, pool.z, 24), near(lip.x, lip.y, lip.z, 24)), fallsPan: side(pool.x, pool.z), high: clamp((over - 6) / 18, 0, 1), wild: wildness(player.x, player.z), night: U.uNight.value,
     fire: Math.max(near(FIRE.x, height(FIRE.x, FIRE.z), FIRE.z, 9), LAVA ? near(POND.x, POND.level, POND.z, 20) * .8 : 0), firePan: side(FIRE.x, FIRE.z), glide: player.mode === 'glide', speed: clamp(Math.hypot(player.vx, player.vy, player.vz) / 10, 0, 1) }, dt);
   // Spray where falling water lands, and off his shoulders when he stands under it.
   for (const f of landings) if (Math.hypot(f.x - player.x, f.z - player.z) < 24) { f.owed += dt * 20 * Math.min(1.5, f.h / 4); while (f.owed > 1) { f.owed--; const s = (Math.random() - .5) * 2.6; bits.add(f.x + .5 + Math.random() * .5, f.y + .15, f.z + s, { hues: ['#f3fbef', '#dff3ea', '#b9e6d0'], out: .5 + Math.random() * .9, up: 1 + Math.random() * 2.2, pull: 6, life: .5 + Math.random() * .4, size: 2 + Math.random() * 2.4, way: Math.random() * 3 - 1.5 }); } }
   if (inFalls(player.x, player.z) && Math.random() < dt * 40) bits.add(player.x + (Math.random() - .5) * .5, player.y + 1.35, player.z + (Math.random() - .5) * .5, { hues: ['#f3fbef', '#b9e6d0'], out: 1.6, up: 1.6, pull: 9, life: .5, size: 3 });
   // Fire Isle breathes: steam and sparks over the crater, and smoke from cracks in the slope.
   if (LAVA) { const near = Math.hypot(POND.x - player.x, POND.z - player.z); if (near < 34 && Math.random() < dt * 14) { const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * POND.r, hot = Math.random() < .6; bits.add(POND.x + Math.cos(a) * d, POND.level + .2, POND.z + Math.sin(a) * d, { hues: hot ? ['#ffb94a', '#ff7f2a', '#fff0a4'] : ['#6a646c', '#8f8a94'], out: .3, up: hot ? 2.6 : 1.4, pull: hot ? 1.2 : -.3, life: 1.6, size: hot ? 2.6 : 4.4 }); } }
+  if (U.uNight.value > .5 && Math.random() < dt * 9) { const a = Math.random() * 6.28, d = 3 + Math.random() * 11, x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d, y = height(x, z); if (y > 1.2 && y > waterAt(x, z)) bits.add(x, y + .5 + Math.random() * 1.6, z, { hues: ['#f4ffa8', '#d8ff8a'], out: .5, up: .25, pull: 0, life: 2.6, size: 4 }); }   // fireflies
   for (const c of cries) { const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < 26) sound.play('squawk', side(c.x, c.z), 1 - d / 30); } cries.length = 0;
 }
 function blackout() {
@@ -365,12 +395,13 @@ function update(dt) {
   if (input.act && !player.fish) { const t = offer(); if (t?.dig) input.use = true; else if (t?.act) { t.act(); Object.assign(input, { act: false, pickHeld: false }); } else input.pick = true; input.act = false; }
   player.tool = held(player) && ITEMS[held(player).kind].tool || held(player) && ITEMS[held(player).kind].light ? held(player).kind : null; player.offTool = player.off[0]?.kind || null;
   if ((due -= dt) < 0) { due = 8; keep(); }
-  boons(player, busy() ? 0 : dt); stepJobs(player, dt); growBeds(player, busy() ? 0 : dt);
+  boons(player, busy() ? 0 : dt); if (!busy()) passTime(player, dt); stepJobs(player, dt); growBeds(player, busy() ? 0 : dt);
   while (spare >= 1 / 60) {
     before = { x: player.x, y: player.y, z: player.z };
-    if (mine) { stepMine(mine, player, input, 1 / 60); useHand(input); stepDig(mine, player, input, 1 / 60); player.picked = (player.picked ?? 9) + 1 / 60; grow(player, 1 / 60, true); }
+    if (mine) { stepMine(mine, player, input, 1 / 60); useHand(input); stepDig(mine, player, input, 1 / 60); if (!busy() && stepDanger(mine, player, 1 / 60) === 'fall') { say('The floor gave way!'); goTo(mine.depth + 1, 'down'); } player.picked = (player.picked ?? 9) + 1 / 60; grow(player, 1 / 60, true); }
     else if (indoor) { plan(); const out = stepRoom(player.room, player, input, 1 / 60, carry) === 'out'; useHand(input); player.picked = (player.picked ?? 9) + 1 / 60; grow(player, 1 / 60, true); if (out) goOut(); }
     else { step(player, input, 1 / 60); stepBuilt(player); useHand(input); stepPick(player, input, 1 / 60); stepGlow(player, input, 1 / 60); stepStrike(player); stepFish(player, 1 / 60, held(player)?.kind === 'rod'); }
+    if (player.woke) wakeAtHome();
     spare -= 1 / 60; input.jump = input.drop = input.hit = input.use = input.act = input.pick = false; queued = null;
     // Small bumps are smoothed out of the view, not out of the rules.
     const jumped = Math.hypot(player.x - before.x, player.z - before.z) > 3;
@@ -379,8 +410,8 @@ function update(dt) {
   for (const l of player.gains.splice(0)) { items.fly(l.kind, l.x, l.y, l.z); ui.got(l.kind, player); due = Math.min(due, 1); }
   if (quiet > 0) quiet -= dt;
   for (const e of player.events) {
-    if (e.startsWith('got:')) { sound.play('got'); continue; }
-    if (e.startsWith('made:')) { const kind = e.slice(5); sound.play('made'); if (ITEMS[kind]) ui.got(kind, player); bits.spray(12, player.x, player.y + 1.3, player.z, { hues: ['#fff3cf', '#f2c65a', '#7deccb'], out: 1.4, up: 2, pull: 3, life: .8, size: 2.6 }); due = Math.min(due, 1); continue; }
+    if (e.startsWith('got:')) { sound.play('got'); note(player, e.slice(4)); continue; }
+    if (e.startsWith('made:')) { const kind = e.slice(5); note(player, kind); sound.play('made'); if (ITEMS[kind]) ui.got(kind, player); bits.spray(12, player.x, player.y + 1.3, player.z, { hues: ['#fff3cf', '#f2c65a', '#7deccb'], out: 1.4, up: 2, pull: 3, life: .8, size: 2.6 }); due = Math.min(due, 1); continue; }
     if (e.startsWith('caught:')) { sound.play('caught'); say(e === 'caught:goldcarp' ? 'A golden carp! Hardly anybody ever sees one.' : `You caught a ${ITEMS[e.slice(7)].name.toLowerCase()}`); bits.spray(16, player.x + Math.sin(player.face) * 3, player.y + .4, player.z + Math.cos(player.face) * 3, { hues: DUST.water, out: 1.6, up: 3.6, pull: 11, life: .7, size: 3 }); continue; }
     if (e === 'sizzle') bits.spray(20, player.x, player.y + .3, player.z, { hues: ['#ff7f2a', '#ffb94a', '#fff0a4', '#5a160e'], out: 2, up: 4, pull: 9, life: .8, size: 3.4 });
     if (e === 'done') { const f = station(player); if (!f?.b?.job?.done) say('Something is ready', 1400); }
@@ -412,7 +443,8 @@ function draw(dt) {
   U.uCut.value = dark === 0 ? 99 : CAVE.floor + 2.4 + (1 - dark) * 22;
   U.uTime.value = time; U.uPlayer.value.set(view.x, view.y, view.z);
   ease(U.uWet, 'value', player.y < wetAt(player.x, player.z) - .05 ? 1 : 0, dt, 4);
-  if (mine) { const k = ITEMS[held(player)?.kind]?.tool === 'pick' ? facing(mine, player) : -1; pit.update(dt, time, player, view, lit() || 11, bits, k >= 0 ? { x: (k % CELLS + .5) * CELL, z: (Math.floor(k / CELLS) + .5) * CELL } : null); } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits); else { plants(time, player); life(time, dt, player, dark); glow(time, dt, player); rebuilt(dt, time, player, false); if (glim) { const l = lit(); glim.intensity = l ? dark * (4.5 + Math.sin(time * 11) * .18 + Math.sin(time * 7.3) * .14) : 0; glim.distance = l * 1.1 || 1; glim.position.set(view.x + Math.sin(view.face) * .4, view.y + 1.7, view.z + Math.cos(view.face) * .4); } } bits.update(dt); surroundings(dt, dark);
+  if (mine) { const k = ITEMS[held(player)?.kind]?.tool === 'pick' ? facing(mine, player) : -1; pit.update(dt, time, player, view, lit() || 11, bits, k >= 0 ? { x: (k % CELLS + .5) * CELL, z: (Math.floor(k / CELLS) + .5) * CELL } : null); } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time)); else { plants(time, player); life(time, dt, player, dark); glow(time, dt, player); rebuilt(dt, time, player, false); if (glim) { const l = lit(); glim.intensity = l ? dark * (4.5 + Math.sin(time * 11) * .18 + Math.sin(time * 7.3) * .14) : 0; glim.distance = l * 1.1 || 1; glim.position.set(view.x + Math.sin(view.face) * .4, view.y + 1.7, view.z + Math.cos(view.face) * .4); } } bits.update(dt); surroundings(dt, dark);
+  { const l = light(player.time), n = l.night; U.uNight.value = n; U.uWarm.value = l.warm; sun.color.set('#ffe4ad').lerp(DUSK, l.warm * .3).lerp(MOON, n * .7); sun.intensity = 3.3 - n * .9; lamps(); }
   sky.intensity = SKY - dark * .7; fill.intensity = FILL * (1 - dark);
 
   ease(cam, 'spin', (down('KeyE') - down('KeyQ')) * .017 * likes.turn, dt, 10); if (Math.abs(cam.spin) < .01) cam.spin = 0; steer(cam, cam.spin * dt, 0);
@@ -457,6 +489,14 @@ function draw(dt) {
   hud(dt);
 }
 const low = new THREE.Vector3(), feet = new THREE.Vector3();
+// Everything that gives light at night, nearest first.
+const DUSK = new THREE.Color('#ff9a58'), MOON = new THREE.Color('#a8c0ff'), seenBy = { x: 1, y: 1, z: 1 };
+function lamps() {
+  const out = [], l = lit(), put = (x, y, z, r) => out.push([x, y, z, r, Math.hypot(x - player.x, z - player.z)]); if (l) put(view.x, view.y + 1, view.z, l * .85); else put(view.x, view.y + 1, view.z, 2.2);
+  put(FIRE.x, height(FIRE.x, FIRE.z) + .6, FIRE.z, 9); for (const s of SITES) if (finished(player, s.key) && s.key !== 'lift') put(s.x + s.sign[0] * .8, height(s.x, s.z) + 1.4, s.z + s.sign[1] * .8, s.key === 'forge' ? 8 : 7); for (const b of player.built) if (b.kind === 'furnace' && b.job?.n) put(b.x, b.y + .6, b.z, 4.5); for (const b of rocks) if (b.on && b.fall <= 0) put(b.x, b.y + .6, b.z, 2.6);
+  const all = [out[0], ...out.slice(1).sort((a, b) => a[4] - b[4])]; U.uLamps.value.forEach((v, i) => { const o = all[i]; if (o) v.set(o[0], o[1], o[2], o[3]); else v.set(0, -99, 0, 0); });
+  const n = under() ? 0 : U.uNight.value * (1 - U.uCave.value), near = Math.max(0, ...all.slice(0, 6).map((o, i) => i || l ? 1 - Math.hypot(o[4], o[1] - view.y - .8) / o[3] : .25)), k = n * (1 - Math.min(1, near * 1.6)); seenBy.x = 1 - k * .55; seenBy.y = 1 - k * .45; seenBy.z = 1 - k * .2;
+}
 function drawHero(u, sa, sb, a, b) {
   const hu = u * TALL, o = post.uniforms, tilt = cam.pitch, HPITCH = tilt * (LOWER - .3 * cam.sail); feet.copy(hero.root.position); hero.show(true);
   low.set(Math.sin(cam.yaw) * Math.cos(HPITCH), Math.sin(HPITCH), Math.cos(cam.yaw) * Math.cos(HPITCH));
@@ -466,7 +506,7 @@ function drawHero(u, sa, sb, a, b) {
   // Feet on screen, in steps of one real screen pixel.
   const x = (feet.dot(right) - cam.focus.dot(right)) * u + a - sa + W / 2, y = (feet.dot(up) - cam.focus.dot(up)) * u + b - sb + H / 2, vx = EDGE + a - sa, vy = EDGE + b - sb;
   o.tH.value = portrait.texture; o.hero.value.set(vx + Math.round((x - vx) * scale) / scale, vy + Math.round((y - vy) * scale) / scale, eye.sub(feet).dot(dir), 1 / (u * Math.cos(tilt)));
-  o.shade.value.set(...(mine ? [.86, .82, .9] : [1, 1, 1])); o.line.value.set((wetAt(player.x, player.z) - feet.y) * hu * Math.cos(HPITCH), Math.sin(tilt), 1);
+  o.shade.value.set(...(mine ? [.86, .82, .9] : indoor ? [1, 1, 1] : [seenBy.x, seenBy.y, seenBy.z])); o.line.value.set((wetAt(player.x, player.z) - feet.y) * hu * Math.cos(HPITCH), Math.sin(tilt), 1);
 }
 
 // Slow computers: bigger pixels first, then no shadows, rather than run like treacle.
@@ -482,8 +522,7 @@ function frame(now) {
   update(dt); draw(dt);
 }
 update(1 / 60); draw(1 / 60); $('fade').style.opacity = 0;
-requestAnimationFrame(t => { last = t; frame(t); });
+sacks(); requestAnimationFrame(t => { last = t; frame(t); });
 if (returned === 'back' && HOME) say('Welcome back'); if (!HOME || Object.keys(player.others).length) banner(ISLES[ID].name); if (returned === 'broken') say('I could not read your last save, so this is a fresh start.');
-setTimeout(() => { $('help').style.opacity = 0; }, 25000);
 // Handle for tests: tick(n) runs n frames by hand at exactly 60 a second.
-window.__isles = { player, view, cam, bits, rocks, keys, pressed, U, renderer, sun, hero, sound, prints, ui, bench, items, bag, keep, goTo, choose, sail, offer, mouse, swapOff, likeness, life, goIn, goOut, likes, get indoor() { return indoor; }, get want() { return want; }, get carry() { return carry; }, get mine() { return mine; }, pit, tick(n = 1) { manual = true; for (let i = 0; i < n; i++) { update(1 / 60); draw(1 / 60); } }, resume() { manual = false; }, quality(c, shadows) { coarse = c; sun.castShadow = shadows; resize(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, slow: +lag.toFixed(4), scale, H, shadows: sun.castShadow }) };
+window.__isles = { player, view, cam, bits, rocks, keys, pressed, U, renderer, sun, hero, sound, prints, ui, bench, items, bag, keep, goTo, choose, sail, offer, mouse, sacks, goals: () => goals(player), swapOff, likeness, life, goIn, goOut, likes, get indoor() { return indoor; }, get want() { return want; }, get carry() { return carry; }, get mine() { return mine; }, pit, tick(n = 1) { manual = true; for (let i = 0; i < n; i++) { update(1 / 60); draw(1 / 60); } }, resume() { manual = false; }, quality(c, shadows) { coarse = c; sun.castShadow = shadows; resize(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, slow: +lag.toFixed(4), scale, H, shadows: sun.castShadow }) };

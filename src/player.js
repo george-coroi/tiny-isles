@@ -1,6 +1,7 @@
 // How the castaway moves: walking, climbing, gliding, swimming, stamina and health. Pure rules, no graphics.
-import { LAVA } from './isles.js';
-import { POND, ground, height, bare, gradient, underRoof, caveS, caveCeil, waterAt, clamp, smooth, HALF, SEA, SPAWN, CAVE, solids, inFalls } from './world.js';
+import { HOME, LAVA } from './isles.js';
+import { POND, ground, height, bare, gradient, underRoof, caveS, caveCeil, waterAt, clamp, smooth, HALF, SEA, SPAWN, CAVE, solids, inFalls, SITES } from './world.js';
+import { mendSlowly } from './health.js';
 import { trees } from './trees.js';
 
 export const R = 0.3, HEIGHT = 1.5;
@@ -40,6 +41,11 @@ function spend(p, amount) {   // thrift: food and charms can make everything cos
   p.stamina -= amount * (p.thrift ?? 1); p.rest = 0.5;
   if (p.stamina <= 0) { p.stamina = 0; p.tired = true; }
 }
+// Out of hearts: he wakes at home, or at camp, with half of them. p.woke tells the game to look after the rest (see bags.js).
+function die(p) {
+  const flat = p.y > waterAt(p.x, p.z) - 0.2 && hyp(...gradient(p.x, p.z)) < 0.8 && !(LAVA && hyp(p.x - POND.x, p.z - POND.z) < POND.r + 1), at = p.depth ? { x: 0, z: 0, depth: p.depth } : flat ? { x: p.x, z: p.z } : { ...p.safe }, hut = HOME && p.sites?.hut === 3 && SITES.find(s => s.key === 'hut');
+  restart(p, hut ? hut.x + hut.sign[0] * 1.15 : SPAWN.x, hut ? hut.z + hut.sign[1] * 1.15 : SPAWN.z); p.health = p.gentle ? p.max : Math.min(p.max, Math.max(60, Math.round(p.max / 40) * 20)); p.extra = 0; p.fell = at; p.woke = true; p.events.push('died');
+}
 function restart(p, x, z, keep) {
   const { events, eaten, health, max, stones, pack } = p;
   Object.assign(p, makePlayer(x, z), { events, eaten, stones, pack, max, health: max }, keep ? { health, calm: 0 } : {});
@@ -54,10 +60,10 @@ function ashore(p) {
   }
   return p.safe;
 }
-function hurt(p, amount) {
-  if (amount < 1) return;
-  p.health -= amount; p.hurt = 0.5; p.calm = 0; p.events.push('hurt');
-  if (p.health <= 0) restart(p, SPAWN.x, SPAWN.z);
+export function hurt(p, amount) {
+  if (amount < 1) return; const soak = Math.min(p.extra || 0, amount); p.extra = (p.extra || 0) - soak;   // gold hearts go first
+  p.health -= amount - soak; p.hurt = 0.5; p.calm = 0; p.events.push('hurt');
+  if (p.health <= 0) die(p);
 }
 
 // ---- Reading the ground ----
@@ -204,9 +210,9 @@ function climb(p, w, input, dt) {
   if (p.buffer > 0) {
     p.buffer = 0;
     if (into < -0.35) { letGo(p, 6.5, 7, 0.35); p.events.push('jump'); return; }
-    if (p.leap <= 0) { spend(p, COST.leap); p.leap = 0.28; p.events.push('leap'); }
+    if (p.leap <= 0) { spend(p, COST.leap * (p.grip ?? 1)); p.leap = 0.28; p.events.push('leap'); }
   }
-  spend(p, (w.len || p.leap > 0 ? COST.climb : COST.hang) * dt);
+  spend(p, (w.len || p.leap > 0 ? COST.climb : COST.hang) * (p.grip ?? 1) * dt);
   if (p.tired && p.leap <= 0) { letGo(p, 1, 0, 0); return; }
 
   const rate = p.leap > 0 ? LEAP : up * CLIMB, slide = side * CLIMB; p.leap = Math.max(0, p.leap - dt);
@@ -299,7 +305,7 @@ function swim(p, w, input, dt) {
   const level = waterAt(p.x, p.z), dash = input.run && w.len > 0.3;
   if (w.len) spend(p, (dash ? COST.dash : COST.swim) * (p.buoyant ?? 1) * w.len * dt);
   else if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + 6 * dt);
-  if (p.tired) { p.health -= 20; if (p.health <= 0) restart(p, SPAWN.x, SPAWN.z); else { const s = ashore(p); restart(p, s.x, s.z, true); p.hurt = 0.5; } return; }
+  if (p.tired) { p.health = Math.min(p.health, Math.max(20, p.health - 20)); const s = ashore(p); restart(p, s.x, s.z, true); p.hurt = 0.5; return; }
   const speed = (dash ? DASH : SWIM) * (p.quick ?? 1) * w.len, k = ease(6, dt);
   p.vx += (w.x * speed - p.vx) * k; p.vz += (w.z * speed - p.vz) * k;
   if (p.buffer > 0 && p.y > level - FLOAT - 0.4) { p.fast = false; takeOff(p, 7); return; }
@@ -356,5 +362,5 @@ export function step(p, input, dt) {
   }
   for (const f of p.eaten) f.gone -= dt;
   if (p.eaten.length && p.eaten[0].gone <= 0) p.eaten.shift().gone = 0;
-  if (p.calm > 8 && p.health < p.max) p.health = Math.min(p.max, p.health + 2 * dt);
+  mendSlowly(p, dt, fd < 3.8);
 }

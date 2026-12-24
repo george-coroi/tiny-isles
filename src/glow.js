@@ -22,6 +22,10 @@ const r = rng(41), hyp = Math.hypot;
   near(-18, -22, 21, 26, 2, true); near(-18, -22, 12, 17, 1, true); near(-18, -22, 3, 7, 1, true);
 })();
 
+// A heart costs five glowstones, or ten once he has ten hearts. p.bank: how many towards the next.
+export const heartCost = p => p.max >= 200 ? PER_HEART * 2 : PER_HEART;
+export function gotStone(p) { p.bank = (p.bank ?? p.stones % PER_HEART) + 1; p.stones++; p.events.push('stone'); if (p.bank < heartCost(p)) return; if (p.max >= MOST) { p.bank = heartCost(p); return; } p.bank = 0; p.max += 20; p.health = p.max; p.events.push('heart'); }
+
 export function burst(b, events) {
   b.on = false; b.hits = HITS; events.push('burst');
   for (let k = 0; k < 3; k++) { const a = k * 2.1 + r(), v = 2 + r() * 1.2; shards.push({ x: b.x, y: b.y + 0.7, z: b.z, vx: Math.cos(a) * v, vy: 6 + r() * 1.5, vz: Math.sin(a) * v, age: 0, seed: r() * 9 }); }
@@ -59,8 +63,7 @@ export function stepGlow(p, input, dt) {
       const g = Math.max(ground(s.x, s.y + 0.5, s.z), waterAt(s.x, s.z)) + 0.22; if (s.y < g) { s.y = g; s.vy = Math.abs(s.vy) > 2 ? -s.vy * 0.4 : 0; s.vx *= 0.6; s.vz *= 0.6; }
     }
     if (d < 0.6 && s.age > 0.3) {
-      shards.splice(i, 1); p.stones++; p.events.push('stone');
-      if (p.stones % PER_HEART === 0 && p.max < MOST) { p.max += 20; p.health = p.max; p.events.push('heart'); }
+      shards.splice(i, 1); gotStone(p);
     }
   }
 }

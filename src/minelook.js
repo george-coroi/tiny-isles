@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mineMaterial, material, col } from './look.js';
 import { Shape, ball, tube, crystal, M, tones } from './life.js';
-import { N, C, WALL, FULL, EDGE, ORES, stuff } from './mine.js';
+import { N, C, WALL, FULL, EDGE, ORES, WARN, BEAT, stuff } from './mine.js';
 import { rng, noise, smooth } from './world.js';
 
 const TAU = Math.PI * 2, R = 3, G = N * R;   // R: ground points per cell
@@ -19,6 +19,8 @@ export function buildMine() {
   for (const k in GLOW) { const look = material({ vertexColors: true, emissive: col(GLOW[k][0]), emissiveIntensity: GLOW[k][1] }, { plain: true }); veins[k] = new THREE.Mesh(new THREE.BufferGeometry(), look); }
   const wall = new THREE.Mesh(new THREE.BufferGeometry(), rock), fungi = new THREE.Mesh(new THREE.BufferGeometry(), veins[6].material), props = new THREE.Mesh(new THREE.BufferGeometry(), still); for (const m of [wall, props, fungi, ...Object.values(veins)]) { m.frustumCulled = false; scene.add(m); }
   const pools = Array.from({ length: 5 }, () => { const l = new THREE.PointLight('#5fe0d0', 0, 5.5, 1.3); scene.add(l); return l; }), exits = [0, 1].map(k => { const l = new THREE.PointLight(k ? '#8fb0ff' : '#fff0c0', k ? 1.6 : 3.2, k ? 5 : 7, 0.9); scene.add(l); return l; });
+  // Dangers: rocks on their way down with a shadow that grows, rotten planks, and vents.
+  const STONE_ = tones('#4a4a5a', '#8d8f98', '#c4c2b6'), rockShape = new Shape().add(ball(8, 6), M(0, 0.3, 0, 0.3, 0.4, 0, 0.42, 0.34, 0.38), (l, n) => STONE_(0.35 + n.y * 0.45)).add(ball(6, 5), M(0.3, 0.16, 0.15, 0, 0, 0, 0.2, 0.17, 0.2), (l, n) => STONE_(0.3 + n.y * 0.45)).geometry(), tumble = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(rockShape, still), s = new THREE.Mesh(new THREE.CircleGeometry(0.75, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#07070c', transparent: true, opacity: 0, depthWrite: false })); m.visible = s.visible = false; scene.add(m, s); return { m, s }; });
   let L = null, version = -1, picked = -1, spots = [], seen = [];
   const mark = new THREE.PointLight('#fff3cf', 0, 3.4, 0.8); scene.add(mark);
   const swapIn = (mesh, g) => { mesh.geometry.dispose(); mesh.geometry = g; };
@@ -43,6 +45,8 @@ export function buildMine() {
     const ladderAt = (x, z, from, to, lean) => { const m = M(x, 0, z, 0, 0.785, 0); for (const e of [-1, 1]) s.add(tube([[e * 0.27, from, 0], [e * 0.27, to, -lean]], [0.062, 0.058], 6), m, wood); for (let y = from + 0.2; y < to; y += 0.36) s.add(tube([[-0.3, y, -lean * (y - from) / (to - from)], [0.3, y, -lean * (y - from) / (to - from)]], [0.045, 0.045], 5), m, wood); };   // turned to face the usual view
     ladderAt(L.up.x, L.up.z, 0, 3.6, 0.35);
     s.add(ball(18, 4), M(L.down.x, 0.03, L.down.z, 0, 0, 0, 0.72, 0.03, 0.72), BLACK); for (let k = 0; k < 11; k++) { const a = k / 11 * TAU; s.add(ball(7, 5), M(L.down.x + Math.cos(a) * 0.82, 0.07, L.down.z + Math.sin(a) * 0.82, 0, a, 0, 0.2, 0.13, 0.16), (l, n) => STONE(0.4 + n.y * 0.5)); } ladderAt(L.down.x, L.down.z + 0.3, -0.1, 0.95, 0.12);
+    for (const o of L.planks) { const D = tones('#2a1a14', '#4a3226', '#6e4e38'), at = M(o.x, 0.04, o.z, 0, o.turn); s.add(ball(14, 4), M(o.x, 0.015, o.z, 0, 0, 0, 0.78, 0.02, 0.78), BLACK); for (let k = -2; k <= 2; k++) s.add(tube([[-0.72 + Math.abs(k) * 0.08, 0.03, k * 0.27], [0.72 - Math.abs(k) * 0.08, 0.03 + (k % 2) * 0.03, k * 0.27 + 0.04]], [0.12, 0.11], 4, 0), at, (l, n) => D(0.4 + n.y * 0.35 + (k % 2) * 0.12)); }
+    for (const o of L.vents) { s.add(ball(12, 4), M(o.x, 0.02, o.z, 0, 0, 0, 0.36, 0.03, 0.36), col('#1a0a08')); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; s.add(ball(6, 5), M(o.x + Math.cos(a) * 0.46, 0.06, o.z + Math.sin(a) * 0.46, 0, a, 0, 0.17, 0.13, 0.14), (l, n) => tones('#6a2a1c', '#b85a34', '#ffb070')(0.35 + n.y * 0.45)); } }
     let left = 18;
     for (let k = 0; k < 700 && left; k++) { const x = r() * FULL, z = r() * FULL, d = stuff(L, x, z); if (d < 0.12 || d > 0.34 || Math.hypot(x - L.up.x, z - L.up.z) < 1.6 || Math.hypot(x - L.down.x, z - L.down.z) < 1.6) continue; left--; for (let n = 0; n < 3; n++) { const a = r() * TAU, e = r() * 0.2; s.add(ball(6, 5), M(x + Math.cos(a) * e, 0.05, z + Math.sin(a) * e, 0, r() * 3, 0, 0.07 + r() * 0.07, 0.06, 0.07 + r() * 0.05), (l, n) => STONE(0.25 + n.y * 0.4)); } }
     swapIn(props, s.geometry()); grow();
@@ -56,6 +60,8 @@ export function buildMine() {
     scene, lamp, get level() { return L; },
     show(level) { L = level; carve(); furnish(); const [tint, warm] = BANDS[Math.min(BANDS.length - 1, Math.floor((L.depth - 1) / 5))]; rock.userData.uniforms.uTint.value.set(tint); lamp.color.set(warm); exits[0].position.set(L.up.x, 2.6, L.up.z); exits[1].position.set(L.down.x, 0.8, L.down.z); },
     update(dt, time, p, view, light, bits, aim) {   // aim: the bit of rock he would dig, { x, z }, or null
+      tumble.forEach(({ m, s }, i) => { const o = L.rocks[i]; m.visible = !!o && o.t > WARN - 0.28; s.visible = !!o && o.t < WARN; if (!o) return; s.position.set(o.x, 0.07, o.z); s.material.opacity = 0.2 + Math.min(1, o.t / WARN) * 0.45; s.scale.setScalar(0.4 + Math.min(1, o.t / WARN) * 0.7); const down = Math.min(1, (o.t - WARN + 0.28) / 0.28); m.position.set(o.x, (1 - down * down) * 6, o.z); m.rotation.y = o.turn; m.scale.setScalar(o.t > 2.2 ? Math.max(0.01, (2.6 - o.t) / 0.4) : 1); if (o.t < WARN && Math.random() < dt * 26) bits.add(o.x + (Math.random() - 0.5), 2.4 + Math.random(), o.z + (Math.random() - 0.5), { hues: ['#8d8f98', '#c4c2b6'], out: 0.1, up: -1.5, pull: 5, life: 0.7, size: 2.8 }); if (o.t >= WARN && !o.hit) { o.hit = true; bits.spray(18, o.x, 0.3, o.z, { hues: ['#5f6470', '#8d8f98', '#b7b09a'], out: 2.4, up: 2.6, pull: 9, life: 0.6, size: 3.2, wide: 0.5 }); } });
+      { const beat = L.time % BEAT; for (const o of L.vents) if (Math.hypot(o.x - p.x, o.z - p.z) < 14) { if (beat < WARN && Math.random() < dt * 12) bits.add(o.x, 0.2, o.z, { hues: ['#d8d0c8'], out: 0.15, up: 0.9, pull: 0, life: 0.6, size: 2.6 }); if (beat > WARN && beat < WARN + 1.2) for (let k = 0; k < 2; k++) if (Math.random() < dt * 60) bits.add(o.x + (Math.random() - 0.5) * 0.4, 0.2, o.z + (Math.random() - 0.5) * 0.4, { hues: ['#ffffff', '#e8e4dc', '#c8c0b8'], out: 0.5, up: 4.2, pull: 1.5, life: 0.7, size: 5 }); } }
       if (L.version !== version) carve(); if (L.picked !== picked) grow();
       // Ore winks at you: the nearer, the more often.
       for (const o of seen) { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < 13 && Math.random() < dt * (d < 6 ? 1.5 : 0.7)) bits.add(o.x + (Math.random() - 0.5) * 0.9, 0.5 + Math.random() * 1.4, o.z + (Math.random() - 0.5) * 0.9, { hues: GLOW[o.kind][2], out: 0.05, up: 0.35, pull: 0, life: 0.6, size: 3.6 }); }
