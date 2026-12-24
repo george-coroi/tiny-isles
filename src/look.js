@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GN, HALF, RES, at, caveS, splat, CAVE, POND, stream } from './world.js';
 import { ID, LAVA, TINTS } from './isles.js';
 
-THREE.ColorManagement.enabled = false;   // before any colour is made: the hex codes here are exactly what reaches the screen
-export const col = hex => new THREE.Color(hex);
+THREE.ColorManagement.enabled = false; // before any colour is made: the hex codes here are exactly what reaches the screen
+export const col = (hex) => new THREE.Color(hex);
 
 // Ground and water, dark to light, six tones each. Shade leans teal and light leans yellow.
 const GROUND = {
@@ -36,32 +36,134 @@ const LEAVES = {
 };
 export const ROW = Object.fromEntries(Object.keys(LEAVES).map((k, i) => [k, i]));
 // Everything the finished picture may use.
-const PALETTE = [...new Set([...Object.values(GROUND).flat(), ...Object.values(LEAVES).flat(),
-  '#0b1a24', '#10252f', '#123540', '#17474e', '#1f6167', '#2d8285', '#48a6a0', '#7cc9b8', '#b9e6d0', '#f3fbef', '#0b1220', '#141a2e',
-  '#47454c', '#5c5a5c', '#746c66', '#8b7f70', '#a08f78', '#0f2d2e', '#2a4a35', '#45613a', '#7d9440', '#241d2b', '#2c3350', '#3f4a70', '#5a6a94', '#3b2f45', '#5a4658',
-  '#fff3cf', '#f7e2ae', '#ecd095', '#d9b67c', '#f0b98c', '#d99468', '#b06f50', '#7f4d42', '#e2533a', '#b8322e', '#7d2430', '#f6eed8', '#cfc6b4', '#8f8a94', '#3a9a96', '#22676f', '#17444f', '#6a4230', '#4a2c26', '#8f5e3c', '#6fe0d8', '#847a63', '#6e5a4c', '#8d7257', '#ab8c64', '#c4a878', '#dcc08a', '#2f66c4', '#4f9ae0', '#f3bb35', '#cfd3a4', '#abd8b0', '#1b2444', '#283a68', '#3a5a98', '#5a8acc', '#96c0ec'])];
+const PALETTE = [
+  ...new Set([
+    ...Object.values(GROUND).flat(),
+    ...Object.values(LEAVES).flat(),
+    '#0b1a24',
+    '#10252f',
+    '#123540',
+    '#17474e',
+    '#1f6167',
+    '#2d8285',
+    '#48a6a0',
+    '#7cc9b8',
+    '#b9e6d0',
+    '#f3fbef',
+    '#0b1220',
+    '#141a2e',
+    '#47454c',
+    '#5c5a5c',
+    '#746c66',
+    '#8b7f70',
+    '#a08f78',
+    '#0f2d2e',
+    '#2a4a35',
+    '#45613a',
+    '#7d9440',
+    '#241d2b',
+    '#2c3350',
+    '#3f4a70',
+    '#5a6a94',
+    '#3b2f45',
+    '#5a4658',
+    '#fff3cf',
+    '#f7e2ae',
+    '#ecd095',
+    '#d9b67c',
+    '#f0b98c',
+    '#d99468',
+    '#b06f50',
+    '#7f4d42',
+    '#e2533a',
+    '#b8322e',
+    '#7d2430',
+    '#f6eed8',
+    '#cfc6b4',
+    '#8f8a94',
+    '#3a9a96',
+    '#22676f',
+    '#17444f',
+    '#6a4230',
+    '#4a2c26',
+    '#8f5e3c',
+    '#6fe0d8',
+    '#847a63',
+    '#6e5a4c',
+    '#8d7257',
+    '#ab8c64',
+    '#c4a878',
+    '#dcc08a',
+    '#2f66c4',
+    '#4f9ae0',
+    '#f3bb35',
+    '#cfd3a4',
+    '#abd8b0',
+    '#1b2444',
+    '#283a68',
+    '#3a5a98',
+    '#5a8acc',
+    '#96c0ec',
+  ]),
+];
 
-const tex = (data, w, h) => { const t = new THREE.DataTexture(data, w, h); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
-const bytes = list => new Uint8Array(list.flatMap(h => { const c = col(h); return [c.r * 255 + .5, c.g * 255 + .5, c.b * 255 + .5, 255]; }));
+const tex = (data, w, h) => {
+  const t = new THREE.DataTexture(data, w, h);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const bytes = (list) =>
+  new Uint8Array(
+    list.flatMap((h) => {
+      const c = col(h);
+      return [c.r * 255 + 0.5, c.g * 255 + 0.5, c.b * 255 + 0.5, 255];
+    }),
+  );
 
-const field = new Uint16Array(GN * GN * 4), half = THREE.DataUtils.toHalfFloat;   // r height, g distance into the cave, b cave roof
-for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-  const k = (j * GN + i) * 4, x = i / RES - HALF, z = j / RES - HALF, near = x > -30 && x < 2 && z > -20 && z < 24, s = near ? caveS(x, z) : 9;
-  field[k] = half(at(i, j)); field[k + 1] = half(Math.min(9, s)); field[k + 2] = half(near ? Math.max(0, CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4)) : 0); field[k + 3] = half(1);
-}
+const field = new Uint16Array(GN * GN * 4),
+  half = THREE.DataUtils.toHalfFloat; // r height, g distance into the cave, b cave roof
+for (let j = 0; j < GN; j++)
+  for (let i = 0; i < GN; i++) {
+    const k = (j * GN + i) * 4,
+      x = i / RES - HALF,
+      z = j / RES - HALF,
+      near = x > -30 && x < 2 && z > -20 && z < 24,
+      s = near ? caveS(x, z) : 9;
+    field[k] = half(at(i, j));
+    field[k + 1] = half(Math.min(9, s));
+    field[k + 2] = half(near ? Math.max(0, CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4)) : 0);
+    field[k + 3] = half(1);
+  }
 const smoothTex = (data, type) => {
   const t = new THREE.DataTexture(data, GN, GN, THREE.RGBAFormat, type);
-  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 };
 const pool = stream[stream.length - 1];
-export const U = {   // shared by every material
-  uTime: { value: 0 }, uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uPpu: { value: 24 },
-  uPlayer: { value: new THREE.Vector3() }, uSize: { value: new THREE.Vector2(4, 4) }, uShake: { value: new THREE.Vector4() },   // uShake: x, z and strength of a tree that was just hit
-  uNight: { value: 0 }, uWarm: { value: 0 }, uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) },   // uLamps: where light falls at night, and how far
-  uCut: { value: 99 }, uCave: { value: 0 }, uOpen: { value: 0 }, uWet: { value: 0 },
-  uField: { value: smoothTex(field, THREE.HalfFloatType) }, uSplat: { value: smoothTex(splat, THREE.UnsignedByteType) },
-  uFall: { value: new THREE.Vector2(pool.x, pool.z) }, uDragon: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlow: { value: new THREE.Vector4(0, -99, 0, 0) },
-  uTrail: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -99, 0, 0)) },   // where the hero just was, and how much the plants there still lean
+export const U = {
+  // shared by every material
+  uTime: { value: 0 },
+  uRight: { value: new THREE.Vector3(1, 0, 0) },
+  uUp: { value: new THREE.Vector3(0, 1, 0) },
+  uPpu: { value: 24 },
+  uPlayer: { value: new THREE.Vector3() },
+  uSize: { value: new THREE.Vector2(4, 4) },
+  uShake: { value: new THREE.Vector4() }, // uShake: x, z and strength of a tree that was just hit
+  uNight: { value: 0 },
+  uWarm: { value: 0 },
+  uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) }, // uLamps: where light falls at night, and how far
+  uCut: { value: 99 },
+  uCave: { value: 0 },
+  uOpen: { value: 0 },
+  uWet: { value: 0 },
+  uField: { value: smoothTex(field, THREE.HalfFloatType) },
+  uSplat: { value: smoothTex(splat, THREE.UnsignedByteType) },
+  uFall: { value: new THREE.Vector2(pool.x, pool.z) },
+  uDragon: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uGlow: { value: new THREE.Vector4(0, -99, 0, 0) },
+  uTrail: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, -99, 0, 0)) }, // where the hero just was, and how much the plants there still lean
   uRamps: { value: tex(bytes(Object.values(GROUND).flat()), 6, Object.keys(GROUND).length) },
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
@@ -105,34 +207,59 @@ const PART = `if (size.w < 1.5) { vec3 off = spot - uPlayer - vec3(0., .9, 0.); 
         float keep = mix(1., smoothstep(1.3, 2.5, length(across)), step(1., near)); transformed = mix(spot, transformed, keep); if (keep < .02) transformed.y -= 500.; }`;
 
 // Adds our extras to a standard three.js Lambert material (which supplies light and shadow).
-export function material(opts, { vertexHead = '', vertex = '', world = '', after = '', head = '', cut = '', colour = '', bump = '', plain = false } = {}) {
+export function material(
+  opts,
+  { vertexHead = '', vertex = '', world = '', after = '', head = '', cut = '', colour = '', bump = '', plain = false } = {},
+) {
   const m = new THREE.MeshLambertMaterial(opts);
   const patch = (s, depth) => {
     Object.assign(s.uniforms, U, m.userData.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}\nvarying vec3 vW;\n${vertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${depth ? vertex : vertex.replace('/*part*/', PART)}`)
-      .replace('#include <project_vertex>', `${depth ? '' : world}\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;\n#include <project_vertex>`)
+      .replace(
+        '#include <project_vertex>',
+        `${depth ? '' : world}\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;\n#include <project_vertex>`,
+      )
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n${after}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}\nvarying vec3 vW;\n${depth && !cut ? '' : head}`);
-    if (depth) { if (cut) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', cut); }
-    else s.fragmentShader = s.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${plain ? '' : 'if (vW.y > uCut + .02) discard; if (uOpen > 0. && windowed(vW)) discard;'}\n${cut}\n${colour}`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump}`)
-      .replace('#include <opaque_fragment>', `${plain ? '' : 'outgoingLight = nightly(weather(outgoingLight, vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>\n${COMMON}\nvarying vec3 vW;\n${depth && !cut ? '' : head}`,
+    );
+    if (depth) {
+      if (cut) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', cut);
+    } else
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>\n${plain ? '' : 'if (vW.y > uCut + .02) discard; if (uOpen > 0. && windowed(vW)) discard;'}\n${cut}\n${colour}`,
+        )
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${bump}`)
+        .replace(
+          '#include <opaque_fragment>',
+          `${plain ? '' : 'outgoingLight = nightly(weather(outgoingLight, vW), vW, max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 2.5);'}\n#include <opaque_fragment>`,
+        );
   };
-  m.onBeforeCompile = s => patch(s, false);
+  m.onBeforeCompile = (s) => patch(s, false);
   m.customProgramCacheKey = () => vertexHead + vertex + world + after + cut + colour + bump + plain;
   if (vertex || cut) {
-    m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: opts.map || null, alphaTest: opts.alphaTest || 0, side: THREE.DoubleSide });
-    m.userData.depth.onBeforeCompile = s => patch(s, true);
+    m.userData.depth = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: opts.map || null,
+      alphaTest: opts.alphaTest || 0,
+      side: THREE.DoubleSide,
+    });
+    m.userData.depth.onBeforeCompile = (s) => patch(s, true);
     m.userData.depth.customProgramCacheKey = () => 'd' + vertexHead + vertex + cut;
   }
   return m;
 }
 
-const v3 = hex => { const c = col(hex); return `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`; };
-const GRAIN = 20;   // ground texture dots per unit
+const v3 = (hex) => {
+  const c = col(hex);
+  return `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
+};
+const GRAIN = 20; // ground texture dots per unit
 
 // Rock: each block has its own tilt and tone, cracks fade in and out. Expects N and along (distance along the wall); gives rt (tone) and tilt.
 const ROCK = `
@@ -143,12 +270,15 @@ const ROCK = `
     float rt = .5 + (pl.z - .5) * .26 + (ps.z - .5) * .16 + (rough - .5) * .22 + (grainy - .5) * .12 - crack * .36 - shelf * .26 - nick * .15;
     vec2 tilt = vec2(pl.z - .5, pl.w - .35) * 1.5 + vec2(ps.z - .5, ps.w - .5) * .5;`;
 
-export const terrainMaterial = () => material({}, {
-  vertexHead: 'attribute vec2 info; varying vec2 vInfo; varying vec3 vN; varying float vCap;',   // info: height of the cliff top above this point, how open to the sky it is
-  // In the cave the world is sliced at uCut: anything higher is pressed flat into a dark cap.
-  world: 'vN = normal; vInfo = info; vCap = step(uCut, position.y); if (vCap > .5) transformed.y = uCut;',
-  head: `varying vec2 vInfo; varying vec3 vN; varying float vCap; ${SLABS}`,
-  colour: `
+export const terrainMaterial = () =>
+  material(
+    {},
+    {
+      vertexHead: 'attribute vec2 info; varying vec2 vInfo; varying vec3 vN; varying float vCap;', // info: height of the cliff top above this point, how open to the sky it is
+      // In the cave the world is sliced at uCut: anything higher is pressed flat into a dark cap.
+      world: 'vN = normal; vInfo = info; vCap = step(uCut, position.y); if (vCap > .5) transformed.y = uCut;',
+      head: `varying vec2 vInfo; varying vec3 vN; varying float vCap; ${SLABS}`,
+      colour: `
     vec4 f = fieldAt(vW.xz);
     if (vCap < .01 && f.g < 0. && vW.y > 3.08 && vW.y < f.b) discard;   // the cave mouth and the hole in its roof
     if (vCap > .01 && f.g < .24) discard;
@@ -184,15 +314,18 @@ export const terrainMaterial = () => material({}, {
     c = mix(c, shade(6., .72 + t * .25), step(vW.y, -.02) * (1. - lake) * .72);
     c = mix(c, shade(7., .5 + t * .3), step(vW.y, ${(POND.level - 0.08).toFixed(2)}) * lake * .75);
     diffuseColor.rgb = mix(c, ${v3('#0d1120')}, step(.5, vCap));`,
-  bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * hard); }
+      bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * hard); }
     if (vCap > .5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);`,
-});
+    },
+  );
 
 // Loose rock and carved stone. aStone: 0 = natural boulder, 1 = cut stone.
-export const stoneMaterial = (opts = {}) => material(opts, {
-  vertexHead: 'attribute vec2 stone; varying vec2 vStone; varying vec3 vN;', world: 'vN = normalize(mat3(modelMatrix) * normal); vStone = stone;',   // stone: 1 = carved, glow
-  head: `varying vec2 vStone; varying vec3 vN; ${SLABS}`,
-  colour: `
+export const stoneMaterial = (opts = {}) =>
+  material(opts, {
+    vertexHead: 'attribute vec2 stone; varying vec2 vStone; varying vec3 vN;',
+    world: 'vN = normalize(mat3(modelMatrix) * normal); vStone = stone;', // stone: 1 = carved, glow
+    head: `varying vec2 vStone; varying vec3 vN; ${SLABS}`,
+    colour: `
     vec3 N = normalize(vN); float along = mix(vW.x, vW.z, step(abs(N.z), abs(N.x)));
     if (abs(N.y) > .75) along = vW.x + vW.z * .3;
     ${ROCK.replace('vW.y) *', 'mix(vW.y, vW.z, step(.75, abs(N.y)))) *')}
@@ -206,26 +339,37 @@ export const stoneMaterial = (opts = {}) => material(opts, {
     #ifdef USE_COLOR
       diffuseColor.rgb = mix(c, vColor, step(.5, vStone.y));
     #endif`,
-  bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .55 * (1. - vStone.x) * (1. - step(.5, green))); }`,
-});
+    bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .55 * (1. - vStone.x) * (1. - step(.5, green))); }`,
+  });
 
-export const caveMaterial = () => material({ side: THREE.DoubleSide }, {
-  vertexHead: 'varying vec3 vN;', world: 'vN = normal;', head: `varying vec3 vN; ${SLABS}`,
-  colour: `
+export const caveMaterial = () =>
+  material(
+    { side: THREE.DoubleSide },
+    {
+      vertexHead: 'varying vec3 vN;',
+      world: 'vN = normal;',
+      head: `varying vec3 vN; ${SLABS}`,
+      colour: `
     if (fieldAt(vW.xz).r < max(3.03, vW.y)) discard;   // only where there is mountain above
     vec3 N = normalize(vN); float along = mix(vW.x, vW.z, step(abs(N.z), abs(N.x)));
     ${ROCK}
     vec2 q = floor(vW.xz * ${GRAIN}.) / ${GRAIN}.; float wall = step(N.y, .72);
     float ft = .3 + vn(q * .5) * .3 + (vn(q * 1.7) - .5) * .24 + (hash(q * ${GRAIN}.) - .5) * .12 - step(abs(vn(q * .8 + 60.) - .5), .018) * .2;
     diffuseColor.rgb = shade(5., mix(ft, rt + .1, wall));`,
-  bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .8 * wall); }`,
-});
+      bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .8 * wall); }`,
+    },
+  );
 
 // The mine: the same broken rock, a gravel floor, and dark tops so the caves read clearly from above.
 export const mineMaterial = () => {
-  const m = material({ side: THREE.DoubleSide }, {
-    plain: true, vertexHead: 'varying vec3 vN;', world: 'vN = normal;', head: `varying vec3 vN; uniform vec3 uTint; ${SLABS}`,
-    colour: `
+  const m = material(
+    { side: THREE.DoubleSide },
+    {
+      plain: true,
+      vertexHead: 'varying vec3 vN;',
+      world: 'vN = normal;',
+      head: `varying vec3 vN; uniform vec3 uTint; ${SLABS}`,
+      colour: `
       vec3 N = normalize(vN); float along = mix(vW.x, vW.z, step(abs(N.z), abs(N.x)));
       ${ROCK}
       vec2 q = floor(vW.xz * ${GRAIN}.) / ${GRAIN}.; float wall = step(N.y, .74);
@@ -233,21 +377,26 @@ export const mineMaterial = () => {
       vec3 c = shade(5., mix(ft, rt + .22, wall)) * uTint;
       float top = smoothstep(1.45, 1.75, vW.y) * (1. - wall * .6); c = mix(c, vec3(.075, .085, .15) + shade(5., rt) * .13, top);
       diffuseColor.rgb = c;`,
-    bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .7 * wall); }`,
-  });
-  m.userData.uniforms = { uTint: { value: new THREE.Color('#ffffff') } }; return m;
+      bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * .7 * wall); }`,
+    },
+  );
+  m.userData.uniforms = { uTint: { value: new THREE.Color('#ffffff') } };
+  return m;
 };
 
 // ---- Leaves ----
 // Sprites hold a tone (red) and whether to use the plant's second colour (green). The colours come from LEAVES.
 const LEAF_HEAD = 'varying vec4 vTint; varying vec2 vArt; uniform sampler2D uArt;';
 const LEAF_CUT = 'vec4 art = texture2D(uArt, vArt); if (art.a < .5 || vTint.w < .5) discard;';
-const LEAF_COLOUR = 'diffuseColor.rgb = texelFetch(uLeaves, ivec2(int(clamp(floor(art.r * 7. + vTint.z + .5), 0., 7.)), int((art.g > .5 ? vTint.y : vTint.x) + .5)), 0).rgb;';
+const LEAF_COLOUR =
+  'diffuseColor.rgb = texelFetch(uLeaves, ivec2(int(clamp(floor(art.r * 7. + vTint.z + .5), 0., 7.)), int((art.g > .5 ? vTint.y : vTint.x) + .5)), 0).rgb;';
 // Flat pictures that always face the camera. One quad, drawn once per plant part.
-export const cardMaterial = art => {
-  const m = material({ side: THREE.DoubleSide }, {
-    vertexHead: 'attribute vec3 spot; attribute vec4 size, where, tint; attribute vec3 lean; varying vec4 vTint; varying vec2 vArt;',   // size: w, h, base, sway; lean: phase, bends near the player, how far it is pulled towards the camera
-    vertex: `{
+export const cardMaterial = (art) => {
+  const m = material(
+    { side: THREE.DoubleSide },
+    {
+      vertexHead: 'attribute vec3 spot; attribute vec4 size, where, tint; attribute vec3 lean; varying vec4 vTint; varying vec2 vArt;', // size: w, h, base, sway; lean: phase, bends near the player, how far it is pulled towards the camera
+      vertex: `{
       float px = 1. / uPpu, k = size.w > 1.5 ? position.y : 1.;   // grass bends from the root, crowns shift as one
       float gust = smoothstep(.52, .8, vn(spot.xz * .06 - uTime * vec2(.16, .1)));
       float move = size.w > 1.5 ? gust * 2.6 + sin(uTime * .9 + lean.x) * .3 : sin(uTime * .8 + lean.x) * size.w;
@@ -257,31 +406,54 @@ export const cardMaterial = art => {
       if (lean.y > .5) { vec3 b = brushed(spot, 1.25); float r = b.x * uRight.x + b.y * uRight.z;
         transformed += uRight * floor((r < 0. ? -1. : 1.) * b.z * 8. + .5) * px * position.y - uUp * floor(max(0., b.z) * 5. + .5) * px * position.y; }
       /*part*/ vTint = vec4(tint.xyz, step(spot.y, uCut + .3)); vArt = mix(where.xy, where.zw, vec2(position.x + .5, 1. - position.y)); }`,
-    after: '#if defined(USE_SHADOWMAP) || defined(DISTANCE)\nworldPosition = vec4(spot + vec3(0., .25, 0.), 1.);\n#endif',
-    head: LEAF_HEAD, cut: LEAF_CUT, colour: LEAF_COLOUR,
-  });
-  m.userData.uniforms = { uArt: { value: art } }; return m;
+      after: '#if defined(USE_SHADOWMAP) || defined(DISTANCE)\nworldPosition = vec4(spot + vec3(0., .25, 0.), 1.);\n#endif',
+      head: LEAF_HEAD,
+      cut: LEAF_CUT,
+      colour: LEAF_COLOUR,
+    },
+  );
+  m.userData.uniforms = { uArt: { value: art } };
+  return m;
 };
 // Fronds and big leaves: real strips that droop, wearing the same sprites.
-export const frondMaterial = art => {
-  const m = material({ side: THREE.DoubleSide }, {
-    vertexHead: 'attribute vec2 arts; attribute vec4 tint; attribute vec2 rock; varying vec4 vTint; varying vec2 vArt;',   // rock: phase, sway in pixels
-    vertex: 'transformed += uRight * floor(sin(uTime * .8 + rock.x) * rock.y + .5) / uPpu; if (uShake.z > 0. && distance(position.xz, uShake.xy) < uShake.w) transformed += uRight * floor(sin(uTime * 34. + rock.x) * uShake.z * 3. + .5) / uPpu; { vec3 b = brushed(position - vec3(0., .5, 0.), 1.5); transformed += vec3(b.x, -.45 * abs(b.z), b.y) * floor(b.z * 9. + .5) / uPpu; } vTint = vec4(tint.xyz, 1.); vArt = arts;',
-    head: LEAF_HEAD, cut: LEAF_CUT, colour: LEAF_COLOUR + `{ vec3 off = vW - uPlayer - vec3(0., .9, 0.); if (dot(off, cross(uRight, uUp)) > .8 && length(vec2(dot(off, uRight), dot(off, uUp))) + art.r * .5 < 1.45) discard; }`,   // a window round the hero, ragged along the leaflets
-  });
-  m.userData.uniforms = { uArt: { value: art } }; return m;
+export const frondMaterial = (art) => {
+  const m = material(
+    { side: THREE.DoubleSide },
+    {
+      vertexHead: 'attribute vec2 arts; attribute vec4 tint; attribute vec2 rock; varying vec4 vTint; varying vec2 vArt;', // rock: phase, sway in pixels
+      vertex:
+        'transformed += uRight * floor(sin(uTime * .8 + rock.x) * rock.y + .5) / uPpu; if (uShake.z > 0. && distance(position.xz, uShake.xy) < uShake.w) transformed += uRight * floor(sin(uTime * 34. + rock.x) * uShake.z * 3. + .5) / uPpu; { vec3 b = brushed(position - vec3(0., .5, 0.), 1.5); transformed += vec3(b.x, -.45 * abs(b.z), b.y) * floor(b.z * 9. + .5) / uPpu; } vTint = vec4(tint.xyz, 1.); vArt = arts;',
+      head: LEAF_HEAD,
+      cut: LEAF_CUT,
+      colour:
+        LEAF_COLOUR +
+        `{ vec3 off = vW - uPlayer - vec3(0., .9, 0.); if (dot(off, cross(uRight, uUp)) > .8 && length(vec2(dot(off, uRight), dot(off, uUp))) + art.r * .5 < 1.45) discard; }`, // a window round the hero, ragged along the leaflets
+    },
+  );
+  m.userData.uniforms = { uArt: { value: art } };
+  return m;
 };
 // Bark: colours per vertex, broken up by grain. bark: 0 = rough, 1 = palm rings
-export const woodMaterial = () => material({ vertexColors: true, side: THREE.DoubleSide }, {
-  vertexHead: 'attribute vec2 bark; varying vec2 vBark; attribute vec2 rock;', head: 'varying vec2 vBark;', vertex: 'transformed += uRight * floor(sin(uTime * .8 + rock.x) * rock.y + .5) / uPpu; vBark = bark;',
-  colour: `{ float g = vBark.y * ${GRAIN}., line = mix(step(.62, vn(vec2(dot(vW, uRight) * 9., vW.y * 1.6))), step(.7, fract(vBark.y * 3.2)), vBark.x);
+export const woodMaterial = () =>
+  material(
+    { vertexColors: true, side: THREE.DoubleSide },
+    {
+      vertexHead: 'attribute vec2 bark; varying vec2 vBark; attribute vec2 rock;',
+      head: 'varying vec2 vBark;',
+      vertex: 'transformed += uRight * floor(sin(uTime * .8 + rock.x) * rock.y + .5) / uPpu; vBark = bark;',
+      colour: `{ float g = vBark.y * ${GRAIN}., line = mix(step(.62, vn(vec2(dot(vW, uRight) * 9., vW.y * 1.6))), step(.7, fract(vBark.y * 3.2)), vBark.x);
     diffuseColor.rgb *= 1.04 - line * .3 + (hash(floor(vec2(dot(vW, uRight), vW.y) * ${GRAIN}.)) - .5) * .12; }`,
-});
+    },
+  );
 
-export const waterMaterial = () => new THREE.ShaderMaterial({
-  uniforms: U, transparent: true, depthWrite: true, side: THREE.DoubleSide,
-  vertexShader: `${COMMON} attribute vec2 flow; attribute float bank; varying float vBank; varying vec2 vFlow; varying vec3 vW; void main(){ vFlow = flow; vBank = bank; vW = position; if (flow.y < -1.5) vW.y += .05 * sin(uTime * .8) + .02 * sin(uTime * 1.9); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragmentShader: `${COMMON} varying vec3 vW; varying vec2 vFlow; varying float vBank;   // flow: distance downstream, steepness (-1 = lake, -2 = sea). bank: -1 to 1 across the stream
+export const waterMaterial = () =>
+  new THREE.ShaderMaterial({
+    uniforms: U,
+    transparent: true,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+    vertexShader: `${COMMON} attribute vec2 flow; attribute float bank; varying float vBank; varying vec2 vFlow; varying vec3 vW; void main(){ vFlow = flow; vBank = bank; vW = position; if (flow.y < -1.5) vW.y += .05 * sin(uTime * .8) + .02 * sin(uTime * 1.9); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+    fragmentShader: `${COMMON} varying vec3 vW; varying vec2 vFlow; varying float vBank;   // flow: distance downstream, steepness (-1 = lake, -2 = sea). bank: -1 to 1 across the stream
   void main(){
     vec2 q = vW.xz; vec3 c; float a, t = uTime;
     if (vFlow.y >= 0.) {
@@ -331,14 +503,23 @@ export const waterMaterial = () => new THREE.ShaderMaterial({
     }
     gl_FragColor = vec4(nightly(weather(c, vW), vW, 0.), a);
   }`,
-});
+  });
 
 // While the view turns, every pixel lands on a new bit of ground each frame, and fine texture boils like TV static.
 // So a turning frame is drawn with FINE x FINE samples in every pixel, and they are averaged here. Nothing is kept from the last frame: that left smears.
 // calm: 0 = the middle sample alone, exactly the still picture. 1 = the average.
 export function calmPass() {
-  const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
-    uniforms: { tC: { value: null }, tD: { value: null }, size: { value: new THREE.Vector2() }, range: { value: 1 }, calm: { value: 0 }, fine: { value: 1 } },
+  const m = new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tC: { value: null },
+      tD: { value: null },
+      size: { value: new THREE.Vector2() },
+      range: { value: 1 },
+      calm: { value: 0 },
+      fine: { value: 1 },
+    },
     vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `uniform sampler2D tC, tD; uniform vec2 size; uniform float range, calm; uniform int fine;
     ivec2 mid(ivec2 p){ return clamp(p, ivec2(0), ivec2(size) - 1) * fine + fine / 2; }
@@ -348,27 +529,63 @@ export function calmPass() {
       if (calm > .01 && fine > 1) { vec3 all = vec3(0.); for (int x = 0; x < fine; x++) for (int y = 0; y < fine; y++) all += texelFetch(tC, p * fine + ivec2(x, y), 0).rgb; c = mix(c, all / float(fine * fine), calm); }
       float d = D(p), h = D(p + ivec2(1,0)) + D(p - ivec2(1,0)) - 2.*d, v = D(p + ivec2(0,1)) + D(p - ivec2(0,1)) - 2.*d, e = max(h, v);
       gl_FragColor = vec4(e > .7 ? c * mix(vec3(.46,.53,.64), vec3(.62,.68,.76), calm) : e > .13 && e < .55 ? c * (1.12 - .06 * calm) + .015 : c, 1.);
-    }` });
-  const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); scene.children[0].frustumCulled = false;
+    }`,
+  });
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m));
+  scene.children[0].frustumCulled = false;
   return { scene, uniforms: m.uniforms };
 }
 
 // Last pass: snap every pixel to the palette, then lay the hero on top.
 // The dot pattern is counted from the world (off), not from the screen: tied to the screen it looked like TV static.
-export const HERO = 128;   // the hero is drawn in a square this many world pixels wide, feet at (HERO / 2, FEET). Each of those is split into fine x fine smaller ones
+export const HERO = 128; // the hero is drawn in a square this many world pixels wide, feet at (HERO / 2, FEET). Each of those is split into fine x fine smaller ones
 export const FEET = 38;
 export function pixelPass() {
-  const S = 28, lut = new Uint8Array(S * S * S * 4), pal = PALETTE.map(h => col(h));
-  for (let b = 0, i = 0; b < S; b++) for (let g = 0; g < S; g++) for (let r = 0; r < S; r++, i += 4) {
-    let best = null, bd = 9; const R = r / (S - 1), G = g / (S - 1), B = b / (S - 1);
-    for (const p of pal) { const dr = p.r - R, dg = p.g - G, db = p.b - B, l = dr * .3 + dg * .59 + db * .11, d = l * l * 1.6 + (dr - l) ** 2 + (db - l) ** 2 + (dg - l) ** 2;   // hue matters more than brightness
-    if (d < bd) { bd = d; best = p; } }
-    lut.set([best.r * 255 + 0.5, best.g * 255 + 0.5, best.b * 255 + 0.5, 255], i);
-  }
+  const S = 28,
+    lut = new Uint8Array(S * S * S * 4),
+    pal = PALETTE.map((h) => col(h));
+  for (let b = 0, i = 0; b < S; b++)
+    for (let g = 0; g < S; g++)
+      for (let r = 0; r < S; r++, i += 4) {
+        let best = null,
+          bd = 9;
+        const R = r / (S - 1),
+          G = g / (S - 1),
+          B = b / (S - 1);
+        for (const p of pal) {
+          const dr = p.r - R,
+            dg = p.g - G,
+            db = p.b - B,
+            l = dr * 0.3 + dg * 0.59 + db * 0.11,
+            d = l * l * 1.6 + (dr - l) ** 2 + (db - l) ** 2 + (dg - l) ** 2; // hue matters more than brightness
+          if (d < bd) {
+            bd = d;
+            best = p;
+          }
+        }
+        lut.set([best.r * 255 + 0.5, best.g * 255 + 0.5, best.b * 255 + 0.5, 255], i);
+      }
   const m = new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false,
-    uniforms: { tC: { value: null }, tD: { value: null }, tH: { value: null }, lut: { value: tex(lut, S, S * S) }, size: { value: new THREE.Vector2() }, range: { value: 1 }, view: { value: new THREE.Vector4() }, off: { value: new THREE.Vector2() },
-      hero: { value: new THREE.Vector4() }, line: { value: new THREE.Vector3() }, fine: { value: 1 }, hurt: { value: 0 }, calm: { value: 0 }, grain: { value: 1 }, shade: { value: new THREE.Vector3(1, 1, 1) } },
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tC: { value: null },
+      tD: { value: null },
+      tH: { value: null },
+      lut: { value: tex(lut, S, S * S) },
+      size: { value: new THREE.Vector2() },
+      range: { value: 1 },
+      view: { value: new THREE.Vector4() },
+      off: { value: new THREE.Vector2() },
+      hero: { value: new THREE.Vector4() },
+      line: { value: new THREE.Vector3() },
+      fine: { value: 1 },
+      hurt: { value: 0 },
+      calm: { value: 0 },
+      grain: { value: 1 },
+      shade: { value: new THREE.Vector3(1, 1, 1) },
+    },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `#define LOOSE .35   // how far the palette is let go while turning
     uniform sampler2D tC, tD, tH, lut; uniform vec2 size, off; uniform float range, hurt, fine, calm; uniform int grain; uniform vec3 shade; uniform vec4 view, hero; uniform vec3 line; varying vec2 vUv;
@@ -400,6 +617,8 @@ export function pixelPass() {
       gl_FragColor = vec4(c, 1.);
     }`,
   });
-  const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); scene.children[0].frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m));
+  scene.children[0].frustumCulled = false;
   return { scene, uniforms: m.uniforms };
 }

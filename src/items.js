@@ -1,6 +1,27 @@
 // Things you can carry, where they lie, the backpack, and what trees and boulders give when hit. Pure rules, no graphics.
 import { ID, HOME } from './isles.js';
-import { SITES, HOUSES, CHESTS, STONES, MOUNTAIN, rng, height, gradient, slope, inland, bare, pathDist, caveS, waterAt, inFalls, boulders, solids, SPAWN, POND, CAVE } from './world.js';
+import {
+  SITES,
+  HOUSES,
+  CHESTS,
+  STONES,
+  MOUNTAIN,
+  rng,
+  height,
+  gradient,
+  slope,
+  inland,
+  bare,
+  pathDist,
+  caveS,
+  waterAt,
+  inFalls,
+  boulders,
+  solids,
+  SPAWN,
+  POND,
+  CAVE,
+} from './world.js';
 import { trees, fruit, solidAt } from './trees.js';
 import { rocks, REACH } from './glow.js';
 
@@ -38,20 +59,83 @@ export const ITEMS = {
   pineapple: { name: 'Pineapple', text: 'Prickly outside, sunshine inside.', food: 40 },
   obsidian: { name: 'Obsidian', text: 'Black glass from the volcano. Sharper than any metal.' },
   bakedyam: { name: 'Baked yam', text: 'Soft, sweet and still very purple.', food: 50 },
-  skewer: { name: 'Fire skewer', text: 'Hot enough to make you run. You move faster for two minutes.', food: 50, effect: { quick: 1.32 }, lasts: 120, does: 'Faster' },
-  curry: { name: 'Coconut curry', text: 'Everything costs half the stamina for three minutes.', food: 80, effect: { thrift: 0.5 }, lasts: 180, does: 'Tireless' },
-  soup: { name: 'Sea soup', text: 'Swim without getting tired for two minutes.', food: 40, effect: { buoyant: 0 }, lasts: 120, does: 'Swim for ever' },
-  glowsoup: { name: 'Glow soup', text: 'You shine in the dark for four minutes.', food: 40, effect: { shine: 17 }, lasts: 240, does: 'Glowing' },
-  salad: { name: 'Fruit salad', text: 'Climbing takes a third less out of you for two minutes.', food: 90, effect: { grip: 0.67 }, lasts: 120, does: 'Strong grip' },
+  skewer: {
+    name: 'Fire skewer',
+    text: 'Hot enough to make you run. You move faster for two minutes.',
+    food: 50,
+    effect: { quick: 1.32 },
+    lasts: 120,
+    does: 'Faster',
+  },
+  curry: {
+    name: 'Coconut curry',
+    text: 'Everything costs half the stamina for three minutes.',
+    food: 80,
+    effect: { thrift: 0.5 },
+    lasts: 180,
+    does: 'Tireless',
+  },
+  soup: {
+    name: 'Sea soup',
+    text: 'Swim without getting tired for two minutes.',
+    food: 40,
+    effect: { buoyant: 0 },
+    lasts: 120,
+    does: 'Swim for ever',
+  },
+  glowsoup: {
+    name: 'Glow soup',
+    text: 'You shine in the dark for four minutes.',
+    food: 40,
+    effect: { shine: 17 },
+    lasts: 240,
+    does: 'Glowing',
+  },
+  salad: {
+    name: 'Fruit salad',
+    text: 'Climbing takes a third less out of you for two minutes.',
+    food: 90,
+    effect: { grip: 0.67 },
+    lasts: 120,
+    does: 'Strong grip',
+  },
   stew: { name: 'Island stew', text: 'Two gold hearts on top of your own, until you lose them.', food: 140, extra: 40 },
   axe: { name: 'Stone axe', text: 'Hit trees with it to get wood.', tool: 'axe', power: 1, uses: 60, mend: 'stone' },
-  pick: { name: 'Stone pick', text: 'Digs rock, coal and copper. Try it on boulders too.', tool: 'pick', power: 1, uses: 60, mend: 'stone' },
+  pick: {
+    name: 'Stone pick',
+    text: 'Digs rock, coal and copper. Try it on boulders too.',
+    tool: 'pick',
+    power: 1,
+    uses: 60,
+    mend: 'stone',
+  },
   copperaxe: { name: 'Copper axe', text: 'Bites twice as deep.', tool: 'axe', power: 2, uses: 200, mend: 'copperbar' },
-  copperpick: { name: 'Copper pick', text: 'Digs twice as fast, and can break iron.', tool: 'pick', power: 2, uses: 200, mend: 'copperbar' },
+  copperpick: {
+    name: 'Copper pick',
+    text: 'Digs twice as fast, and can break iron.',
+    tool: 'pick',
+    power: 2,
+    uses: 200,
+    mend: 'copperbar',
+  },
   ironpick: { name: 'Iron pick', text: 'Goes through anything, even crystal.', tool: 'pick', power: 3, uses: 400, mend: 'ironbar' },
   blackaxe: { name: 'Black axe', text: 'One good swing is usually enough.', tool: 'axe', power: 4, uses: 500, mend: 'obsidian' },
-  emberpick: { name: 'Ember pick', text: 'The edge never quite cools down. Digs through anything in a blink.', tool: 'pick', power: 5, uses: 700, mend: 'obsidian' },
-  rod: { name: 'Fishing rod', text: 'Face some water and click. Click again when the float goes under.', tool: 'rod', power: 1, uses: 80, mend: 'fibre' },
+  emberpick: {
+    name: 'Ember pick',
+    text: 'The edge never quite cools down. Digs through anything in a blink.',
+    tool: 'pick',
+    power: 5,
+    uses: 700,
+    mend: 'obsidian',
+  },
+  rod: {
+    name: 'Fishing rod',
+    text: 'Face some water and click. Click again when the float goes under.',
+    tool: 'rod',
+    power: 1,
+    uses: 80,
+    mend: 'fibre',
+  },
   torch: { name: 'Torch', text: 'Hold it to see further underground.', light: 13 },
   lantern: { name: 'Crystal lantern', text: 'A steady blue light that reaches a long way.', light: 19 },
   bench: { name: 'Workbench', text: 'Put it down on level ground, then press F to use it.', place: true, size: [1.4, 0.75] },
@@ -70,10 +154,39 @@ export const ITEMS = {
   windcharm: { name: 'Wind charm', text: 'Carry it and you can glide nearly three times as far.', charm: { windborne: 0.35 } },
   embercharm: { name: 'Ember charm', text: 'Carry it and neither fire nor lava can hurt you.', charm: { fireproof: true } },
 };
-export const KINDS = Object.keys(ITEMS), SLOTS = 30, MORE = 40, HOT = 10, STACK = 12, GRAB = 1.35;
-export const stackOf = kind => ITEMS[kind].tool || ITEMS[kind].place || ITEMS[kind].light || ITEMS[kind].charm ? 1 : STACK;
-const BACK = { stick: 240, stone: 300, fibre: 200, clay: 300, metal: 900, fruit: 200, shell: 260, pearl: 700, seagrass: 220, pepper: 260, yam: 260, pineapple: 300, obsidian: 300 }, TREE = 240, AWAY = 16, LOOSE = 40;
-const DROPS = { palm: ['coconut', 'fibre'], banana: ['banana', 'fibre'], broad: ['mango', 'stick'], gold: ['stick'], giant: ['stick', 'stick'], fern: ['fibre'] };
+export const KINDS = Object.keys(ITEMS),
+  SLOTS = 30,
+  MORE = 40,
+  HOT = 10,
+  STACK = 12,
+  GRAB = 1.35;
+export const stackOf = (kind) => (ITEMS[kind].tool || ITEMS[kind].place || ITEMS[kind].light || ITEMS[kind].charm ? 1 : STACK);
+const BACK = {
+    stick: 240,
+    stone: 300,
+    fibre: 200,
+    clay: 300,
+    metal: 900,
+    fruit: 200,
+    shell: 260,
+    pearl: 700,
+    seagrass: 220,
+    pepper: 260,
+    yam: 260,
+    pineapple: 300,
+    obsidian: 300,
+  },
+  TREE = 240,
+  AWAY = 16,
+  LOOSE = 40;
+const DROPS = {
+  palm: ['coconut', 'fibre'],
+  banana: ['banana', 'fibre'],
+  broad: ['mango', 'stick'],
+  gold: ['stick'],
+  giant: ['stick', 'stick'],
+  fern: ['fibre'],
+};
 const LOGS = { palm: 2, broad: 3, gold: 2, giant: 5 };
 
 // ---- The backpack: a list of slots, each { kind, n, wear } or null. The first ten are the row on screen. wear: uses left, tools only ----
@@ -81,126 +194,515 @@ export const makePack = (n = SLOTS) => Array(n).fill(null);
 export const count = (pack, kind) => pack.reduce((s, o) => s + (o?.kind === kind ? o.n : 0), 0);
 // Puts in as many as will fit and says how many did.
 export function add(pack, kind, n = 1, wear) {
-  const most = stackOf(kind); let left = n; for (const o of pack) if (o?.kind === kind && left && o.n < most) { const k = Math.min(left, most - o.n); o.n += k; left -= k; }
-  const order = ITEMS[kind].tool || ITEMS[kind].place || ITEMS[kind].food || ITEMS[kind].light ? pack.map((_, i) => i) : [...pack.keys()].slice(HOT).concat([...pack.keys()].slice(0, HOT));   // things you use go to hand first, materials to the back
-  for (const i of order) if (left && !pack[i]) { const k = Math.min(left, most); pack[i] = { kind, n: k }; if (ITEMS[kind].uses) pack[i].wear = wear ?? ITEMS[kind].uses; left -= k; }
+  const most = stackOf(kind);
+  let left = n;
+  for (const o of pack)
+    if (o?.kind === kind && left && o.n < most) {
+      const k = Math.min(left, most - o.n);
+      o.n += k;
+      left -= k;
+    }
+  const order =
+    ITEMS[kind].tool || ITEMS[kind].place || ITEMS[kind].food || ITEMS[kind].light
+      ? pack.map((_, i) => i)
+      : [...pack.keys()].slice(HOT).concat([...pack.keys()].slice(0, HOT)); // things you use go to hand first, materials to the back
+  for (const i of order)
+    if (left && !pack[i]) {
+      const k = Math.min(left, most);
+      pack[i] = { kind, n: k };
+      if (ITEMS[kind].uses) pack[i].wear = wear ?? ITEMS[kind].uses;
+      left -= k;
+    }
   return n - left;
 }
 export const room = (pack, kind) => pack.reduce((s, o) => s + (!o ? stackOf(kind) : o.kind === kind ? stackOf(kind) - o.n : 0), 0);
-export function take(pack, slot, n = 1) { const o = pack[slot]; if (!o) return null; const k = Math.min(n, o.n); o.n -= k; if (!o.n) pack[slot] = null; return { kind: o.kind, n: k, wear: o.wear }; }
+export function take(pack, slot, n = 1) {
+  const o = pack[slot];
+  if (!o) return null;
+  const k = Math.min(n, o.n);
+  o.n -= k;
+  if (!o.n) pack[slot] = null;
+  return { kind: o.kind, n: k, wear: o.wear };
+}
 // Takes n of a kind from wherever they are, last slots first. All or nothing.
-export function spend(pack, kind, n) { if (count(pack, kind) < n) return false; for (let i = pack.length - 1; i >= 0 && n; i--) if (pack[i]?.kind === kind) { const k = Math.min(n, pack[i].n); take(pack, i, k); n -= k; } return true; }
+export function spend(pack, kind, n) {
+  if (count(pack, kind) < n) return false;
+  for (let i = pack.length - 1; i >= 0 && n; i--)
+    if (pack[i]?.kind === kind) {
+      const k = Math.min(n, pack[i].n);
+      take(pack, i, k);
+      n -= k;
+    }
+  return true;
+}
 // Swaps two slots, or tops one up from the other.
-export function swap(pack, a, b, always = false) {   // always: never tops up
-  if (a === b || !(a in pack) || !(b in pack)) return; const A = pack[a], B = pack[b], most = A && stackOf(A.kind);
-  if (!always && A && B && A.kind === B.kind && most > 1 && B.n < most) { const k = Math.min(A.n, most - B.n); B.n += k; A.n -= k; if (!A.n) pack[a] = null; } else { pack[a] = B; pack[b] = A; }
+export function swap(pack, a, b, always = false) {
+  // always: never tops up
+  if (a === b || !(a in pack) || !(b in pack)) return;
+  const A = pack[a],
+    B = pack[b],
+    most = A && stackOf(A.kind);
+  if (!always && A && B && A.kind === B.kind && most > 1 && B.n < most) {
+    const k = Math.min(A.n, most - B.n);
+    B.n += k;
+    A.n -= k;
+    if (!A.n) pack[a] = null;
+  } else {
+    pack[a] = B;
+    pack[b] = A;
+  }
 }
 // One click on a slot with the pointer, c.o being the pile it carries. half: a right-click, which takes half or puts down one.
 export function clickSlot(c, bag, i, half) {
-  const o = bag[i], h = c.o; if (!h) { if (!o) return; const n = half ? Math.ceil(o.n / 2) : o.n; c.o = { ...o, n }; if (n === o.n) bag[i] = null; else o.n -= n; return; }
-  const n = half ? 1 : h.n; if (!o) { const k = Math.min(n, stackOf(h.kind)); bag[i] = { ...h, n: k }; h.n -= k; } else if (o.kind === h.kind && stackOf(o.kind) > 1) { const k = Math.min(n, stackOf(o.kind) - o.n); o.n += k; h.n -= k; } else { bag[i] = h; c.o = o; return; }
+  const o = bag[i],
+    h = c.o;
+  if (!h) {
+    if (!o) return;
+    const n = half ? Math.ceil(o.n / 2) : o.n;
+    c.o = { ...o, n };
+    if (n === o.n) bag[i] = null;
+    else o.n -= n;
+    return;
+  }
+  const n = half ? 1 : h.n;
+  if (!o) {
+    const k = Math.min(n, stackOf(h.kind));
+    bag[i] = { ...h, n: k };
+    h.n -= k;
+  } else if (o.kind === h.kind && stackOf(o.kind) > 1) {
+    const k = Math.min(n, stackOf(o.kind) - o.n);
+    o.n += k;
+    h.n -= k;
+  } else {
+    bag[i] = h;
+    c.o = o;
+    return;
+  }
   if (!h.n) c.o = null;
 }
 // Sends a pile to other places: each [bag, from, to]. Tops up piles of the same thing first, then fills gaps. What will not fit stays.
 export function sendSlot(bag, i, places) {
-  const o = bag[i]; if (!o) return 0; const most = stackOf(o.kind); let left = o.n; const at = places.flatMap(([b, lo, hi]) => Array.from({ length: hi - lo }, (_, k) => [b, lo + k]));
-  for (const [b, k] of at) { const q = b[k]; if (left && q && q !== o && q.kind === o.kind && q.n < most) { const n = Math.min(left, most - q.n); q.n += n; left -= n; } } for (const [b, k] of at) if (left && !b[k]) { const n = Math.min(left, most); b[k] = { ...o, n }; left -= n; }
-  const gone = o.n - left; if (left) o.n = left; else bag[i] = null; return gone;
+  const o = bag[i];
+  if (!o) return 0;
+  const most = stackOf(o.kind);
+  let left = o.n;
+  const at = places.flatMap(([b, lo, hi]) => Array.from({ length: hi - lo }, (_, k) => [b, lo + k]));
+  for (const [b, k] of at) {
+    const q = b[k];
+    if (left && q && q !== o && q.kind === o.kind && q.n < most) {
+      const n = Math.min(left, most - q.n);
+      q.n += n;
+      left -= n;
+    }
+  }
+  for (const [b, k] of at)
+    if (left && !b[k]) {
+      const n = Math.min(left, most);
+      b[k] = { ...o, n };
+      left -= n;
+    }
+  const gone = o.n - left;
+  if (left) o.n = left;
+  else bag[i] = null;
+  return gone;
 }
-export const held = p => p.pack?.[p.hand || 0] || null;
+export const held = (p) => p.pack?.[p.hand || 0] || null;
 // One use of the tool in hand. A worn-out tool goes blunt; it never breaks.
-export function wearOut(p) { const o = held(p); if (o?.wear > 0 && --o.wear === 0) p.events.push('blunt'); }
-export const force = (o, tool) => { const it = o && ITEMS[o.kind]; return it?.tool === tool ? it.power * (o.wear > 0 ? 1 : 0.5) : 0; };
+export function wearOut(p) {
+  const o = held(p);
+  if (o?.wear > 0 && --o.wear === 0) p.events.push('blunt');
+}
+export const force = (o, tool) => {
+  const it = o && ITEMS[o.kind];
+  return it?.tool === tool ? it.power * (o.wear > 0 ? 1 : 0.5) : 0;
+};
 
 // ---- Where things lie ----
 // kind, x, z, y, turn; gone: seconds until it grows back, 0 = there now. Fruit keeps its own list in trees.js.
-export const finds = [], loose = [];   // loose: dropped or knocked down. { kind, x, z, y, vx, vy, vz, age }
+export const finds = [],
+  loose = []; // loose: dropped or knocked down. { kind, x, z, y, vx, vy, vz, age }
 (function scatter() {
-  const r = rng(977), free = (x, z, d, justRoom) => !solidAt(x, z, d) && boulders.every(b => hyp(b.x - x, b.z - z) > b.r + d) && solids.every(b => hyp(b.x - x, b.z - z) > b.r + d) && SITES.every(s => hyp(s.x - x, s.z - z) > 3.9 || s.key === 'gate' && hyp(s.x - x, s.z - z) > 2.6) && (justRoom || rocks.every(b => hyp(b.x - x, b.z - z) > REACH + 1.2) && fruit.every(f => hyp(f.x - x, f.z - z) > 1.5) && finds.every(f => hyp(f.x - x, f.z - z) > 2.2) && !inFalls(x, z));
+  const r = rng(977),
+    free = (x, z, d, justRoom) =>
+      !solidAt(x, z, d) &&
+      boulders.every((b) => hyp(b.x - x, b.z - z) > b.r + d) &&
+      solids.every((b) => hyp(b.x - x, b.z - z) > b.r + d) &&
+      SITES.every((s) => hyp(s.x - x, s.z - z) > 3.9 || (s.key === 'gate' && hyp(s.x - x, s.z - z) > 2.6)) &&
+      (justRoom ||
+        (rocks.every((b) => hyp(b.x - x, b.z - z) > REACH + 1.2) &&
+          fruit.every((f) => hyp(f.x - x, f.z - z) > 1.5) &&
+          finds.every((f) => hyp(f.x - x, f.z - z) > 2.2) &&
+          !inFalls(x, z)));
   const put = (kind, x, z, y = height(x, z)) => finds.push({ kind, x, z, y, turn: r() * 6.28, gone: 0 });
   const dry = (x, z) => height(x, z) > Math.max(0.35, waterAt(x, z) + 0.12) && slope(x, z) < 0.42 && !(caveS(x, z) < 1.2 && bare(x, z) < 8);
   // Level, dry room to stand on at least three sides.
-  const roomy = (x, z) => { let ok = 0; for (let a = 0; a < 8; a++) { const X = x + Math.cos(a * 0.785) * 1.05, Z = z + Math.sin(a * 0.785) * 1.05, h = height(X, Z); if (Math.abs(h - height(x, z)) < 0.55 && h > waterAt(X, Z) - 0.5 && free(X, Z, 0.35, true)) ok++; } return ok > 2; };
-  const near = (kind, cx, cz, from, to, n, ok = () => true) => { for (let k = 0, made = 0; k < 6000 && made < n; k++) { const a = r() * 6.283, d = from + r() * (to - from), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) { put(kind, x, z); made++; } } };
+  const roomy = (x, z) => {
+    let ok = 0;
+    for (let a = 0; a < 8; a++) {
+      const X = x + Math.cos(a * 0.785) * 1.05,
+        Z = z + Math.sin(a * 0.785) * 1.05,
+        h = height(X, Z);
+      if (Math.abs(h - height(x, z)) < 0.55 && h > waterAt(X, Z) - 0.5 && free(X, Z, 0.35, true)) ok++;
+    }
+    return ok > 2;
+  };
+  const near = (kind, cx, cz, from, to, n, ok = () => true) => {
+    for (let k = 0, made = 0; k < 6000 && made < n; k++) {
+      const a = r() * 6.283,
+        d = from + r() * (to - from),
+        x = cx + Math.cos(a) * d,
+        z = cz + Math.sin(a) * d;
+      if (dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) {
+        put(kind, x, z);
+        made++;
+      }
+    }
+  };
   // In the shallows, where you can still stand.
-  const wade = (kind, n, least = 0.3) => { for (let k = 0, made = 0; k < 6000 && made < n; k++) { const x = (r() - 0.5) * 150, z = (r() - 0.5) * 150, d = -height(x, z); if (d > least && d < 0.85 && waterAt(x, z) <= 0 && slope(x, z) < 0.3 && free(x, z, 0.4) && [0, 1, 2, 3].filter(a => { const q = -height(x + Math.cos(a * 1.57), z + Math.sin(a * 1.57)); return q > -0.6 && q < 1; }).length > 2) { put(kind, x, z); made++; } } };
-  const inn = least => (x, z) => inland(x, z) > least;
+  const wade = (kind, n, least = 0.3) => {
+    for (let k = 0, made = 0; k < 6000 && made < n; k++) {
+      const x = (r() - 0.5) * 150,
+        z = (r() - 0.5) * 150,
+        d = -height(x, z);
+      if (
+        d > least &&
+        d < 0.85 &&
+        waterAt(x, z) <= 0 &&
+        slope(x, z) < 0.3 &&
+        free(x, z, 0.4) &&
+        [0, 1, 2, 3].filter((a) => {
+          const q = -height(x + Math.cos(a * 1.57), z + Math.sin(a * 1.57));
+          return q > -0.6 && q < 1;
+        }).length > 2
+      ) {
+        put(kind, x, z);
+        made++;
+      }
+    }
+  };
+  const inn = (least) => (x, z) => inland(x, z) > least;
   if (!HOME) {
-    near('stick', 0, 0, 0, 64, 16, inn(3)); near('fibre', 0, 0, 0, 60, ID === 'ring' ? 10 : 16, inn(4)); near('stone', 0, 0, 0, 60, ID === 'ring' ? 8 : 18, inn(6)); wade('seagrass', ID === 'ring' ? 16 : 6);
-    if (ID === 'castle') { for (const [x, z] of HOUSES) { near('yam', x, z, 3.6, 7, 2); } near('yam', 30, 6, 0, 22, 5); near('pineapple', 10, 30, 0, 34, 9, inn(9)); near('pepper', MOUNTAIN.x, MOUNTAIN.z, 10, 26, 6); near('metal', MOUNTAIN.x, MOUNTAIN.z, 2, 9, 3); near('shell', 0, 0, 0, 64, 6, (x, z) => inland(x, z) < 8); }
-    if (ID === 'ring') { near('shell', 0, 0, 0, 66, 20, (x, z) => inland(x, z) < 8); wade('pearl', 7, 0.55); near('pineapple', 0, 0, 20, 60, 4, inn(7)); }
-    if (ID === 'fire') { near('obsidian', MOUNTAIN.x, MOUNTAIN.z, 10, 40, 16, (x, z) => height(x, z) > 5); near('pepper', 0, 0, 0, 58, 12, inn(9)); near('metal', -10, 32, 2, 7, 3); near('shell', 0, 0, 0, 64, 5, (x, z) => inland(x, z) < 8); }
+    near('stick', 0, 0, 0, 64, 16, inn(3));
+    near('fibre', 0, 0, 0, 60, ID === 'ring' ? 10 : 16, inn(4));
+    near('stone', 0, 0, 0, 60, ID === 'ring' ? 8 : 18, inn(6));
+    wade('seagrass', ID === 'ring' ? 16 : 6);
+    if (ID === 'castle') {
+      for (const [x, z] of HOUSES) {
+        near('yam', x, z, 3.6, 7, 2);
+      }
+      near('yam', 30, 6, 0, 22, 5);
+      near('pineapple', 10, 30, 0, 34, 9, inn(9));
+      near('pepper', MOUNTAIN.x, MOUNTAIN.z, 10, 26, 6);
+      near('metal', MOUNTAIN.x, MOUNTAIN.z, 2, 9, 3);
+      near('shell', 0, 0, 0, 64, 6, (x, z) => inland(x, z) < 8);
+    }
+    if (ID === 'ring') {
+      near('shell', 0, 0, 0, 66, 20, (x, z) => inland(x, z) < 8);
+      wade('pearl', 7, 0.55);
+      near('pineapple', 0, 0, 20, 60, 4, inn(7));
+    }
+    if (ID === 'fire') {
+      near('obsidian', MOUNTAIN.x, MOUNTAIN.z, 10, 40, 16, (x, z) => height(x, z) > 5);
+      near('pepper', 0, 0, 0, 58, 12, inn(9));
+      near('metal', -10, 32, 2, 7, 3);
+      near('shell', 0, 0, 0, 64, 5, (x, z) => inland(x, z) < 8);
+    }
     return;
   }
   // Plenty by the camp, so the first minute teaches itself.
-  near('stick', SPAWN.x, SPAWN.z, 3, 10, 5); near('stone', SPAWN.x, SPAWN.z, 4, 11, 4); near('fibre', SPAWN.x, SPAWN.z, 6, 14, 4, (x, z) => inland(x, z) > 9);
-  near('stick', 0, 0, 0, 64, 9, (x, z) => { const c = inland(x, z); return c > 3.5 && c < 9; });                        // washed up on the sand
-  const wood = trees.filter(t => t.kind !== 'fern' && t.kind !== 'palm'); for (let k = 0, made = 0; k < 400 && made < 16; k++) { const t = wood[r() * wood.length | 0], a = r() * 6.283, d = t.r + 0.9 + r() * 1.3, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; if (dry(x, z) && free(x, z, 0.35) && roomy(x, z)) { put('stick', x, z); made++; } }
-  near('stone', 0, 0, 0, 62, 18, (x, z) => { const [a, b] = gradient(x, z, bare, 3); return hyp(a, b) > 0.35 || r() < 0.06; });   // at the foot of cliffs, mostly
+  near('stick', SPAWN.x, SPAWN.z, 3, 10, 5);
+  near('stone', SPAWN.x, SPAWN.z, 4, 11, 4);
+  near('fibre', SPAWN.x, SPAWN.z, 6, 14, 4, (x, z) => inland(x, z) > 9);
+  near('stick', 0, 0, 0, 64, 9, (x, z) => {
+    const c = inland(x, z);
+    return c > 3.5 && c < 9;
+  }); // washed up on the sand
+  const wood = trees.filter((t) => t.kind !== 'fern' && t.kind !== 'palm');
+  for (let k = 0, made = 0; k < 400 && made < 16; k++) {
+    const t = wood[(r() * wood.length) | 0],
+      a = r() * 6.283,
+      d = t.r + 0.9 + r() * 1.3,
+      x = t.x + Math.cos(a) * d,
+      z = t.z + Math.sin(a) * d;
+    if (dry(x, z) && free(x, z, 0.35) && roomy(x, z)) {
+      put('stick', x, z);
+      made++;
+    }
+  }
+  near('stone', 0, 0, 0, 62, 18, (x, z) => {
+    const [a, b] = gradient(x, z, bare, 3);
+    return hyp(a, b) > 0.35 || r() < 0.06;
+  }); // at the foot of cliffs, mostly
   near('fibre', 0, 0, 0, 58, 18, (x, z) => inland(x, z) > 11 && pathDist(x, z) > 1.4);
   near('clay', POND.x, POND.z, POND.r - 0.4, POND.r + 2.4, 9, (x, z) => height(x, z) < POND.level + 0.9);
-  near('metal', 55.4, 19.6, 1.8, 6, 3); near('metal', SPAWN.x + 7.6, SPAWN.z + 0.6, 0.9, 3, 1);
-  for (const [x, z] of [[-17.6, -9.4], [-10.4, -5.6]]) put('metal', x, z, CAVE.floor);
-  wade('seagrass', 8); near('shell', 0, 0, 0, 64, 8, (x, z) => inland(x, z) < 8);
+  near('metal', 55.4, 19.6, 1.8, 6, 3);
+  near('metal', SPAWN.x + 7.6, SPAWN.z + 0.6, 0.9, 3, 1);
+  for (const [x, z] of [
+    [-17.6, -9.4],
+    [-10.4, -5.6],
+  ])
+    put('metal', x, z, CAVE.floor);
+  wade('seagrass', 8);
+  near('shell', 0, 0, 0, 64, 8, (x, z) => inland(x, z) < 8);
 })();
 
-const here = f => !(f.gone > 0);
+const here = (f) => !(f.gone > 0);
 // The nearest thing within reach, or null: { from: 'finds' | 'fruit' | 'loose', thing, d }
 export function nearest(p, reach = GRAB) {
-  let best = null, near = reach;
-  for (const [from, list] of [['finds', finds], ['fruit', fruit], ['loose', loose]]) for (const thing of list) if ((from === 'loose' ? thing.age > 0.4 : here(thing)) && Math.abs(thing.x - p.x) < near && Math.abs(thing.y - p.y) < 1.3) { const d = hyp(thing.x - p.x, thing.z - p.z); if (d < near) { near = d; best = { from, thing, d }; } }
+  let best = null,
+    near = reach;
+  for (const [from, list] of [
+    ['finds', finds],
+    ['fruit', fruit],
+    ['loose', loose],
+  ])
+    for (const thing of list)
+      if ((from === 'loose' ? thing.age > 0.4 : here(thing)) && Math.abs(thing.x - p.x) < near && Math.abs(thing.y - p.y) < 1.3) {
+        const d = hyp(thing.x - p.x, thing.z - p.z);
+        if (d < near) {
+          near = d;
+          best = { from, thing, d };
+        }
+      }
   return best;
 }
 export function pickUp(p, found) {
-  const { from, thing } = found; if (!add(p.pack, thing.kind, 1, thing.wear)) { p.events.push('full'); return false; }
-  if (from === 'loose') loose.splice(loose.indexOf(thing), 1); else if (from === 'fruit') { thing.gone = BACK.fruit; p.eaten.push(thing); p.eaten.sort((a, b) => a.gone - b.gone); } else thing.gone = BACK[thing.kind];
-  p.picked = 0; p.face = Math.atan2(thing.x - p.x, thing.z - p.z); gain(p, thing.kind, thing.x, thing.y, thing.z); return true;
+  const { from, thing } = found;
+  if (!add(p.pack, thing.kind, 1, thing.wear)) {
+    p.events.push('full');
+    return false;
+  }
+  if (from === 'loose') loose.splice(loose.indexOf(thing), 1);
+  else if (from === 'fruit') {
+    thing.gone = BACK.fruit;
+    p.eaten.push(thing);
+    p.eaten.sort((a, b) => a.gone - b.gone);
+  } else thing.gone = BACK[thing.kind];
+  p.picked = 0;
+  p.face = Math.atan2(thing.x - p.x, thing.z - p.z);
+  gain(p, thing.kind, thing.x, thing.y, thing.z);
+  return true;
 }
-export function gain(p, kind, x, y, z) { p.events.push('got:' + kind); (p.gains ||= []).push({ kind, x, y, z }); }
-export function toss(kind, x, y, z, vx, vy, vz, wear) { loose.push({ kind, x, y, z, vx, vy, vz, wear, age: 0, turn: x * 7 }); if (loose.length > LOOSE) loose.splice(Math.max(0, loose.findIndex(o => !ITEMS[o.kind].uses && !ITEMS[o.kind].place)), 1); }   // when there is too much about, the oldest bit of clutter goes, never a tool
+export function gain(p, kind, x, y, z) {
+  p.events.push('got:' + kind);
+  (p.gains ||= []).push({ kind, x, y, z });
+}
+export function toss(kind, x, y, z, vx, vy, vz, wear) {
+  loose.push({ kind, x, y, z, vx, vy, vz, wear, age: 0, turn: x * 7 });
+  if (loose.length > LOOSE)
+    loose.splice(
+      Math.max(
+        0,
+        loose.findIndex((o) => !ITEMS[o.kind].uses && !ITEMS[o.kind].place),
+      ),
+      1,
+    );
+} // when there is too much about, the oldest bit of clutter goes, never a tool
 // Puts a pile down in front of you.
-export function throwDown(p, got) { const s = Math.sin(p.face), c = Math.cos(p.face); for (let k = 0; k < got.n; k++) { const side = (k % 5 - 2) * 0.35 * (got.n > 1); toss(got.kind, p.x + s * 0.4, p.y + 0.8, p.z + c * 0.4, s * (1.6 + (k / 5 | 0) * 0.6) + c * side, 2, c * (1.6 + (k / 5 | 0) * 0.6) - s * side, got.wear); } p.events.push('put'); return true; }
-export function drop(p, slot, n = 1) { const got = take(p.pack, slot, n); return got ? throwDown(p, got) : false; }
+export function throwDown(p, got) {
+  const s = Math.sin(p.face),
+    c = Math.cos(p.face);
+  for (let k = 0; k < got.n; k++) {
+    const side = ((k % 5) - 2) * 0.35 * (got.n > 1);
+    toss(
+      got.kind,
+      p.x + s * 0.4,
+      p.y + 0.8,
+      p.z + c * 0.4,
+      s * (1.6 + ((k / 5) | 0) * 0.6) + c * side,
+      2,
+      c * (1.6 + ((k / 5) | 0) * 0.6) - s * side,
+      got.wear,
+    );
+  }
+  p.events.push('put');
+  return true;
+}
+export function drop(p, slot, n = 1) {
+  const got = take(p.pack, slot, n);
+  return got ? throwDown(p, got) : false;
+}
 // Eats one. Never wastes food on a full set of hearts.
 export function eat(p, slot, bag = p.pack) {
-  const food = ITEMS[bag[slot]?.kind]?.food; if (!food) return false; if (p.health >= p.max && !ITEMS[bag[slot].kind].effect && !(ITEMS[bag[slot].kind].extra > (p.extra || 0))) { p.events.push('hearty'); return false; }
-  const it = ITEMS[bag[slot].kind]; take(bag, slot); p.health = Math.min(p.max, p.health + food); if (it.extra) p.extra = it.extra; p.events.push('ate'); if (it.effect) { p.buff = { kind: KINDS.find(k => ITEMS[k] === it), left: it.lasts }; p.events.push('buff'); } return true;
+  const food = ITEMS[bag[slot]?.kind]?.food;
+  if (!food) return false;
+  if (p.health >= p.max && !ITEMS[bag[slot].kind].effect && !(ITEMS[bag[slot].kind].extra > (p.extra || 0))) {
+    p.events.push('hearty');
+    return false;
+  }
+  const it = ITEMS[bag[slot].kind];
+  take(bag, slot);
+  p.health = Math.min(p.max, p.health + food);
+  if (it.extra) p.extra = it.extra;
+  p.events.push('ate');
+  if (it.effect) {
+    p.buff = { kind: KINDS.find((k) => ITEMS[k] === it), left: it.lasts };
+    p.events.push('buff');
+  }
+  return true;
 }
 
 // Effects that do not come from food.
-export const EXTRA = { rested: { name: 'Well rested', effect: { thrift: 0.6 }, lasts: 360, does: 'Well rested', text: 'You slept well. Everything is less tiring for six minutes.' } };
+export const EXTRA = {
+  rested: {
+    name: 'Well rested',
+    effect: { thrift: 0.6 },
+    lasts: 360,
+    does: 'Well rested',
+    text: 'You slept well. Everything is less tiring for six minutes.',
+  },
+};
 // Charms he carries and the last dish he ate, turned into the numbers player.js uses.
 export function boons(p, dt) {
-  if (p.buff && (p.buff.left -= dt) <= 0) { p.buff = null; p.events.push('faded'); }
-  let quick = 1, thrift = 1, buoyant = 1, windborne = 1, shine = 0, grip = 1, fireproof = false; const use = e => { quick *= e.quick ?? 1; thrift *= e.thrift ?? 1; buoyant *= e.buoyant ?? 1; windborne *= e.windborne ?? 1; grip *= e.grip ?? 1; shine = Math.max(shine, e.shine ?? 0); fireproof ||= !!e.fireproof; };
-  const seen = new Set(); for (const o of [...p.pack, ...(p.off || [])]) { const c = o && ITEMS[o.kind].charm; if (c && !seen.has(o.kind)) { seen.add(o.kind); use(c); } } if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
+  if (p.buff && (p.buff.left -= dt) <= 0) {
+    p.buff = null;
+    p.events.push('faded');
+  }
+  let quick = 1,
+    thrift = 1,
+    buoyant = 1,
+    windborne = 1,
+    shine = 0,
+    grip = 1,
+    fireproof = false;
+  const use = (e) => {
+    quick *= e.quick ?? 1;
+    thrift *= e.thrift ?? 1;
+    buoyant *= e.buoyant ?? 1;
+    windborne *= e.windborne ?? 1;
+    grip *= e.grip ?? 1;
+    shine = Math.max(shine, e.shine ?? 0);
+    fireproof ||= !!e.fireproof;
+  };
+  const seen = new Set();
+  for (const o of [...p.pack, ...(p.off || [])]) {
+    const c = o && ITEMS[o.kind].charm;
+    if (c && !seen.has(o.kind)) {
+      seen.add(o.kind);
+      use(c);
+    }
+  }
+  if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
   Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, fireproof });
 }
 
 // F picks up. Held down, it keeps picking up.
 export function stepPick(p, input, dt) {
-  p.pack ??= makePack(); p.picked = (p.picked ?? 9) + dt; p.full = Math.max(0, (p.full || 0) - dt);
+  p.pack ??= makePack();
+  p.picked = (p.picked ?? 9) + dt;
+  p.full = Math.max(0, (p.full || 0) - dt);
   grow(p, dt);
   for (const o of loose) {
-    o.age += dt; if (o.still) continue; o.vy -= 20 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-    const g = height(o.x, o.z) + 0.02; if (o.y < g) { o.y = g; if (o.vy < -2.5) { o.vy *= -0.3; o.vx *= 0.5; o.vz *= 0.5; } else { o.still = true; const w = waterAt(o.x, o.z); if (g < w - 0.5) { o.x = p.safe.x; o.z = p.safe.z; o.y = height(o.x, o.z); } } }   // things that roll into deep water wash back
+    o.age += dt;
+    if (o.still) continue;
+    o.vy -= 20 * dt;
+    o.x += o.vx * dt;
+    o.y += o.vy * dt;
+    o.z += o.vz * dt;
+    const g = height(o.x, o.z) + 0.02;
+    if (o.y < g) {
+      o.y = g;
+      if (o.vy < -2.5) {
+        o.vy *= -0.3;
+        o.vx *= 0.5;
+        o.vz *= 0.5;
+      } else {
+        o.still = true;
+        const w = waterAt(o.x, o.z);
+        if (g < w - 0.5) {
+          o.x = p.safe.x;
+          o.z = p.safe.z;
+          o.y = height(o.x, o.z);
+        }
+      }
+    } // things that roll into deep water wash back
   }
-  if ((input.pick || input.pickHeld && p.picked > 0.3) && p.mode === 'ground' && p.picked > 0.18 && !(p.full > 0)) { const found = nearest(p); if (found && !pickUp(p, found)) p.full = 0.8; }
+  if ((input.pick || (input.pickHeld && p.picked > 0.3)) && p.mode === 'ground' && p.picked > 0.18 && !(p.full > 0)) {
+    const found = nearest(p);
+    if (found && !pickUp(p, found)) p.full = 0.8;
+  }
 }
 // Everything on the island grows back, even while you are down the mine.
 export function grow(p, dt, away = false) {
-  for (const f of finds) if (f.gone > 0 && (f.gone > dt || away || hyp(f.x - p.x, f.z - p.z) > AWAY)) f.gone = Math.max(0, f.gone - dt);   // never pops up right beside you
-  for (const list of [trees, boulders]) for (const t of list) { if (t.rest > 0) t.rest = Math.max(0, t.rest - dt); if (t.logs > 0) t.logs = Math.max(0, t.logs - dt); }
+  for (const f of finds) if (f.gone > 0 && (f.gone > dt || away || hyp(f.x - p.x, f.z - p.z) > AWAY)) f.gone = Math.max(0, f.gone - dt); // never pops up right beside you
+  for (const list of [trees, boulders])
+    for (const t of list) {
+      if (t.rest > 0) t.rest = Math.max(0, t.rest - dt);
+      if (t.logs > 0) t.logs = Math.max(0, t.logs - dt);
+    }
 }
 // Runs after the swing: a swing that met nothing else may have met a tree or a boulder.
 export function stepStrike(p) {
-  const i = p.events.lastIndexOf('swish'); if (i < 0) return; const tool = held(p), chop = force(tool, 'axe'), dig = force(tool, 'pick');
-  let best = null, near = 1.9, stone = false;
-  for (const [list, isStone] of [[trees, false], [boulders, true]]) for (const t of list) { const dx = t.x - p.x, dz = t.z - p.z, d = hyp(dx, dz) - t.r; if (d < near && Math.abs(t.y - p.y) < 1.6 && dx * Math.sin(p.face) + dz * Math.cos(p.face) > 0.35 * hyp(dx, dz)) { near = d; best = t; stone = isStone; } }
-  if (!best) return; p.struck = best;
-  const fall = list => { list.forEach((kind, k) => { const a = Math.atan2(p.z - best.z, p.x - best.x) + (k - (list.length - 1) / 2) * (list.length > 3 ? 0.55 : 0.9), d = best.r + 0.5; toss(kind, best.x + Math.cos(a) * d, best.y + (stone ? 0.8 : Math.min(best.h, 3.2)), best.z + Math.sin(a) * d, Math.cos(a) * 1.1, 0.5, Math.sin(a) * 1.1); }); p.events.push('dropped'); };
-  if (stone) { p.events[i] = dig ? 'dig' : 'clink'; if (!dig) return; best.cracks = (best.cracks || 0) + dig; if (best.cracks < 3) return; best.cracks = 0; if (best.rest > 0) { p.events.push('bare'); return; } best.rest = 300; wearOut(p); fall(['stone', 'stone', 'stone']); return; }
-  p.events[i] = chop ? 'chop' : 'whack'; best.hits = (best.hits || 0) + 1;
-  if (chop && LOGS[best.kind]) { best.cuts = (best.cuts || 0) + chop; if (best.cuts >= 4) { best.cuts = 0; if (best.logs > 0) p.events.push('bare'); else { best.logs = TREE; wearOut(p); fall(Array(LOGS[best.kind]).fill('wood')); } } }
-  if (best.hits % 3 || best.rest > 0) return; best.rest = TREE; fall(DROPS[best.kind] || ['stick']);
+  const i = p.events.lastIndexOf('swish');
+  if (i < 0) return;
+  const tool = held(p),
+    chop = force(tool, 'axe'),
+    dig = force(tool, 'pick');
+  let best = null,
+    near = 1.9,
+    stone = false;
+  for (const [list, isStone] of [
+    [trees, false],
+    [boulders, true],
+  ])
+    for (const t of list) {
+      const dx = t.x - p.x,
+        dz = t.z - p.z,
+        d = hyp(dx, dz) - t.r;
+      if (d < near && Math.abs(t.y - p.y) < 1.6 && dx * Math.sin(p.face) + dz * Math.cos(p.face) > 0.35 * hyp(dx, dz)) {
+        near = d;
+        best = t;
+        stone = isStone;
+      }
+    }
+  if (!best) return;
+  p.struck = best;
+  const fall = (list) => {
+    list.forEach((kind, k) => {
+      const a = Math.atan2(p.z - best.z, p.x - best.x) + (k - (list.length - 1) / 2) * (list.length > 3 ? 0.55 : 0.9),
+        d = best.r + 0.5;
+      toss(
+        kind,
+        best.x + Math.cos(a) * d,
+        best.y + (stone ? 0.8 : Math.min(best.h, 3.2)),
+        best.z + Math.sin(a) * d,
+        Math.cos(a) * 1.1,
+        0.5,
+        Math.sin(a) * 1.1,
+      );
+    });
+    p.events.push('dropped');
+  };
+  if (stone) {
+    p.events[i] = dig ? 'dig' : 'clink';
+    if (!dig) return;
+    best.cracks = (best.cracks || 0) + dig;
+    if (best.cracks < 3) return;
+    best.cracks = 0;
+    if (best.rest > 0) {
+      p.events.push('bare');
+      return;
+    }
+    best.rest = 300;
+    wearOut(p);
+    fall(['stone', 'stone', 'stone']);
+    return;
+  }
+  p.events[i] = chop ? 'chop' : 'whack';
+  best.hits = (best.hits || 0) + 1;
+  if (chop && LOGS[best.kind]) {
+    best.cuts = (best.cuts || 0) + chop;
+    if (best.cuts >= 4) {
+      best.cuts = 0;
+      if (best.logs > 0) p.events.push('bare');
+      else {
+        best.logs = TREE;
+        wearOut(p);
+        fall(Array(LOGS[best.kind]).fill('wood'));
+      }
+    }
+  }
+  if (best.hits % 3 || best.rest > 0) return;
+  best.rest = TREE;
+  fall(DROPS[best.kind] || ['stick']);
 }

@@ -1,7 +1,11 @@
 // The island's shape: smooth rolling ground, cliffs, a cave and a stream. No graphics in here, so Node can test it.
 // Every island has its own shape(). Things an island does not have are put far out at sea (FAR), so no other file needs to ask.
 import { ID, HOME, LAVA } from './isles.js';
-export const SIZE = 176, HALF = SIZE / 2, RES = 2, GN = SIZE * RES + 1, SEA = 0;
+export const SIZE = 176,
+  HALF = SIZE / 2,
+  RES = 2,
+  GN = SIZE * RES + 1,
+  SEA = 0;
 
 export function rng(seed) {
   return () => {
@@ -17,20 +21,32 @@ const hash = (x, z) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 export function noise(x, z) {
-  const i = Math.floor(x), j = Math.floor(z);
-  let u = x - i, v = z - j;
-  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
-  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  const i = Math.floor(x),
+    j = Math.floor(z);
+  let u = x - i,
+    v = z - j;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  const a = hash(i, j),
+    b = hash(i + 1, j),
+    c = hash(i, j + 1),
+    d = hash(i + 1, j + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 export const fbm = (x, z) => noise(x, z) * 0.6 + noise(x * 2.1 + 7, z * 2.1 + 3) * 0.28 + noise(x * 4.3 + 1, z * 4.3 + 9) * 0.12;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+export const smooth = (a, b, v) => {
+  v = clamp((v - a) / (b - a), 0, 1);
+  return v * v * (3 - 2 * v);
+};
 
 function polyDist(pts, x, z) {
   let best = 1e9;
   for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], dx = bx - ax, dz = bz - az;
+    const [ax, az] = pts[i - 1],
+      [bx, bz] = pts[i],
+      dx = bx - ax,
+      dz = bz - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }
@@ -43,39 +59,127 @@ export const SPAWN = { x: 34, z: 36 };
 const FAR = -900;
 export const MOUNTAIN = { home: { x: -18, z: -22 }, castle: { x: -8, z: -10 }, ring: { x: FAR, z: FAR }, fire: { x: -10, z: -10 } }[ID];
 export const CAVE = HOME ? { x: -14, z: -7, rx: 9, rz: 6.5, floor: 3 } : { x: FAR, z: FAR, rx: 1, rz: 1, floor: 3 };
-export const SHAFT = HOME ? { x: -15.4, z: -9.6 } : { x: FAR, z: FAR };   // the hole in the cave floor that leads down the mine
+export const SHAFT = HOME ? { x: -15.4, z: -9.6 } : { x: FAR, z: FAR }; // the hole in the cave floor that leads down the mine
 export const SKYLIGHT = HOME ? { x: -17, z: -7, r: 2.2 } : { x: FAR, z: FAR, r: 2.2 };
-export const POND = HOME ? { x: 24, z: -22, r: 11.5, level: 2.7 } : LAVA ? { x: -10, z: -10, r: 7, level: 17.5 } : { x: FAR, z: FAR, r: 5, level: -50 };   // the jungle lake; on Fire Isle, the lava in the crater
-const TUNNEL = HOME ? [[-7, 20], [-9, 9], [-14, -4]] : [[FAR, FAR], [FAR, FAR + 1]];
+export const POND = HOME
+  ? { x: 24, z: -22, r: 11.5, level: 2.7 }
+  : LAVA
+    ? { x: -10, z: -10, r: 7, level: 17.5 }
+    : { x: FAR, z: FAR, r: 5, level: -50 }; // the jungle lake; on Fire Isle, the lava in the crater
+const TUNNEL = HOME
+  ? [
+      [-7, 20],
+      [-9, 9],
+      [-14, -4],
+    ]
+  : [
+      [FAR, FAR],
+      [FAR, FAR + 1],
+    ];
 const PATHS = {
-  home: [[[36, 38], [27, 29], [15, 27], [3, 25], [-7, 17], [-9.5, 7]], [[15, 27], [20, 12], [19, 0], [21, -9]]],
-  castle: [[[36, 38], [26, 27], [16, 17], [6, 6], [-3, -4], [-8, -10]], [[26, 27], [34, 14], [36, 2]]],
-  ring: [[[36, 38], [38, 24], [46, 8]], [[34, 36], [24, 25], [12, 12], [4, 4]]],
-  fire: [[[36, 38], [30, 24], [18, 20], [12, 8], [3, 4]], [[18, 20], [4, 26], [-10, 30]]],
+  home: [
+    [
+      [36, 38],
+      [27, 29],
+      [15, 27],
+      [3, 25],
+      [-7, 17],
+      [-9.5, 7],
+    ],
+    [
+      [15, 27],
+      [20, 12],
+      [19, 0],
+      [21, -9],
+    ],
+  ],
+  castle: [
+    [
+      [36, 38],
+      [26, 27],
+      [16, 17],
+      [6, 6],
+      [-3, -4],
+      [-8, -10],
+    ],
+    [
+      [26, 27],
+      [34, 14],
+      [36, 2],
+    ],
+  ],
+  ring: [
+    [
+      [36, 38],
+      [38, 24],
+      [46, 8],
+    ],
+    [
+      [34, 36],
+      [24, 25],
+      [12, 12],
+      [4, 4],
+    ],
+  ],
+  fire: [
+    [
+      [36, 38],
+      [30, 24],
+      [18, 20],
+      [12, 8],
+      [3, 4],
+    ],
+    [
+      [18, 20],
+      [4, 26],
+      [-10, 30],
+    ],
+  ],
 }[ID];
 export const pathDist = (x, z) => PATHS.reduce((d, p) => Math.min(d, polyDist(p, x, z)), 1e9);
 export const WRECK = HOME ? { x: 55.4, z: 19.6 } : { x: FAR, z: FAR };
 // Levelled ground for the houses on Castle Isle: x, z, which way they face, how much is left standing (0 to 1).
-export const HOUSES = ID === 'castle' ? [[37, 13, -1.9, 0.9], [44, 5, -2.6, 0.4], [33, 0, 0.6, 1], [40, -7, 2.9, 0.2], [28, 8, 1.2, 0.65]] : [];
+export const HOUSES =
+  ID === 'castle'
+    ? [
+        [37, 13, -1.9, 0.9],
+        [44, 5, -2.6, 0.4],
+        [33, 0, 0.6, 1],
+        [40, -7, 2.9, 0.2],
+        [28, 8, 1.2, 0.65],
+      ]
+    : [];
 // How far inside the coast a point is (negative = out at sea).
-const O = { home: 0, castle: 70, ring: 130, fire: 210 }[ID];   // shifts the noise, so no two coasts are alike
-export const inland = ID === 'ring'
-  ? (x, z) => { const d = Math.hypot(x, z), w = (fbm(x * 0.05 + O, z * 0.05 + 11) - 0.5) * 9, gap = 13 * smooth(0.3, 0.12, Math.min(Math.abs(Math.atan2(z, x) + 1.1), Math.abs(Math.atan2(z, x) - 2.7))); return Math.max(10.5 - Math.abs(d - 49) + w - gap, 9 - d + w * 0.4); }
-  : (x, z) => 62 - Math.hypot(x, z) - (fbm(x * 0.035 + 40 + O, z * 0.035 + 11) - 0.5) * 30;
+const O = { home: 0, castle: 70, ring: 130, fire: 210 }[ID]; // shifts the noise, so no two coasts are alike
+export const inland =
+  ID === 'ring'
+    ? (x, z) => {
+        const d = Math.hypot(x, z),
+          w = (fbm(x * 0.05 + O, z * 0.05 + 11) - 0.5) * 9,
+          gap = 13 * smooth(0.3, 0.12, Math.min(Math.abs(Math.atan2(z, x) + 1.1), Math.abs(Math.atan2(z, x) - 2.7)));
+        return Math.max(10.5 - Math.abs(d - 49) + w - gap, 9 - d + w * 0.4);
+      }
+    : (x, z) => 62 - Math.hypot(x, z) - (fbm(x * 0.035 + 40 + O, z * 0.035 + 11) - 0.5) * 30;
 const pondDist = (x, z) => Math.hypot(x - POND.x, z - POND.z) + (noise(x * 0.35, z * 0.35) - 0.5) * 3;
 
 // ---- The cave: negative inside, positive in solid rock ----
 export function caveS(x, z) {
-  const hall = (Math.hypot((x - CAVE.x) / CAVE.rx, (z - CAVE.z) / CAVE.rz) - 1) * 6.5, tunnel = polyDist(TUNNEL, x, z) - 2.2;
+  const hall = (Math.hypot((x - CAVE.x) / CAVE.rx, (z - CAVE.z) / CAVE.rz) - 1) * 6.5,
+    tunnel = polyDist(TUNNEL, x, z) - 2.2;
   return Math.min(hall, tunnel) + (noise(x * 0.4, z * 0.4) - 0.5) * 0.7;
 }
-export const caveCeil = (x, z) => { const s = caveS(x, z); return s < 0 ? CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4) : -99; };
+export const caveCeil = (x, z) => {
+  const s = caveS(x, z);
+  return s < 0 ? CAVE.floor + 2.1 + Math.min(-s * 1.2, 3.4) : -99;
+};
 
 function homeShape(x, z) {
   const c = inland(x, z);
   // Beach, then a wide shallow lagoon, then the drop-off.
-  let h = c < 0 ? Math.max(-1.3, c * 0.1) - smooth(-12, -27, c) * 4.7
-    : mix(c * 0.13, 1.6 + smooth(12, 21, c) * 1.6, smooth(6, 14, c)) + (fbm(x * 0.055, z * 0.055 + 30) - 0.5) * 3.2 * smooth(12, 26, c);
+  let h =
+    c < 0
+      ? Math.max(-1.3, c * 0.1) - smooth(-12, -27, c) * 4.7
+      : mix(c * 0.13, 1.6 + smooth(12, 21, c) * 1.6, smooth(6, 14, c)) + (fbm(x * 0.055, z * 0.055 + 30) - 0.5) * 3.2 * smooth(12, 26, c);
   h = mix(h, -6, smooth(76, 87, Math.max(Math.abs(x), Math.abs(z))));
   if (c > 8) h = mix(CAVE.floor, h, smooth(11, 16, Math.hypot(x + 7, z - 15)));
   const pd = pondDist(x, z);
@@ -85,30 +189,61 @@ function homeShape(x, z) {
   h = mix(h, 9 + rough, smooth(29.8, 28.2, md));
   h = mix(h, 16 + rough, smooth(19.8, 18.2, md));
   h = mix(h, 24 + rough * 0.3, smooth(10.8, 9.2, md));
-  if (pd < POND.r + 2.6) h = Math.max(h, POND.level + 0.32);   // a bank all the way round
+  if (pd < POND.r + 2.6) h = Math.max(h, POND.level + 0.32); // a bank all the way round
   if (pd < POND.r) h = Math.min(h, POND.level + 0.35 - smooth(0, 5, POND.r - pd) * 3.7);
   return mix(CAVE.floor, h, smooth(SKYLIGHT.r - 0.3, SKYLIGHT.r + 0.7, Math.hypot(x - SKYLIGHT.x, z - SKYLIGHT.z)));
 }
 
 // Beach and shallows, the same on every island.
-const shore = (c, x, z, hills = 3.2) => mix(c < 0 ? Math.max(-1.3, c * 0.1) - smooth(-12, -27, c) * 4.7 : mix(c * 0.13, 1.6 + smooth(12, 21, c) * 1.6, smooth(6, 14, c)) + (fbm(x * 0.055 + O, z * 0.055 + 30) - 0.5) * hills * smooth(12, 26, c), -6, smooth(76, 87, Math.max(Math.abs(x), Math.abs(z))));
+const shore = (c, x, z, hills = 3.2) =>
+  mix(
+    c < 0
+      ? Math.max(-1.3, c * 0.1) - smooth(-12, -27, c) * 4.7
+      : mix(c * 0.13, 1.6 + smooth(12, 21, c) * 1.6, smooth(6, 14, c)) +
+          (fbm(x * 0.055 + O, z * 0.055 + 30) - 0.5) * hills * smooth(12, 26, c),
+    -6,
+    smooth(76, 87, Math.max(Math.abs(x), Math.abs(z))),
+  );
 // Castle Isle: a hill in three stone terraces. Each is edged by a wall you can walk along, open where the path comes through.
-export const TERRACES = [[27, 5.4], [18, 9.6], [9.5, 14]];   // how far out, how high
-export const hillDist = (x, z) => Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) + Math.sin(Math.atan2(z - MOUNTAIN.z, x - MOUNTAIN.x) * 3 + 1) * 1.6 + (fbm(x * 0.05 + O, z * 0.05) - 0.5) * 7;
+export const TERRACES = [
+  [27, 5.4],
+  [18, 9.6],
+  [9.5, 14],
+]; // how far out, how high
+export const hillDist = (x, z) =>
+  Math.hypot(x - MOUNTAIN.x, z - MOUNTAIN.z) +
+  Math.sin(Math.atan2(z - MOUNTAIN.z, x - MOUNTAIN.x) * 3 + 1) * 1.6 +
+  (fbm(x * 0.05 + O, z * 0.05) - 0.5) * 7;
 function castleShape(x, z) {
-  let h = shore(inland(x, z), x, z); for (const [X, Z] of HOUSES) h = mix(2.7, h, smooth(3.4, 6, Math.hypot(x - X, z - Z)));
-  const d = hillDist(x, z), way = smooth(3.2, 1.7, pathDist(x, z));
-  for (const [r, top] of TERRACES) { const sheer = smooth(r + 0.45, r - 0.45, d), ramp = smooth(r + 5.5, r - 3.5, d); h = mix(h, top + (noise(x * 0.2, z * 0.2) - 0.5) * 0.5, mix(sheer, ramp, way)); const wall = smooth(r - 0.1, r - 0.5, d) * smooth(r - 2.1, r - 1.7, d) * (1 - way), gone = smooth(0.62, 0.7, noise(x * 0.13 + r, z * 0.13)); h += wall * 2.1 * (1 - gone); }
+  let h = shore(inland(x, z), x, z);
+  for (const [X, Z] of HOUSES) h = mix(2.7, h, smooth(3.4, 6, Math.hypot(x - X, z - Z)));
+  const d = hillDist(x, z),
+    way = smooth(3.2, 1.7, pathDist(x, z));
+  for (const [r, top] of TERRACES) {
+    const sheer = smooth(r + 0.45, r - 0.45, d),
+      ramp = smooth(r + 5.5, r - 3.5, d);
+    h = mix(h, top + (noise(x * 0.2, z * 0.2) - 0.5) * 0.5, mix(sheer, ramp, way));
+    const wall = smooth(r - 0.1, r - 0.5, d) * smooth(r - 2.1, r - 1.7, d) * (1 - way),
+      gone = smooth(0.62, 0.7, noise(x * 0.13 + r, z * 0.13));
+    h += wall * 2.1 * (1 - gone);
+  }
   return h;
 }
 function ringShape(x, z) {
-  let h = shore(inland(x, z), x, z, 1.2); const bar = polyDist(PATHS[1], x, z); if (bar < 4) h = Math.max(h, mix(-0.22, -1.6, smooth(1.2, 3.4, bar)));   // a sand bar you can wade along to the middle
+  let h = shore(inland(x, z), x, z, 1.2);
+  const bar = polyDist(PATHS[1], x, z);
+  if (bar < 4) h = Math.max(h, mix(-0.22, -1.6, smooth(1.2, 3.4, bar))); // a sand bar you can wade along to the middle
   return h;
 }
 function fireShape(x, z) {
-  let h = shore(inland(x, z), x, z, 2.4); const d = Math.hypot(x - POND.x, z - POND.z) + (fbm(x * 0.09 + O, z * 0.09) - 0.5) * 7, pd = Math.hypot(x - POND.x, z - POND.z) + (noise(x * 0.35, z * 0.35) - 0.5) * 1.6;
-  if (d < 38) h += 29 * Math.pow(1 - Math.max(0, d) / 38, 1.15) * smooth(38, 30, d) + (noise(x * 0.3, z * 0.3) - 0.5) * 1.1 * smooth(38, 28, d);
-  if (pd < POND.r + 4) h = mix(POND.level + 0.4, h, smooth(POND.r + 0.5, POND.r + 4, pd)); if (pd < POND.r + 1.6) h = Math.max(h, POND.level + 0.32); if (pd < POND.r) h = Math.min(h, POND.level + 0.35 - smooth(0, 4, POND.r - pd) * 3);
+  let h = shore(inland(x, z), x, z, 2.4);
+  const d = Math.hypot(x - POND.x, z - POND.z) + (fbm(x * 0.09 + O, z * 0.09) - 0.5) * 7,
+    pd = Math.hypot(x - POND.x, z - POND.z) + (noise(x * 0.35, z * 0.35) - 0.5) * 1.6;
+  if (d < 38)
+    h += 29 * Math.pow(1 - Math.max(0, d) / 38, 1.15) * smooth(38, 30, d) + (noise(x * 0.3, z * 0.3) - 0.5) * 1.1 * smooth(38, 28, d);
+  if (pd < POND.r + 4) h = mix(POND.level + 0.4, h, smooth(POND.r + 0.5, POND.r + 4, pd));
+  if (pd < POND.r + 1.6) h = Math.max(h, POND.level + 0.32);
+  if (pd < POND.r) h = Math.min(h, POND.level + 0.35 - smooth(0, 4, POND.r - pd) * 3);
   return h;
 }
 const shape = { home: homeShape, castle: castleShape, ring: ringShape, fire: fireShape }[ID];
@@ -117,17 +252,27 @@ const shape = { home: homeShape, castle: castleShape, ring: ringShape, fire: fir
 export const boulders = [];
 const grid = new Float32Array(GN * GN);
 export const at = (i, j) => grid[Math.min(GN - 1, Math.max(0, j)) * GN + Math.min(GN - 1, Math.max(0, i))];
-export function bare(x, z) {   // ground without boulders
-  const u = clamp((x + HALF) * RES, 0, GN - 1.001), v = clamp((z + HALF) * RES, 0, GN - 1.001), i = Math.floor(u), j = Math.floor(v), c = j * GN + i;
-  const a = u - i, b = v - j;
+export function bare(x, z) {
+  // ground without boulders
+  const u = clamp((x + HALF) * RES, 0, GN - 1.001),
+    v = clamp((z + HALF) * RES, 0, GN - 1.001),
+    i = Math.floor(u),
+    j = Math.floor(v),
+    c = j * GN + i;
+  const a = u - i,
+    b = v - j;
   return (grid[c] * (1 - a) + grid[c + 1] * a) * (1 - b) + (grid[c + GN] * (1 - a) + grid[c + GN + 1] * a) * b;
 }
 const near = new Map();
-export const dome = (b, d) => d < b.r ? b.h * (1 - (d / b.r) ** 4) : 0;
+export const dome = (b, d) => (d < b.r ? b.h * (1 - (d / b.r) ** 4) : 0);
 export function height(x, z) {
   let h = bare(x, z);
   const list = near.get(Math.floor(x / 4) + ',' + Math.floor(z / 4));
-  if (list) for (const b of list) { const d = Math.hypot(x - b.x, z - b.z); if (d < b.r) h = Math.max(h, b.y + dome(b, d)); }
+  if (list)
+    for (const b of list) {
+      const d = Math.hypot(x - b.x, z - b.z);
+      if (d < b.r) h = Math.max(h, b.y + dome(b, d));
+    }
   return h;
 }
 
@@ -137,83 +282,224 @@ export const stream = [];
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) grid[j * GN + i] = shape(i / RES - HALF, j / RES - HALF);
   let y = 1e9;
   if (!HOME) for (let k = 0; k < 3; k++) stream.push({ x: FAR + k, z: FAR, y: -50 });
-  if (HOME) for (let x = -4; x < POND.x; x += 0.25) {
-    const z = -18.5 + Math.sin(x * 0.45) * 0.9;
-    y = Math.max(POND.level, Math.min(y, bare(x, z) - 0.2));
-    stream.push({ x, z, y });
-    if (y <= POND.level || pondDist(x, z) < POND.r - 1) break;
-  }
+  if (HOME)
+    for (let x = -4; x < POND.x; x += 0.25) {
+      const z = -18.5 + Math.sin(x * 0.45) * 0.9;
+      y = Math.max(POND.level, Math.min(y, bare(x, z) - 0.2));
+      stream.push({ x, z, y });
+      if (y <= POND.level || pondDist(x, z) < POND.r - 1) break;
+    }
   const last = stream[stream.length - 1];
-  if (HOME) for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-    const x = i / RES - HALF, z = j / RES - HALF; if (x < -5.5 || x > last.x + 1 || z < -23 || z > -14) continue;
-    let d = 9, s = null; for (const p of stream) { const e = Math.hypot(x - p.x, z - p.z); if (e < d) { d = e; s = p; } }
-    if (d < 2) grid[j * GN + i] = mix(Math.min(grid[j * GN + i], s.y - 0.4), grid[j * GN + i], smooth(0.8, 2, d));
-  }
+  if (HOME)
+    for (let j = 0; j < GN; j++)
+      for (let i = 0; i < GN; i++) {
+        const x = i / RES - HALF,
+          z = j / RES - HALF;
+        if (x < -5.5 || x > last.x + 1 || z < -23 || z > -14) continue;
+        let d = 9,
+          s = null;
+        for (const p of stream) {
+          const e = Math.hypot(x - p.x, z - p.z);
+          if (e < d) {
+            d = e;
+            s = p;
+          }
+        }
+        if (d < 2) grid[j * GN + i] = mix(Math.min(grid[j * GN + i], s.y - 0.4), grid[j * GN + i], smooth(0.8, 2, d));
+      }
   // Never let a boulder overhang a cliff edge.
-  const seated = (x, z, r) => { for (let a = 0; a < 6.28; a += 0.52) if (bare(x + Math.cos(a) * (r + 0.5), z + Math.sin(a) * (r + 0.5)) < bare(x, z) - 0.6) return false; return true; };
-  for (let bx = -8; bx < 8; bx++) for (let bz = -8; bz < 8; bz++) {
-    const b = hash(bx + 300 + O, bz + 77); if (b < 0.66) continue;
-    const x = (bx + 0.25 + hash(bx, bz) * 0.5) * 9, z = (bz + 0.25 + hash(bz, bx + 9) * 0.5) * 9;
-    const r = 1.1 + (b - 0.66) * 3.4, c = inland(x, z);
-    if (c < 5 || pathDist(x, z) < r + 1.8 || Math.hypot(x - SPAWN.x, z - SPAWN.z) < 7 || pondDist(x, z) < POND.r + 2 || caveS(x, z) < 3 || slope(x, z) > 0.4 || HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 6) || ID === 'ring' && Math.hypot(x, z) < 14) continue;
-    if (stream.some(p => Math.hypot(p.x - x, p.z - z) < r + 2) || !seated(x, z, r)) continue;
-    const o = { x, z, r, h: r * (0.85 + hash(bz, bx) * 0.5), y: bare(x, z) - 0.15 }; boulders.push(o);
-    const a = hash(bx, bz + 5) * 6.28, x2 = x + Math.cos(a) * r, z2 = z + Math.sin(a) * r;
-    if (r > 1.5 && seated(x2, z2, r * 0.6)) boulders.push({ x: x2, z: z2, r: r * 0.6, h: r * 0.5, y: bare(x2, z2) - 0.15 });
-  }
-  for (const b of boulders) for (let i = Math.floor((b.x - b.r) / 4); i <= Math.floor((b.x + b.r) / 4); i++) for (let j = Math.floor((b.z - b.r) / 4); j <= Math.floor((b.z + b.r) / 4); j++) {
-    const k = i + ',' + j; if (!near.has(k)) near.set(k, []); near.get(k).push(b);
-  }
+  const seated = (x, z, r) => {
+    for (let a = 0; a < 6.28; a += 0.52)
+      if (bare(x + Math.cos(a) * (r + 0.5), z + Math.sin(a) * (r + 0.5)) < bare(x, z) - 0.6) return false;
+    return true;
+  };
+  for (let bx = -8; bx < 8; bx++)
+    for (let bz = -8; bz < 8; bz++) {
+      const b = hash(bx + 300 + O, bz + 77);
+      if (b < 0.66) continue;
+      const x = (bx + 0.25 + hash(bx, bz) * 0.5) * 9,
+        z = (bz + 0.25 + hash(bz, bx + 9) * 0.5) * 9;
+      const r = 1.1 + (b - 0.66) * 3.4,
+        c = inland(x, z);
+      if (
+        c < 5 ||
+        pathDist(x, z) < r + 1.8 ||
+        Math.hypot(x - SPAWN.x, z - SPAWN.z) < 7 ||
+        pondDist(x, z) < POND.r + 2 ||
+        caveS(x, z) < 3 ||
+        slope(x, z) > 0.4 ||
+        HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 6) ||
+        (ID === 'ring' && Math.hypot(x, z) < 14)
+      )
+        continue;
+      if (stream.some((p) => Math.hypot(p.x - x, p.z - z) < r + 2) || !seated(x, z, r)) continue;
+      const o = { x, z, r, h: r * (0.85 + hash(bz, bx) * 0.5), y: bare(x, z) - 0.15 };
+      boulders.push(o);
+      const a = hash(bx, bz + 5) * 6.28,
+        x2 = x + Math.cos(a) * r,
+        z2 = z + Math.sin(a) * r;
+      if (r > 1.5 && seated(x2, z2, r * 0.6)) boulders.push({ x: x2, z: z2, r: r * 0.6, h: r * 0.5, y: bare(x2, z2) - 0.15 });
+    }
+  for (const b of boulders)
+    for (let i = Math.floor((b.x - b.r) / 4); i <= Math.floor((b.x + b.r) / 4); i++)
+      for (let j = Math.floor((b.z - b.r) / 4); j <= Math.floor((b.z + b.r) / 4); j++) {
+        const k = i + ',' + j;
+        if (!near.has(k)) near.set(k, []);
+        near.get(k).push(b);
+      }
 })();
 
 // The old stones by the lake: [x, z, height, broken]. An avenue leads from the path down to the water. ruins.js draws them.
-export const pillars = !HOME ? [] : [[17, -0.6, 3.9, 0], [21.6, -0.9, 3.9, 0], [17.9, -4.2, 2.4, 1], [22.4, -4.5, 3.3, 0], [18.7, -7.9, 3.4, 0], [23.6, -8.2, 1.5, 1], [35.4, -14.4, 2.9, 1], [36.6, -19.6, 3.6, 0], [15.6, -10.6, 2.2, 1], [30.6, -33.6, 3.2, 0], [27.2, -12.6, 2.2, 1]];
-export const SPRING = HOME ? { x: 8.9, z: -19.35 } : { x: FAR, z: FAR };   // where the stream goes over the edge above the lake: kept clear of trees
-export const GUARDS = HOME ? [[16.5, 1.9], [22.4, 1.6]] : ID === 'castle' ? [[19.2, 14.6], [14.2, 20.2]] : [];   // a pair of stone lion-dogs at the gate
+export const pillars = !HOME
+  ? []
+  : [
+      [17, -0.6, 3.9, 0],
+      [21.6, -0.9, 3.9, 0],
+      [17.9, -4.2, 2.4, 1],
+      [22.4, -4.5, 3.3, 0],
+      [18.7, -7.9, 3.4, 0],
+      [23.6, -8.2, 1.5, 1],
+      [35.4, -14.4, 2.9, 1],
+      [36.6, -19.6, 3.6, 0],
+      [15.6, -10.6, 2.2, 1],
+      [30.6, -33.6, 3.2, 0],
+      [27.2, -12.6, 2.2, 1],
+    ];
+export const SPRING = HOME ? { x: 8.9, z: -19.35 } : { x: FAR, z: FAR }; // where the stream goes over the edge above the lake: kept clear of trees
+export const GUARDS = HOME
+  ? [
+      [16.5, 1.9],
+      [22.4, 1.6],
+    ]
+  : ID === 'castle'
+    ? [
+        [19.2, 14.6],
+        [14.2, 20.2],
+      ]
+    : []; // a pair of stone lion-dogs at the gate
 // Old chests with something good in them, one or two on every island but Home: x, z, what is inside.
-export const CHESTS = { home: [], castle: [[-11, -13, { tidecharm: 1, ironbar: 2 }], [33, -3.4, { yam: 3, copperbar: 3 }]], ring: [[-1.5, -2, { windcharm: 1, pearl: 2 }]], fire: [[-10, 32.5, { embercharm: 1, obsidian: 4 }]] }[ID].map(([x, z, loot]) => ({ x, z, loot }));
+export const CHESTS = {
+  home: [],
+  castle: [
+    [-11, -13, { tidecharm: 1, ironbar: 2 }],
+    [33, -3.4, { yam: 3, copperbar: 3 }],
+  ],
+  ring: [[-1.5, -2, { windcharm: 1, pearl: 2 }]],
+  fire: [[-10, 32.5, { embercharm: 1, obsidian: 4 }]],
+}[ID].map(([x, z, loot]) => ({ x, z, loot }));
 // Ruins you can rebuild: which one, where, which way it faces, how near you stand to work on it, and where its signpost goes. What they need is in sites.js.
 export const SITES = {
-  home: [{ key: 'hut', x: 25, z: 38, turn: 0.785, reach: 4.4, sign: [3.4, 1.2] }, { key: 'garden', x: 24.5, z: 15.5, turn: 0.4, reach: 4.6, sign: [2.6, 3.2] }, { key: 'gate', x: 19.3, z: -0.75, turn: 0.065, reach: 3, sign: [1.6, 2.4] }, { key: 'lift', x: SHAFT.x - 0.1, z: SHAFT.z - 1.5, turn: 0.5, reach: 2.6, sign: [1.9, 0.9] }],
+  home: [
+    { key: 'hut', x: 25, z: 38, turn: 0.785, reach: 4.4, sign: [3.4, 1.2] },
+    { key: 'garden', x: 24.5, z: 15.5, turn: 0.4, reach: 4.6, sign: [2.6, 3.2] },
+    { key: 'gate', x: 19.3, z: -0.75, turn: 0.065, reach: 3, sign: [1.6, 2.4] },
+    { key: 'lift', x: SHAFT.x - 0.1, z: SHAFT.z - 1.5, turn: 0.5, reach: 2.6, sign: [1.9, 0.9] },
+  ],
   castle: [{ key: 'hall', x: MOUNTAIN.x, z: MOUNTAIN.z, turn: 0.72, reach: 5.4, sign: [3.4, 3.2] }],
   ring: [{ key: 'shack', x: 49, z: 4, turn: 0.785, reach: 4.4, sign: [2.6, 2.9] }],
   fire: [{ key: 'forge', x: 27, z: 19, turn: 0.785, reach: 4.2, sign: [2.9, 1.6] }],
 }[ID];
 // Standing stones on the islet in the middle of Ring Isle.
-export const STONES = ID === 'ring' ? Array.from({ length: 7 }, (_, k) => { const a = k / 7 * 6.283 + 1.25; return [Math.cos(a) * 5, Math.sin(a) * 5]; }) : [];
-export const HUTS = ID === 'ring' ? [[-27, 22], [-33, 14], [15, -33], [33, 14]] : [];   // on stilts, out over the lagoon
+export const STONES =
+  ID === 'ring'
+    ? Array.from({ length: 7 }, (_, k) => {
+        const a = (k / 7) * 6.283 + 1.25;
+        return [Math.cos(a) * 5, Math.sin(a) * 5];
+      })
+    : [];
+export const HUTS =
+  ID === 'ring'
+    ? [
+        [-27, 22],
+        [-33, 14],
+        [15, -33],
+        [33, 14],
+      ]
+    : []; // on stilts, out over the lagoon
 // Big props you walk round, not through: raft, barrel, half a rowing boat (life.js), then the old stones (ruins.js).
-export const solids = [[SPRING.x - 1.2, SPRING.z, 2], [SPRING.x + 0.8, SPRING.z, 1.7], ...GUARDS.map(([x, z]) => [x, z, 0.85]), ...pillars.map(([x, z]) => [x, z, 0.55]), ...HOUSES.flatMap(([x, z, a]) => [-1.3, 0, 1.3].map(k => [x + Math.cos(a) * k, z - Math.sin(a) * k, 1.6])), ...CHESTS.map(({ x, z }) => [x, z, 0.5]), ...STONES.map(([x, z]) => [x, z, 0.5]), ...HUTS.map(([x, z]) => [x, z, 1.7]), ...SITES.flatMap(s => ['hut', 'shack', 'forge'].includes(s.key) ? [-1.2, 0, 1.2].map(k => [s.x + Math.cos(s.turn) * k, s.z - Math.sin(s.turn) * k, s.key === 'forge' ? 1.5 : 1.75]) : []), [SPAWN.x + 5, SPAWN.z + 3, 1.45], [SPAWN.x + 7.6, SPAWN.z + 0.6, 0.5], [WRECK.x, WRECK.z, 1.5]].filter(([x]) => x > -200).map(([x, z, r]) => ({ x, z, r, y: bare(x, z) }));
+export const solids = [
+  [SPRING.x - 1.2, SPRING.z, 2],
+  [SPRING.x + 0.8, SPRING.z, 1.7],
+  ...GUARDS.map(([x, z]) => [x, z, 0.85]),
+  ...pillars.map(([x, z]) => [x, z, 0.55]),
+  ...HOUSES.flatMap(([x, z, a]) => [-1.3, 0, 1.3].map((k) => [x + Math.cos(a) * k, z - Math.sin(a) * k, 1.6])),
+  ...CHESTS.map(({ x, z }) => [x, z, 0.5]),
+  ...STONES.map(([x, z]) => [x, z, 0.5]),
+  ...HUTS.map(([x, z]) => [x, z, 1.7]),
+  ...SITES.flatMap((s) =>
+    ['hut', 'shack', 'forge'].includes(s.key)
+      ? [-1.2, 0, 1.2].map((k) => [s.x + Math.cos(s.turn) * k, s.z - Math.sin(s.turn) * k, s.key === 'forge' ? 1.5 : 1.75])
+      : [],
+  ),
+  [SPAWN.x + 5, SPAWN.z + 3, 1.45],
+  [SPAWN.x + 7.6, SPAWN.z + 0.6, 0.5],
+  [WRECK.x, WRECK.z, 1.5],
+]
+  .filter(([x]) => x > -200)
+  .map(([x, z, r]) => ({ x, z, r, y: bare(x, z) }));
 
 // Slope as rise over run, and the direction uphill.
-export function gradient(x, z, f = height, e = 0.3) { return [(f(x + e, z) - f(x - e, z)) / (2 * e), (f(x, z + e) - f(x, z - e)) / (2 * e)]; }
-export function slope(x, z) { const [a, b] = gradient(x, z, bare); return Math.hypot(a, b); }
+export function gradient(x, z, f = height, e = 0.3) {
+  return [(f(x + e, z) - f(x - e, z)) / (2 * e), (f(x, z + e) - f(x, z - e)) / (2 * e)];
+}
+export function slope(x, z) {
+  const [a, b] = gradient(x, z, bare);
+  return Math.hypot(a, b);
+}
 
 // Standing in the cave's footprint and below its roof?
 export const underRoof = (x, y, z) => caveS(x, z) < 0 && y < caveCeil(x, z);
 // Same, but only where there really is rock overhead (not outside the mouth or under the skylight).
 export const inCave = (x, y, z) => underRoof(x, y, z) && bare(x, z) > caveCeil(x, z);
 // The surface you stand on, or would land on when falling from y.
-export const ground = (x, y, z) => underRoof(x, y, z) ? CAVE.floor : height(x, z);
+export const ground = (x, y, z) => (underRoof(x, y, z) ? CAVE.floor : height(x, z));
 // The stretch of stream at this spot: its surface, and how steeply it drops there. Nothing if there is no stream.
 export function streamAt(x, z) {
   if (!HOME || x < -5 || x > POND.x || z < -21 || z > -16) return null;
-  const i = Math.max(1, Math.min(stream.length - 2, Math.round((x + 4) / 0.25))); let best = null, near = 1.25;
-  for (let k = Math.max(0, i - 5); k <= Math.min(stream.length - 1, i + 5); k++) { const d = Math.hypot(stream[k].x - x, stream[k].z - z); if (d < near) { near = d; best = k; } }
-  return best === null ? null : { y: stream[best].y, drop: stream[Math.max(0, best - 1)].y - stream[Math.min(stream.length - 1, best + 1)].y };
+  const i = Math.max(1, Math.min(stream.length - 2, Math.round((x + 4) / 0.25)));
+  let best = null,
+    near = 1.25;
+  for (let k = Math.max(0, i - 5); k <= Math.min(stream.length - 1, i + 5); k++) {
+    const d = Math.hypot(stream[k].x - x, stream[k].z - z);
+    if (d < near) {
+      near = d;
+      best = k;
+    }
+  }
+  return best === null
+    ? null
+    : { y: stream[best].y, drop: stream[Math.max(0, best - 1)].y - stream[Math.min(stream.length - 1, best + 1)].y };
 }
 export const inFalls = (x, z) => (streamAt(x, z)?.drop ?? 0) > 0.55;
-export const waterAt = (x, z) => { if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) return POND.level; const s = streamAt(x, z); return s && s.drop < 0.3 ? s.y : SEA; };
+export const waterAt = (x, z) => {
+  if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 2) return POND.level;
+  const s = streamAt(x, z);
+  return s && s.drop < 0.3 ? s.y : SEA;
+};
 
 // How sandy / jungly / path-like / rocky each grid point is (0-255 each). Plain grass is what is left.
 export const splat = new Uint8Array(GN * GN * 4);
-for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-  const x = i / RES - HALF, z = j / RES - HALF, k = (j * GN + i) * 4, c = inland(x, z), high = at(i, j) > (HOME ? 6 : 4.6), pd = pondDist(x, z);
-  splat[k] = 255 * Math.max(high ? 0 : 1 - smooth(11, 14.5, c - noise(x * 0.2, z * 0.2) * 3), 1 - smooth(POND.r - 0.5, POND.r + 1.4, pd));
-  splat[k + 1] = 255 * smooth(0.44, 0.58, fbm(x * 0.07 + 90 + O, z * 0.07));
-  splat[k + 2] = 255 * (1 - smooth(0.9, 1.9, pathDist(x, z) + (noise(x * 0.5, z * 0.5) - 0.5)));
-  splat[k + 3] = 255 * (LAVA ? smooth(6, 10, at(i, j) + noise(x * 0.3, z * 0.3) * 4) : ID === 'castle' && at(i, j) > 4.6 ? smooth(0.4, 0.5, noise(x * 0.24, z * 0.24)) : high ? smooth(0.6, 0.72, noise(x * 0.16, z * 0.16)) : 0);
-}
+for (let j = 0; j < GN; j++)
+  for (let i = 0; i < GN; i++) {
+    const x = i / RES - HALF,
+      z = j / RES - HALF,
+      k = (j * GN + i) * 4,
+      c = inland(x, z),
+      high = at(i, j) > (HOME ? 6 : 4.6),
+      pd = pondDist(x, z);
+    splat[k] = 255 * Math.max(high ? 0 : 1 - smooth(11, 14.5, c - noise(x * 0.2, z * 0.2) * 3), 1 - smooth(POND.r - 0.5, POND.r + 1.4, pd));
+    splat[k + 1] = 255 * smooth(0.44, 0.58, fbm(x * 0.07 + 90 + O, z * 0.07));
+    splat[k + 2] = 255 * (1 - smooth(0.9, 1.9, pathDist(x, z) + (noise(x * 0.5, z * 0.5) - 0.5)));
+    splat[k + 3] =
+      255 *
+      (LAVA
+        ? smooth(6, 10, at(i, j) + noise(x * 0.3, z * 0.3) * 4)
+        : ID === 'castle' && at(i, j) > 4.6
+          ? smooth(0.4, 0.5, noise(x * 0.24, z * 0.24))
+          : high
+            ? smooth(0.6, 0.72, noise(x * 0.16, z * 0.16))
+            : 0);
+  }
 
 // What is underfoot: sets the sound of a step and whether it leaves a print.
 export function surface(x, y, z) {
@@ -222,4 +508,5 @@ export function surface(x, y, z) {
   const k = (Math.round((clamp(z, -HALF, HALF) + HALF) * RES) * GN + Math.round((clamp(x, -HALF, HALF) + HALF) * RES)) * 4;
   return splat[k] > 127 ? 'sand' : splat[k + 2] > 127 ? 'path' : splat[k + 3] > 140 ? 'stone' : 'grass';
 }
-export const wildness = (x, z) => splat[(Math.round((clamp(z, -HALF, HALF) + HALF) * RES) * GN + Math.round((clamp(x, -HALF, HALF) + HALF) * RES)) * 4 + 1] / 255;
+export const wildness = (x, z) =>
+  splat[(Math.round((clamp(z, -HALF, HALF) + HALF) * RES) * GN + Math.round((clamp(x, -HALF, HALF) + HALF) * RES)) * 4 + 1] / 255;

@@ -3,20 +3,111 @@ import { ITEMS } from './items.js';
 import { goals, stageOf, whereIs, FISH, DISHES, THINGS, PLACES, HINTS, WHERE } from './journal.js';
 import { plan, DONE } from './sites.js';
 
-const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const make = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
 export function buildJournal(pictures) {
-  const now = make('div', { className: 'now' }), lists = make('div'), line = make('p', { className: 'tell' }), el = make('div', { className: 'pane journal' }, now, line, lists), rest = 'Point at anything to see what it is.';
-  const tell = (b, name, text) => { const on = () => line.replaceChildren(make('b', { textContent: name + '. ' }), text); b.addEventListener('pointerenter', on); b.addEventListener('focus', on); b.addEventListener('pointerleave', () => { line.textContent = rest; }); return b; };
-  const tile = (kind, known, hint) => tell(make('button', { type: 'button', className: 'find' + (known ? '' : ' no'), ariaLabel: known ? ITEMS[kind].name : 'Not found yet' }, make('img', { alt: '', src: pictures[kind] })), known ? ITEMS[kind].name : 'Not found yet', known ? ITEMS[kind].text : hint);
-  const group = (title, have, all, ...kids) => make('section', {}, make('h3', { textContent: `${title}: ${have} of ${all}` }), make('div', { className: 'finds' }, ...kids));
-  return { el, draw(p) {
-    const g = goals(p), card = (o, big) => make('div', { className: big ? 'goal big' : 'goal' }, make('img', { alt: '', src: pictures[o.pic] }), make('div', {}, make(big ? 'h2' : 'b', { textContent: o.title }), make('small', { textContent: o.how })));
-    now.replaceChildren(card(g[0], true), ...(g.length > 1 ? [make('p', { className: 'or', textContent: 'Or, if you would rather:' })] : []), ...g.slice(1, 3).map(o => card(o))); line.textContent = rest;
-    const some = (list, hint) => list.map(k => tile(k, !!p.seen[k], hint(k))), n = list => list.filter(k => p.seen[k]).length, places = Object.entries(PLACES), ruins = Object.keys(WHERE), up = ruins.filter(k => stageOf(p, k) >= DONE).length;
-    const word = (known, name, text) => tell(make('button', { type: 'button', className: 'word' + (known ? '' : ' no'), textContent: known ? name : '?' }), known ? name : 'Not found yet', text);
-    lists.replaceChildren(
-      group('Ruins rebuilt', up, ruins.length, ...ruins.map(k => { const s = stageOf(p, k); return tell(make('button', { type: 'button', className: 'word' + (s < DONE ? ' no' : ''), textContent: `${plan(k).name} ${s}/3` }), plan(k).name, plan(k).gives); })),
-      group('Places', places.filter(([k]) => p.seen['at:' + k]).length, places.length, ...places.map(([k, q]) => word(!!p.seen['at:' + k], q.name, q.hint))), group('Fish', n(FISH), FISH.length, ...some(FISH, k => HINTS[k])), group('Dishes', n(DISHES), DISHES.length, ...some(DISHES, k => k === 'salad' ? 'Made by hand from fruit.' : 'Made at a campfire.')), group('Things', n(THINGS), THINGS.length, ...some(THINGS, () => 'Keep exploring.')),
-      ...(p.bags.length ? [make('section', {}, make('h3', { textContent: 'Your bags' }), ...p.bags.map(b => make('p', { textContent: `${whereIs(b)}: ${Object.entries(b.things).map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`).join(', ')}.` })))] : []));
-  } };
+  const now = make('div', { className: 'now' }),
+    lists = make('div'),
+    line = make('p', { className: 'tell' }),
+    el = make('div', { className: 'pane journal' }, now, line, lists),
+    rest = 'Point at anything to see what it is.';
+  const tell = (b, name, text) => {
+    const on = () => line.replaceChildren(make('b', { textContent: name + '. ' }), text);
+    b.addEventListener('pointerenter', on);
+    b.addEventListener('focus', on);
+    b.addEventListener('pointerleave', () => {
+      line.textContent = rest;
+    });
+    return b;
+  };
+  const tile = (kind, known, hint) =>
+    tell(
+      make(
+        'button',
+        { type: 'button', className: 'find' + (known ? '' : ' no'), ariaLabel: known ? ITEMS[kind].name : 'Not found yet' },
+        make('img', { alt: '', src: pictures[kind] }),
+      ),
+      known ? ITEMS[kind].name : 'Not found yet',
+      known ? ITEMS[kind].text : hint,
+    );
+  const group = (title, have, all, ...kids) =>
+    make('section', {}, make('h3', { textContent: `${title}: ${have} of ${all}` }), make('div', { className: 'finds' }, ...kids));
+  return {
+    el,
+    draw(p) {
+      const g = goals(p),
+        card = (o, big) =>
+          make(
+            'div',
+            { className: big ? 'goal big' : 'goal' },
+            make('img', { alt: '', src: pictures[o.pic] }),
+            make('div', {}, make(big ? 'h2' : 'b', { textContent: o.title }), make('small', { textContent: o.how })),
+          );
+      now.replaceChildren(
+        card(g[0], true),
+        ...(g.length > 1 ? [make('p', { className: 'or', textContent: 'Or, if you would rather:' })] : []),
+        ...g.slice(1, 3).map((o) => card(o)),
+      );
+      line.textContent = rest;
+      const some = (list, hint) => list.map((k) => tile(k, !!p.seen[k], hint(k))),
+        n = (list) => list.filter((k) => p.seen[k]).length,
+        places = Object.entries(PLACES),
+        ruins = Object.keys(WHERE),
+        up = ruins.filter((k) => stageOf(p, k) >= DONE).length;
+      const word = (known, name, text) =>
+        tell(
+          make('button', { type: 'button', className: 'word' + (known ? '' : ' no'), textContent: known ? name : '?' }),
+          known ? name : 'Not found yet',
+          text,
+        );
+      lists.replaceChildren(
+        group(
+          'Ruins rebuilt',
+          up,
+          ruins.length,
+          ...ruins.map((k) => {
+            const s = stageOf(p, k);
+            return tell(
+              make('button', { type: 'button', className: 'word' + (s < DONE ? ' no' : ''), textContent: `${plan(k).name} ${s}/3` }),
+              plan(k).name,
+              plan(k).gives,
+            );
+          }),
+        ),
+        group(
+          'Places',
+          places.filter(([k]) => p.seen['at:' + k]).length,
+          places.length,
+          ...places.map(([k, q]) => word(!!p.seen['at:' + k], q.name, q.hint)),
+        ),
+        group('Fish', n(FISH), FISH.length, ...some(FISH, (k) => HINTS[k])),
+        group(
+          'Dishes',
+          n(DISHES),
+          DISHES.length,
+          ...some(DISHES, (k) => (k === 'salad' ? 'Made by hand from fruit.' : 'Made at a campfire.')),
+        ),
+        group('Things', n(THINGS), THINGS.length, ...some(THINGS, () => 'Keep exploring.')),
+        ...(p.bags.length
+          ? [
+              make(
+                'section',
+                {},
+                make('h3', { textContent: 'Your bags' }),
+                ...p.bags.map((b) =>
+                  make('p', {
+                    textContent: `${whereIs(b)}: ${Object.entries(b.things)
+                      .map(([k, v]) => `${v} ${ITEMS[k].name.toLowerCase()}`)
+                      .join(', ')}.`,
+                  }),
+                ),
+              ),
+            ]
+          : []),
+      );
+    },
+  };
 }

@@ -7,11 +7,28 @@ export const ISLES = {
   ring: { name: 'Ring Isle', text: 'A thin ring of sand round a bright lagoon.', boat: 1 },
   fire: { name: 'Fire Isle', text: 'Black sand and a mountain that glows. Needs a stronger hull.', boat: 2 },
 };
-export const ID = Object.hasOwn(ISLES, asked ?? '') ? asked : 'home', HOME = ID === 'home', LAVA = ID === 'fire';
+export const ID = Object.hasOwn(ISLES, asked ?? '') ? asked : 'home',
+  HOME = ID === 'home',
+  LAVA = ID === 'fire';
 // Ground colours that differ from Home, dark to light.
 export const TINTS = {
   home: {},
-  castle: { sand: ['#8a7458', '#b39a74', '#cfb88e', '#e2cfa6', '#eedfbd', '#f8efd6'], rock: ['#5f5a56', '#857c70', '#a89c88', '#c6b99e', '#ddd0b2', '#f0e6c9'], grass: ['#1d5040', '#2a6a42', '#458a40', '#6fa843', '#9cc34c', '#c9da62'], path: ['#6b5f50', '#857762', '#a29278', '#bbaa8c', '#d0c0a0', '#e2d4b6'] },
-  ring: { sand: ['#a08a72', '#c9b190', '#e2cdaa', '#f0e0c0', '#f9eed4', '#fffaea'], sea: ['#0f4a6a', '#12708a', '#1595a0', '#2ebfb8', '#66dccb', '#b4f6e2'], grass: ['#1f5a41', '#35793f', '#5b983e', '#86b043', '#b0cc4e', '#d6e06a'] },
-  fire: { sand: ['#15141a', '#211f27', '#2e2b34', '#3d3943', '#504b54', '#6a646a'], rock: ['#1c181e', '#2b2328', '#3f3236', '#564448', '#6f5a5a', '#8f7872'], path: ['#241a1c', '#38272a', '#50383a', '#694b4a', '#83625c', '#9f7d72'], grass: ['#0f3a34', '#165040', '#24693f', '#3f8a3c', '#6ba83e', '#9cc648'], lake: ['#5a160e', '#8f2712', '#cf4a1a', '#ff7f2a', '#ffb94a', '#fff0a4'] },
+  castle: {
+    sand: ['#8a7458', '#b39a74', '#cfb88e', '#e2cfa6', '#eedfbd', '#f8efd6'],
+    rock: ['#5f5a56', '#857c70', '#a89c88', '#c6b99e', '#ddd0b2', '#f0e6c9'],
+    grass: ['#1d5040', '#2a6a42', '#458a40', '#6fa843', '#9cc34c', '#c9da62'],
+    path: ['#6b5f50', '#857762', '#a29278', '#bbaa8c', '#d0c0a0', '#e2d4b6'],
+  },
+  ring: {
+    sand: ['#a08a72', '#c9b190', '#e2cdaa', '#f0e0c0', '#f9eed4', '#fffaea'],
+    sea: ['#0f4a6a', '#12708a', '#1595a0', '#2ebfb8', '#66dccb', '#b4f6e2'],
+    grass: ['#1f5a41', '#35793f', '#5b983e', '#86b043', '#b0cc4e', '#d6e06a'],
+  },
+  fire: {
+    sand: ['#15141a', '#211f27', '#2e2b34', '#3d3943', '#504b54', '#6a646a'],
+    rock: ['#1c181e', '#2b2328', '#3f3236', '#564448', '#6f5a5a', '#8f7872'],
+    path: ['#241a1c', '#38272a', '#50383a', '#694b4a', '#83625c', '#9f7d72'],
+    grass: ['#0f3a34', '#165040', '#24693f', '#3f8a3c', '#6ba83e', '#9cc648'],
+    lake: ['#5a160e', '#8f2712', '#cf4a1a', '#ff7f2a', '#ffb94a', '#fff0a4'],
+  },
 };
