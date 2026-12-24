@@ -139,17 +139,19 @@ export function makePlace(kit) {
 
 // Turns it all on at the first key or click. M switches it off and on, and the choice is remembered.
 export function makeSound() {
-  const raw = fetchClips(); let kit = null, place = null, master = null, off = false; try { off = localStorage.getItem('isles-sound') === 'off'; } catch {}
+  const raw = fetchClips(); let kit = null, wild = null, place = null, master = null, nature = null, loud = 0.8, calls = 1, off = false; try { off = localStorage.getItem('isles-sound') === 'off'; } catch {}
   const wake = () => {
-    if (!kit) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ctx = new A(); master = ctx.createGain(); master.gain.value = off ? 0 : 0.8; master.connect(ctx.destination); kit = makeKit(ctx, master); place = makePlace(kit); raw.then(r => openClips(ctx, r)).then(clips => { const old = kit; kit = makeKit(ctx, master, clips); place = makePlace(kit); old.quiet(); }); }
+    if (!kit) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ctx = new A(); master = ctx.createGain(); master.gain.value = off ? 0 : loud; master.connect(ctx.destination); nature = ctx.createGain(); nature.gain.value = calls; nature.connect(master); kit = makeKit(ctx, master); wild = makeKit(ctx, nature); place = makePlace(wild); raw.then(r => openClips(ctx, r)).then(clips => { const old = [kit, wild]; kit = makeKit(ctx, master, clips); wild = makeKit(ctx, nature, clips); place = makePlace(wild); old.forEach(k => k.quiet()); }); }
     if (kit.ctx.state === 'suspended' && !document.hidden) kit.ctx.resume();
   };
   addEventListener('keydown', wake); addEventListener('pointerdown', wake);
   document.addEventListener('visibilitychange', () => { if (kit) document.hidden ? kit.ctx.suspend() : kit.ctx.resume(); });
   const live = f => (...a) => { if (kit && !off && kit.ctx.state === 'running') f(...a); };
   return {
-    play: live((name, ...a) => kit.play[name]?.(...a)), step: live((g, k) => kit.step(g, k)), land: live((g, k) => kit.land(g, k)), place: live((at, dt) => place(at, dt)),
-    toggle() { off = !off; try { localStorage.setItem('isles-sound', off ? 'off' : 'on'); } catch {} if (kit) master.gain.setTargetAtTime(off ? 0 : 0.8, kit.ctx.currentTime, 0.05); return !off; },
+    play: live((name, ...a) => kit.play[name]?.(...a)), step: live((g, k) => kit.step(g, k)), land: live((g, k) => kit.land(g, k)), place: live((at, dt) => { place(at, dt); kit.cave(at.cave); }),
+    // Both from 0 to 100: everything, and just the sea, wind, birds and insects.
+    levels(all, outside) { loud = all / 100; calls = outside / 100; if (!kit) return; const t = kit.ctx.currentTime; master.gain.setTargetAtTime(off ? 0 : loud, t, 0.05); nature.gain.setTargetAtTime(calls, t, 0.05); },
+    toggle() { off = !off; try { localStorage.setItem('isles-sound', off ? 'off' : 'on'); } catch {} if (kit) master.gain.setTargetAtTime(off ? 0 : loud, kit.ctx.currentTime, 0.05); return !off; },
     get on() { return !off; }, get state() { return kit ? kit.ctx.state : 'asleep'; },
   };
 }

@@ -45,7 +45,8 @@ export function stuff(L, x, z) {
   return (m(i, j) * (1 - a) + m(i + 1, j) * a) * (1 - b) + (m(i, j + 1) * (1 - a) + m(i + 1, j + 1) * a) * b + (noise(x * 1.1 + L.depth * 13, z * 1.1) - 0.5) * 0.16;
 }
 const NEAR = 0.32;   // as close as his shoulders let him get
-export function stepMine(L, p, input, dt) {
+// Walking, running and hopping on a flat floor. Used in the mine and in the hut.
+export function walk(p, input, dt) {
   const len = hyp(input.x, input.z), w = len > 0.05 ? { x: input.x / len, z: input.z / len, len: Math.min(1, len) } : { x: 0, z: 0, len: 0 };
   p.rest -= dt; p.calm += dt; p.hurt = Math.max(0, p.hurt - dt); p.buffer = Math.max(0, p.buffer - dt); if (input.jump) p.buffer = 0.15;
   const run = input.run && w.len > 0.3 && !p.tired, speed = (run ? 7 : 4.6) * (p.quick ?? 1) * w.len * (p.tired ? 0.6 : 1), grip = 1 - Math.exp(-(w.len ? 12 : 14) * dt);
@@ -53,12 +54,14 @@ export function stepMine(L, p, input, dt) {
   if (run) { p.stamina -= 13 * (p.thrift ?? 1) * dt; p.rest = 0.5; if (p.stamina <= 0) { p.stamina = 0; p.tired = true; } } else if (p.rest <= 0) p.stamina = Math.min(100, p.stamina + 45 * dt); if (p.stamina >= 100) p.tired = false;
   if (p.mode === 'ground' && p.buffer > 0) { p.mode = 'air'; p.vy = 7; p.buffer = 0; p.events.push('jump'); }
   if (p.mode === 'air') { p.vy -= 24 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; p.mode = 'ground'; p.events.push('land'); } } else { p.mode = 'ground'; p.y = 0; p.vy = 0; }
-  let x = p.x + p.vx * dt, z = p.z + p.vz * dt;
+  p.n = [0, 1, 0]; if (w.len) { const goal = Math.atan2(w.x, w.z); p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * (1 - Math.exp(-14 * dt)); }
+  if (p.calm > 8 && p.health < p.max) p.health = Math.min(p.max, p.health + 2 * dt);
+}
+export function stepMine(L, p, input, dt) {
+  walk(p, input, dt); let x = p.x + p.vx * dt, z = p.z + p.vz * dt;
   for (let k = 0; k < 8; k++) { const s = stuff(L, x, z) - NEAR; if (s <= 0) break; const e = 0.12, gx = (stuff(L, x + e, z) - stuff(L, x - e, z)) / (2 * e), gz = (stuff(L, x, z + e) - stuff(L, x, z - e)) / (2 * e), g = Math.max(0.25, hyp(gx, gz)); const step = Math.min(0.2, s / g + 0.004); x -= gx / g * step; z -= gz / g * step; const into = (p.vx * gx + p.vz * gz) / g; if (into > 0) { p.vx -= gx / g * into; p.vz -= gz / g * into; } }
   if (stuff(L, x, z) > 0.46) { x = p.x; z = p.z; p.vx = p.vz = 0; }
-  p.moved += hyp(x - p.x, z - p.z); p.x = x; p.z = z; p.n = [0, 1, 0];
-  if (w.len) { const goal = Math.atan2(w.x, w.z); p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * (1 - Math.exp(-14 * dt)); }
-  if (p.calm > 8 && p.health < p.max) p.health = Math.min(p.max, p.health + 2 * dt);
+  p.moved += hyp(x - p.x, z - p.z); p.x = x; p.z = z;
 }
 // The bit of rock he would hit: the closest one roughly in front. Returns its place in the grid, or -1.
 export function facing(L, p, reach = 1.15) {

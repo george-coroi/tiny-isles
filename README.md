@@ -1,35 +1,96 @@
-# Tiny Isles
+<p align="center">
+  <img src="docs/banner.png" alt="Tiny Isles: wash up with nothing, build a life. A ring of standing stones on a sandy islet in a bright lagoon" width="100%">
+</p>
 
-You wash up on a tropical island with nothing. Explore, climb, glide, fish, cook, dig, and rebuild what the old islanders left behind. Then mend the raft and sail to three more islands.
+<p align="center">
+  <a href="https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe"><b>Download Tiny Isles</b></a>
+  &nbsp;/&nbsp; Free &nbsp;/&nbsp; Windows 10 and 11 &nbsp;/&nbsp; One file
+</p>
 
-![Standing on the beach by the campfire, next to a ruined hut](screenshot.png)
+<p align="center">
+  <img src="docs/demo.gif" alt="Running up the beach past the hut, then gliding off the mountain beside a waterfall" width="80%">
+</p>
 
-## Download (Windows)
+Tiny Isles is a cosy pixel-art island game. You wash up on a tropical beach with nothing. Climb, glide, fish, cook, dig, and rebuild what the old islanders left behind. Then mend your raft and see what is on the next island. Built with Claude (Anthropic).
 
-1. Download **[Tiny-Isles-Setup.exe](https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe)**.
-2. Double-click it. The game installs in a few seconds and starts by itself.
+## Get it
+
+1. Download **[Tiny-Isles-Setup.exe](https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe)** and double-click it.
+2. The game installs in a few seconds and starts by itself.
 3. Next time, use the **Tiny Isles** icon on your Desktop or in the Start menu.
 
 Your browser or Windows may warn you about the file. That is because the game is home-made and not signed (signing costs money). If you are happy to run it, choose **Keep** in the browser, and **More info**, then **Run anyway** in Windows.
 
-You need 64-bit Windows 10 or 11. The game saves itself on your own computer. To remove it, use Settings, Apps; your save is kept.
+It needs 64-bit Windows. Your game saves itself on your own computer. Installing a newer version keeps your save, and so does removing the game.
+
+## Four islands
+
+<p align="center">
+  <img src="docs/isles.png" alt="Home Isle's beach hut and campfire, Castle Isle's red roofs in the jungle, Ring Isle's stones in a lagoon, and Fire Isle's lava crater" width="100%">
+</p>
+
+| Island | What is there |
+| --- | --- |
+| **Home Isle** | Your beach, a jungle, a lake, a mountain to glide from, and a mine that never ends |
+| **Castle Isle** | Old walls and red roofs above the trees |
+| **Ring Isle** | Thin strips of sand round a bright lagoon |
+| **Fire Isle** | Black sand, obsidian and a crater full of lava |
+
+## What you can do
+
+| | |
+| --- | --- |
+| **Explore** | Climb any cliff, glide off the top, swim, and sail between islands |
+| **Gather and craft** | Trees, rocks, shells and ore become tools, charms, chests and furniture |
+| **Cook** | Eight dishes, some with effects: swim for ever, run faster, glow in the dark |
+| **Fish** | Five fish, and one of them is very rare |
+| **Dig** | Every mine level is different, with better ore the deeper you go |
+| **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
+
+## A hut of your own
+
+<p align="center">
+  <img src="docs/hut.png" alt="Inside the hut: a striped bed, chests, a bookshelf, a lamp, a table, a rug, a plant and a fish tank" width="90%">
+</p>
+
+Rebuild the beach hut and go inside. Move in your chests and furnaces with everything still in them, make furniture, put it where you like, and change the walls and floor.
+
+<p align="center">
+  <img src="docs/inventory.png" alt="The inventory, with hand-drawn pixel pictures for every item" width="49%">
+  <img src="docs/mine.png" alt="Down the mine, with copper and coal glowing in the rock" width="49%">
+</p>
 
 ## Controls
 
 | Key | What it does |
-|---|---|
-| WASD, Shift, Space | Move, sprint, jump (again in the air to glide) |
+| --- | --- |
+| `W` `A` `S` `D`, `Shift`, `Space` | Move, sprint, jump. Jump again in the air to glide |
 | Left click | Use what is in your hand |
-| F or right click | Pick up, open, use |
-| 1 to 0, or mouse wheel | Change what you are holding |
-| X | Swap it with your off-hand. A torch there lights the way |
-| R | Inventory |
-| Q and E, or drag with the right button | Turn the view |
-| V, middle click | Zoom, look ahead |
-| F11, H, M | Full screen, show or hide the controls, sound |
+| `F` or right click | Pick up, open, use |
+| `1` to `0`, or mouse wheel | Change what you are holding |
+| `X` | Swap it with your off-hand. A torch there lights the way |
+| `Space` or `Ctrl`, and scroll | Zoom |
+| `Q` and `E`, or drag with the right button | Turn the view |
+| `R`, `Esc` | Inventory, settings |
+| `F11` | Full screen |
 
 ## Run it from the code
 
-You need [Node.js](https://nodejs.org). Run `node tools/serve.mjs`, then open http://localhost:8123/. `node tools/check-all.mjs` runs the tests.
+You need [Node.js](https://nodejs.org). There is nothing to build.
 
-Made with [three.js](https://threejs.org) and [Electron](https://www.electronjs.org). Sounds are public domain: see [sounds/CREDITS.txt](sounds/CREDITS.txt).
+```
+node tools/serve.mjs        then open http://localhost:8123/
+node tools/check-all.mjs    plays through every island and checks the rules
+```
+
+| Folder | What is in it |
+| --- | --- |
+| `src/` | the game: rules in some files, drawing in others |
+| `sounds/` | recordings, all public domain ([credits](sounds/CREDITS.txt)) |
+| `app/` | the Windows app and its installer |
+| `tools/` | a small web server, the tests, and the app builder |
+| `vendor/` | [three.js](https://threejs.org), which draws the 3D |
+
+The app runs on [Electron](https://www.electronjs.org). Nothing you do in the game is sent anywhere.
+
+If you like it, a star on this page helps other people find it.
