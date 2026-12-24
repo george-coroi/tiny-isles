@@ -5,10 +5,10 @@ import { height, inCave, waterAt, clamp, smooth } from './world.js';
 const RAD = Math.PI / 180,
   TAU = Math.PI * 2,
   SKY = 28;
-export const TOP_SPEED = 70 * RAD,
+export const TOP_SPEED = 95 * RAD,
   WAIT = 6,
   LOW = 18 * RAD,
-  HIGH = 66 * RAD;
+  HIGH = 74 * RAD;
 const TILT = { ground: 42 * RAD, climb: 25 * RAD, glide: 55 * RAD, edge: 54 * RAD, swim: 44 * RAD };
 const hyp = Math.hypot,
   wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
@@ -32,6 +32,9 @@ export const makeCam = () => ({
   turn: 0,
   tip: 0,
   tilt: 0,
+  rest: TILT.ground,
+  low: LOW,
+  top: HIGH,
   base: Math.PI / 4,
   goal: null,
   hands: 9,
@@ -48,7 +51,9 @@ export function steer(c, dYaw, dTilt) {
   if (!dYaw && !dTilt) return;
   c.yaw += dYaw;
   c.base += dYaw;
-  c.tilt = clamp(c.tilt + dTilt, -24 * RAD, 24 * RAD);
+  // Up and down answers at once, over the whole range, and never winds up past its ends.
+  c.pitch = clamp(c.pitch + dTilt, c.low, c.top);
+  c.tilt = clamp(c.rest + c.tilt + dTilt, c.low, c.top) - c.rest;
   c.goal = c.aim = null;
   c.hands = 0;
 }
@@ -63,7 +68,7 @@ export function swing(c, by, to = null) {
 function swinging(c, dt) {
   if (c.aim === null) return;
   const off = c.aim - c.yaw,
-    d = Math.abs(off) < 0.004 ? off : clamp(off * ease(8, dt), -3.2 * dt, 3.2 * dt);
+    d = Math.abs(off) < 0.004 ? off : clamp(off * ease(11, dt), -5 * dt, 5 * dt);
   c.yaw += d;
   c.base += d;
   c.hands = 0;
@@ -133,11 +138,14 @@ export function follow(c, p, dt, still = false) {
   else if (p.mode === 'glide' || air) want = TILT.glide;
   else if (p.mode === 'swim') want = TILT.swim;
   else want += (TILT.edge - TILT.ground) * smooth(3, 7, drop);
+  c.rest = want;
+  c.low = LOW;
+  c.top = HIGH;
   want = clamp(want + c.tilt, LOW, HIGH);
-  c.tip += (clamp((want - c.pitch) * 1.3, -0.5, 0.5) - c.tip) * ease(5, dt);
+  c.tip += (clamp((want - c.pitch) * 3, -1.3, 1.3) - c.tip) * ease(12, dt);
   c.pitch = clamp(c.pitch + c.tip * dt, LOW, HIGH);
   // Further out when high up or gliding
-  c.high += ((p.mode === 'glide' || air ? 1 : smooth(4, 9, drop) * 0.8) - c.high) * ease(1.2, dt);
+  c.high += ((p.mode === 'glide' || air ? 1 : smooth(4, 9, drop) * 0.8) - c.high) * ease(2.2, dt);
 
   // Turn
   if ((c.look -= dt) <= 0) {
@@ -152,10 +160,10 @@ export function follow(c, p, dt, still = false) {
     if (c.goal !== null) {
       const off = wrap(c.goal - c.yaw);
       if (Math.abs(off) < 0.02) c.goal = null;
-      spin = clamp(off * 1.7, -TOP_SPEED, TOP_SPEED);
+      spin = clamp(off * 2.3, -TOP_SPEED, TOP_SPEED);
     }
   }
-  c.turn += (spin - c.turn) * ease(5, dt);
+  c.turn += (spin - c.turn) * ease(7, dt);
   c.yaw += c.turn * dt;
   if (c.goal === null && Math.abs(c.turn) < 0.05) c.base += wrap(c.yaw - c.base) * ease(1.1, dt); // once it has settled, W gently becomes 'up the screen' again
   // The window in the rock, for when no side is clear or the turn is still on its way
@@ -167,8 +175,11 @@ export function follow(c, p, dt, still = false) {
 export function indoors(c, dt) {
   c.hands += dt;
   swinging(c, dt);
-  const want = clamp(56 * RAD + c.tilt, 34 * RAD, 74 * RAD);
-  c.tip += (clamp((want - c.pitch) * 1.6, -0.6, 0.6) - c.tip) * ease(5, dt);
+  c.rest = 56 * RAD;
+  c.low = 34 * RAD;
+  c.top = 74 * RAD;
+  const want = clamp(c.rest + c.tilt, c.low, c.top);
+  c.tip += (clamp((want - c.pitch) * 3, -1.3, 1.3) - c.tip) * ease(12, dt);
   c.pitch = clamp(c.pitch + c.tip * dt, LOW, 74 * RAD);
   c.high += (0 - c.high) * ease(2, dt);
   c.turn += (0 - c.turn) * ease(5, dt);

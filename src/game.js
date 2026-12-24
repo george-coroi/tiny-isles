@@ -86,6 +86,24 @@ import { buildRain } from './rainlook.js';
 import { buildReef, REEF_LIFE } from './reeflook.js';
 import { buildTaiga } from './taigalook.js';
 import { buildTrials } from './trialook.js';
+import { buildVillage } from './villageshow.js';
+import {
+  HERE,
+  TALE,
+  rumble,
+  people,
+  person,
+  words,
+  resetVillage,
+  stepVillage,
+  lookCloser,
+  startChase,
+  lionNear,
+  personNear,
+  talkTo,
+  friend,
+  HUSHED,
+} from './village.js';
 import { trialNear, startTrial, stepTrial, stopTrial, bestOf, timeText, TRIALS } from './trials.js';
 import {
   steed,
@@ -238,7 +256,9 @@ for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !p
 const drizzle = buildRain(scene, bits),
   reef = buildReef(scene, bits),
   taiga = buildTaiga(scene),
-  gates = buildTrials(scene, bits);
+  gates = buildTrials(scene, bits),
+  village = buildVillage(scene);
+resetVillage(player);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -438,8 +458,8 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.buttons & 2 && !busy()) {
     mouse.pulled += Math.abs(e.movementX) + Math.abs(e.movementY);
     if (mouse.pulled > 5) {
-      mouse.dx -= e.movementX * 0.00006 * likes.turn;
-      mouse.dy += e.movementY * 0.00004 * likes.turn;
+      mouse.dx -= e.movementX * 0.00007 * likes.turn;
+      mouse.dy += e.movementY * 0.00007 * likes.turn;
     }
   }
 });
@@ -493,6 +513,7 @@ function hud(dt) {
   below();
   clock();
   clockUp();
+  if (HERE) speech();
   teach(dt);
   // What F would do here, or when to pull.
   const f = busy()
@@ -717,6 +738,7 @@ function settingsList() {
         resize();
       }),
     },
+    { title: 'With thanks to Okinawa, whose shisa inspired Rumble' },
   ];
 }
 // The game in a file, to carry to another computer or from the browser to the app.
@@ -1560,7 +1582,7 @@ function clockUp() {
   if (n.textContent !== text) n.textContent = text;
   n.className = r && (r.ready > 0 || r.t < 0.7) ? 'big' : '';
   // An arrow at the edge of the screen when the next gate is out of sight.
-  const g = t?.gates[r.next],
+  const g = t?.gates[r.next] || (HERE && player.tale === TALE.CHASE && !under() ? { x: rumble.x, y: rumble.y + 1.4, z: rumble.z } : null),
     w = $('way');
   if (g) {
     const [x, y] = place(g.x, g.y, g.z),
@@ -1586,6 +1608,55 @@ function wildOffers() {
   else if (q && bare_(q) && count(player.pack, 'lichen')) push(q, 'Plant lichen', () => plantLichen(player, q));
   else if (q && thick(q)) push(q, 'Gather lichen', () => gather(player, q));
   return list;
+}
+// Castle Isle: the stone lion, and the people to talk to.
+function villageOffers() {
+  const list = [],
+    who = personNear(player);
+  if (who)
+    list.push({
+      d: Math.hypot(who.x - player.x, who.z - player.z) - 0.6,
+      word: `Talk to ${who.name === 'Gran' ? '' : 'the '}${who.name === 'Gran' ? 'Gran' : who.name.toLowerCase()}`,
+      x: who.x,
+      y: who.y + 2.1,
+      z: who.z,
+      act: () => talkTo(player, who),
+    });
+  const does =
+    {
+      [TALE.STATUE]: ['Look closer', () => lookCloser(player)],
+      [TALE.AWAKE]: ['Play with Rumble', () => startChase(player)],
+    }[player.tale] ||
+    (friend(player) && !rumble.stone && ['Ride Rumble', () => mountUp(player, rumble)]);
+  if (does && lionNear(player))
+    list.push({
+      d: Math.hypot(rumble.x - player.x, rumble.z - player.z) - 1.2,
+      word: does[0],
+      x: rumble.x,
+      y: rumble.y + 3,
+      z: rumble.z,
+      act: does[1],
+    });
+  return list;
+}
+// What somebody is saying, in a bubble over their head.
+let spoken = null;
+function speech() {
+  const w = words[0],
+    q = w && person(w.who),
+    b = $('say');
+  if (spoken !== w) {
+    spoken = w;
+    if (w) {
+      b.firstElementChild.textContent = q?.name || '';
+      b.lastElementChild.textContent = w.text;
+    }
+  }
+  b.style.opacity = q && !busy() ? 1 : 0;
+  if (!q) return;
+  const [x, y] = place(q.x, q.y + 2.25, q.z),
+    half = b.offsetWidth / 2 + 14;
+  b.style.transform = `translate(${Math.round(clamp(x, half, innerWidth - half))}px,${Math.round(Math.max(b.offsetHeight + 90, y))}px) translate(-50%,-100%)`;
 }
 // The nearest thing F would do something with: { word, x, y, z, act }. Things to pick up have no act of their own.
 function offer() {
@@ -1720,6 +1791,7 @@ function offer() {
   if (o) list.push(o);
   if (plot >= 0) list.push(bedOffer(plot));
   if (COLD) list.push(...wildOffers());
+  if (HERE) list.push(...villageOffers());
   const bird = beggar(player);
   if (bird)
     list.push({
@@ -1820,6 +1892,14 @@ const LOUD = new Set([
   'goldheart',
   'gone',
   'mounted',
+  'lionlook',
+  'lionwake',
+  'lionplay',
+  'lionfriend',
+  'lionstone',
+  'grancomes',
+  'granhome',
+  'marketcomes',
   'needmount',
   'trialfell',
   'triallanded',
@@ -1881,6 +1961,15 @@ const SAY = {
   triallanded: 'You landed too soon. Touch the stone to try again.',
   triallate: 'Out of time! Touch the stone to try again.',
   gaveup: 'Another time, then.',
+  lionlook: 'Its nose is rubbed smooth, as if somebody stroked it every day. It seems to be waiting for you to turn round.',
+  lionwake: 'Caught you! The stone cracks a grin.',
+  lionplay: 'He wants to play. Catch him if you can!',
+  lionfriend: 'You caught Rumble! He will let you ride him now, and he can jump on to a roof.',
+  lionstone: 'Rumble turned to stone! Gran was looking.',
+  lionfroze: 'Gran looked round, and Rumble turned to stone.',
+  grancomes: 'Somebody is walking up the path to the village.',
+  granhome: 'She saw him, in the water! Gran is home.',
+  marketcomes: 'Two more people are coming up the path.',
   cooking: '',
 };
 function bag(on, chest = null, page = 'bag') {
@@ -2235,6 +2324,7 @@ function update(dt) {
       if (player.trial?.ready > 0) input.x = input.z = input.jump = 0; // on your marks
       step(player, input, 1 / 60);
       if (!busy()) stepTrial(player, 1 / 60);
+      if (!busy()) stepVillage(1 / 60, player);
       hooves(1 / 60);
       if (!busy()) stepCritters(1 / 60, player);
       stepBuilt(player);
@@ -2269,6 +2359,31 @@ function update(dt) {
       note(player, e.slice(4));
       continue;
     }
+    if (e === 'lionmoved') {
+      say(HUSHED[Math.min(HUSHED.length, rumble.catches) - 1], 2400);
+      sound.play('stone');
+      continue;
+    }
+    if (e.startsWith('gift:')) {
+      note(player, e.slice(5));
+      ui.got(e.slice(5), player);
+      sound.play('got');
+      due = Math.min(due, 1);
+      continue;
+    }
+    if (e === 'lionstone') dismount(player);
+    if (e === 'lionwake' || e === 'granhome') banner(e === 'lionwake' ? 'Rumble is awake!' : 'Gran is home');
+    if (/^(lionwake|lionfriend|lionstone|lionland|lionfroze)$/.test(e))
+      bits.spray(e === 'lionland' ? 10 : 26, rumble.x, rumble.y + (e === 'lionland' ? 0.2 : 1.4), rumble.z, {
+        hues: ['#d2d5d0', '#a6acb2', '#f6f4e8'],
+        out: 2.4,
+        up: 2.2,
+        pull: 7,
+        life: 0.8,
+        size: 3.4,
+        wide: 0.8,
+      });
+    if (/^(lionwake|lionfriend|granhome|marketcomes|grancomes)$/.test(e)) due = Math.min(due, 0.5);
     if (e === 'gate' || e === 'count' || e === 'go') {
       sound.play(e === 'gate' ? 'stone' : 'task');
       if (e === 'gate')
@@ -2516,6 +2631,7 @@ function draw(dt) {
       due = Math.min(due, 1);
     }
     gates?.(dt, time, player);
+    village?.update(dt, time, player, hero.root.position, U.uNight.value);
     plants(time, player);
     life(time, dt, player, dark, hero.root.position);
     glow(time, dt, player);
@@ -2549,11 +2665,11 @@ function draw(dt) {
   sky.intensity = SKY - dark * 0.7;
   fill.intensity = FILL * (1 - dark);
 
-  ease(cam, 'spin', (down('KeyE') - down('KeyQ')) * 0.017 * likes.turn, dt, 10);
+  ease(cam, 'spin', (down('KeyE') - down('KeyQ')) * 0.025 * likes.turn, dt, 13);
   if (Math.abs(cam.spin) < 0.01) cam.spin = 0;
   steer(cam, cam.spin * dt, 0);
   if (mouse.dx || mouse.dy) {
-    const k = 1 - Math.exp(-dt * 18),
+    const k = 1 - Math.exp(-dt * 24),
       x = Math.abs(mouse.dx) < 0.0005 ? mouse.dx : mouse.dx * k,
       y = Math.abs(mouse.dy) < 0.0005 ? mouse.dy : mouse.dy * k;
     mouse.dx -= x;
@@ -2566,13 +2682,13 @@ function draw(dt) {
   const pitch = cam.pitch;
   U.uOpen.value = cam.open;
   const close = Math.round(ZOOMS[cam.zoom] * (1 - 0.22 * cam.high));
-  ease(cam, 'ppu', close, dt, 3);
+  ease(cam, 'ppu', close, dt, 7);
   if (Math.abs(cam.ppu - close) < 0.02) cam.ppu = close;
   const f = cam.focus,
     lead = still ? 0 : 0.18;
-  ease(f, 'x', view.x + player.vx * lead, dt, 6);
-  ease(f, 'z', view.z + player.vz * lead, dt, 6);
-  ease(f, 'y', view.y + 1, dt, 5);
+  ease(f, 'x', view.x + player.vx * lead, dt, 8);
+  ease(f, 'z', view.z + player.vz * lead, dt, 8);
+  ease(f, 'y', view.y + 1, dt, 11);
 
   dir.set(Math.sin(cam.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(cam.yaw) * Math.cos(pitch));
   right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -2686,6 +2802,7 @@ function lamps() {
   else put(view.x, view.y + 1, view.z, 2.2);
   put(FIRE.x, height(FIRE.x, FIRE.z) + 0.6, FIRE.z, 9);
   for (const o of reef?.lights || []) put(...o);
+  for (const o of village?.lamps || []) put(...o);
   for (const t of TRIALS) put(t.x, height(t.x, t.z) + 1.2, t.z, 4);
   for (const s of SITES)
     if (finished(player, s.key) && s.key !== 'lift')
@@ -2792,6 +2909,9 @@ window.__isles = {
     return effects;
   },
   player,
+  rumble,
+  people,
+  words,
   view,
   cam,
   bits,

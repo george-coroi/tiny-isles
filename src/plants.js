@@ -13,6 +13,10 @@ import {
   smooth,
   height,
   bare,
+  VILLAGE,
+  inTown,
+  PLINTHS,
+  onHouse,
   gradient,
   slope,
   inland,
@@ -598,6 +602,7 @@ export function buildPlants(scene) {
   };
   const BLOOM = ['red', 'pink', 'white', 'gold'],
     busy = (x, z, d) =>
+      (inTown(x, z) && (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 9.5 || onHouse(x, z))) ||
       SITES.some((s) => s.key !== 'gate' && Math.hypot(s.x - x, s.z - z) < 3.6) ||
       solidAt(x, z, d) ||
       boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + d * 0.5) ||
@@ -627,6 +632,8 @@ export function buildPlants(scene) {
       )
         continue;
       if (slope(X, Z) > 1 || (Y < 8 && caveS(X, Z) < 0.4 && bare(X, Z) < 3.4 && Math.hypot(X - SKYLIGHT.x, Z - SKYLIGHT.z) > 2)) continue;
+      const town = Math.hypot(X - VILLAGE.x, Z - VILLAGE.z);
+      if (town < VILLAGE.r + 1.5 || (town < 11.5 && r() < 0.6) || height(X, Z) - bare(X, Z) > 1.5) continue; // trodden ground, and roofs
       const row = wild ? 'wild' : 'grass';
       if (sand < 0.5)
         for (let k = 0; k < 7; k++) {
@@ -636,7 +643,14 @@ export function buildPlants(scene) {
             roll = r(),
             p = pathDist(x, z);
           if (COLD && (roll > (tundra(x, z) > 0.4 ? 0.055 : patch > 0.6 ? 0.16 : 0.025) || onIce(x, z))) continue; // mostly bare snow
-          if (p < 1.1 || slope(x, z) > 1.1 || boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)) continue;
+          if (
+            p < 1.1 ||
+            slope(x, z) > 1.1 ||
+            onHouse(x, z) ||
+            PLINTHS.some((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5) ||
+            boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)
+          )
+            continue;
           const long = patch > 0.5 ? 0.42 + (patch - 0.5) : 0.1,
             T = (patch - 0.5) * 1.4 + (r() - 0.5) * 0.8;
           if (roll < (rock ? 0.05 : long) && p > 1.6)

@@ -71,6 +71,16 @@ Rebuild the fishing shack on Ring Isle and you learn to dive. There is a coral g
 
 On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until berry bushes grow. Reindeer follow the thickest lichen, and wander off when there is too little. Now and then wolves chase the herd somewhere new, but they never catch one. It all carries on while you are away, and you can help: plant lichen, scare the wolves with a torch, and pick up the wool that happy reindeer drop. Wrap up warm.
 
+## Wake the stone lion
+
+<p align="center">
+  <img src="docs/village.png" alt="Riding a stone lion past the well in a village of red tiled roofs, while Gran looks on" width="100%">
+</p>
+
+On Castle Isle a stone lion sits at the edge of an empty village. It is not where you left it. Catch it moving, chase it over the roofs, and ride it home, and people begin to come back, one lit window at a time. This is the first part of its story.
+
+Rumble is our own character, inspired by the shisa of Okinawa: the lion-dogs that guard its houses and villages.
+
 ## Ride a reindeer
 
 <p align="center">

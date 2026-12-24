@@ -8,7 +8,7 @@ import { mountUp, dismount } from '../src/player.js';
 import * as W from '../src/world.js';
 import { trees, fruit } from '../src/trees.js';
 import { makePlayer, step, HEIGHT } from '../src/player.js';
-import { makeCam, follow as film, heading, steer, sees, TOP_SPEED, WAIT } from '../src/camera.js';
+import { makeCam, follow as film, heading, steer, indoors, sees, TOP_SPEED, WAIT } from '../src/camera.js';
 import {
   hours,
   ITEMS,
@@ -58,6 +58,7 @@ import {
 } from '../src/craft.js';
 import { cast, pull, stepFish, waterAhead, BITE } from '../src/fish.js';
 import * as MINE from '../src/mine.js';
+import * as V from '../src/village.js';
 import { isleOf, pack as saveText, unpack, store, restore, forget, KEY, SPARE } from '../src/save.js';
 import * as R from '../src/sites.js';
 import * as BAG from '../src/bags.js';
@@ -2330,7 +2331,201 @@ const tests = {
     out.push(
       `wandering: hidden ${((all.hid / all.n) * 100).toFixed(1)}%, longest ${(all.worst * DT).toFixed(1)} s, never shown ${((all.blind / all.n) * 100).toFixed(1)}%, fastest ${(all.fast * 57.3).toFixed(0)}, ${((all.flips / (all.n * DT)) * 60).toFixed(1)} changes a minute`,
     );
+    // Up and down by hand: it answers in the same frame, reaches both ends, and comes straight back off them.
+    for (const inside of [false, true]) {
+      const c = makeCam(),
+        p = spot(0, 25),
+        run = (n) => {
+          for (let i = 0; i < n; i++) inside ? indoors(c, DT) : film(c, p, DT);
+        };
+      run(200);
+      const was = c.pitch;
+      steer(c, 0, 0.1);
+      assert(Math.abs(c.pitch - was - 0.1) < 1e-6, 'the tilt lagged behind the hand');
+      run(100);
+      assert(Math.abs(c.pitch - was - 0.1) < 0.02, 'the tilt slid away again');
+      for (const way of [1, -1]) {
+        for (let i = 0; i < 40; i++) steer(c, 0, way * 0.1);
+        run(60);
+        const end = c.pitch;
+        assert(Math.abs(end - (way > 0 ? c.top : c.low)) < 0.01, 'could not tilt all the way');
+        steer(c, 0, way * -0.1);
+        run(60);
+        assert(Math.abs(end - c.pitch - way * 0.1) < 0.02, 'the tilt stuck at its end');
+      }
+    }
     return out.join('\n      ');
+  },
+  'the village: roofs to climb, a lion to catch, and Gran to convince'() {
+    if (!V.HERE) return 'no village here';
+    const { rumble: L, TALE, people } = V,
+      fresh = (tale, x, z, y) => {
+        const p = spot(x, z, y);
+        Object.assign(p, { tale, time: 0.2, days: 1, gifts: {}, events: [] });
+        V.resetVillage(p);
+        return p;
+      },
+      out = [];
+    for (const f of finds) assert(!W.onHouse(f.x, f.z), f.kind + ' lies on a house');
+    for (const b of rocks) assert(!W.onHouse(b.x, b.z), 'a glow rock stands on a house');
+    // Every roof can be climbed from every side, and stood on. The lion gets up in one bound.
+    for (const [i, [x, z]] of W.HOUSES.entries()) {
+      assert(Math.abs(W.bare(x, z) - 2.7) < 0.25, 'house ' + i + ' is not on level ground');
+      for (const mount of [null, L])
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * TAU + 0.2,
+            X = x + Math.sin(a) * 5,
+            Z = z + Math.cos(a) * 5;
+          if (W.height(X, Z) - W.bare(X, Z) > 0.1 || W.solids.some((s) => Math.hypot(s.x - X, s.z - Z) < s.r + 1)) continue;
+          const p = fresh(TALE.FRIEND, X, Z);
+          if (mount) p.mount = mount;
+          assert(
+            play(
+              p,
+              (q) => ({ ...toward(q, x, z), run: false }),
+              9,
+              (q) => q.mode === 'ground' && q.y > W.bare(x, z) + 2.4,
+            ),
+            `could not get on roof ${i} from side ${k}${mount ? ' on the lion' : ''}: ${p.mode} ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`,
+          );
+          assert(!mount || p.mount === mount, 'fell off the lion');
+          p.mount = null;
+        }
+    }
+    // It creeps up only while his back is turned, and three times is enough.
+    {
+      const p = fresh(TALE.STATUE, W.PLINTHS[0][0] + 1.6, W.PLINTHS[0][1] + 1.4),
+        go = (n) => {
+          for (let i = 0; i < n; i++) V.stepVillage(DT, p);
+        };
+      go(60);
+      assert(V.lionNear(p));
+      V.lookCloser(p);
+      p.face = Math.atan2(L.x - p.x, L.z - p.z);
+      const was = L.x;
+      go(300);
+      assert.equal(L.x, was, 'it moved while he watched');
+      let turns = 0;
+      for (; turns < 8 && p.tale === TALE.STIRS; turns++) {
+        [p.x, p.z] = [
+          [36.4, 6],
+          [30.5, 17.5],
+        ][turns % 2];
+        p.y = W.height(p.x, p.z);
+        p.face = Math.atan2(p.x - L.x, p.z - L.z); // away from it
+        go(300);
+        assert(Math.hypot(p.x - L.x, p.z - L.z) < 5, 'it did not come');
+        p.face += Math.PI;
+        const x = L.x;
+        go(30);
+        assert.equal(L.x, x, 'it moved while he looked');
+      }
+      assert.equal(p.tale, TALE.AWAKE);
+      out.push(`caught after ${turns} turns`);
+    }
+    // The chase, played with real climbing, by someone who only walks straight at him.
+    {
+      const p = fresh(TALE.AWAKE, W.PLINTHS[0][0] + 1.6, W.PLINTHS[0][1] + 1.4);
+      V.startChase(p);
+      let secs = 0;
+      const done = play(
+        p,
+        (q, t) => {
+          V.stepVillage(DT, q);
+          secs = t;
+          const a = Math.atan2(L.x - q.x, L.z - q.z) + (q.pace < 0.3 && q.mode === 'ground' ? (Math.floor(t / 2) % 2 ? 1.2 : -1.2) : 0);
+          return { x: Math.sin(a), z: Math.cos(a), run: true, jump: false };
+        },
+        170,
+        (q) => q.tale === TALE.FRIEND,
+      );
+      assert(done, `never caught him: at spot ${L.spot}, he is ${p.mode} at ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`);
+      out.push(`chase won in ${secs.toFixed(0)} s`);
+    }
+    // Gran: comes up the path, turns him to stone when she looks, and only believes the water.
+    {
+      const p = fresh(TALE.FRIEND, W.VILLAGE.x, W.VILLAGE.z + 1.5),
+        go = (n, each) => {
+          for (let i = 0; i < n; i++) {
+            each?.();
+            V.stepVillage(DT, p);
+          }
+        };
+      go(60 * 20);
+      const g = V.person('gran');
+      assert(g && p.tale === TALE.GRAN);
+      go(60 * 50, () => assert(p.tale === TALE.GRAN, 'she believed it by herself'));
+      Object.assign(p, { x: 30, z: 20 });
+      let stone = 0,
+        well = 0;
+      p.mount = L;
+      L.ridden = true;
+      for (let i = 0; i < 60 * 90 && p.tale === TALE.GRAN; i++) {
+        const look = V.atWell(g);
+        well += look;
+        // Out of sight until she bends over the well, then round it.
+        const a = i * 0.03,
+          spot = look
+            ? { x: W.WELL.x + Math.cos(a) * 3.4, z: W.WELL.z + Math.sin(a) * 3.4 }
+            : { x: g.x + Math.sin(g.face) * 5, z: g.z + Math.cos(g.face) * 5 };
+        if (!look) {
+          L.v = 5;
+          Object.assign(L, spot);
+          V.stepVillage(DT, p);
+          stone += L.stone;
+          continue;
+        }
+        L.v = 5;
+        Object.assign(L, spot);
+        V.stepVillage(DT, p);
+      }
+      assert(stone > 30, 'he never turned to stone');
+      assert.equal(p.tale, TALE.HOME, `she looked into the well for ${(well * DT).toFixed(0)} s and saw nothing`);
+      p.mount = null;
+      L.ridden = false;
+      go(60 * 55);
+      assert.equal(p.tale, TALE.MARKET);
+      assert.equal(people.length, 3);
+      // A whole day of village life: nobody walks through a wall, everybody works, meets in the square and goes to bed.
+      let far = 0;
+      const inBed = new Set(),
+        met = new Set(),
+        moved = {};
+      for (let i = 0; i < 60 * 1200; i += 3) {
+        p.time = (0.2 + (i / 60 / 1200) * 1) % 1;
+        const was = people.map((q) => [q.x, q.z]);
+        V.stepVillage(3 * DT, p);
+        people.forEach((q, k) => {
+          moved[q.id] = (moved[q.id] || 0) + Math.hypot(q.x - was[k][0], q.z - was[k][1]);
+          if (q.inside) inBed.add(q.id);
+          if (p.time > 0.72 && p.time < 0.76 && Math.hypot(q.x - W.VILLAGE.x, q.z - W.VILLAGE.z) < 4) met.add(q.id);
+          assert(q.inside || W.height(q.x, q.z) - W.bare(q.x, q.z) < 0.6, `${q.id} is in a wall at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`);
+          assert(
+            !W.solids.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < s.r - 0.1),
+            `${q.id} is in something solid at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`,
+          );
+        });
+        far = Math.max(far, ...people.map((q) => Math.hypot(q.x - W.VILLAGE.x, q.z - W.VILLAGE.z)));
+      }
+      assert.equal(inBed.size, 3, 'somebody never went to bed');
+      assert.equal(met.size, 3, 'somebody missed the evening');
+      for (const k in moved) assert(moved[k] > 60, k + ' hardly moved');
+      // Presents once a day, and something new to say each time.
+      const c = V.person('cook');
+      p.pack = makePack();
+      V.talkTo(p, c);
+      V.talkTo(p, c);
+      assert.equal(p.pack.filter((o) => o?.kind === 'stew').length, 1);
+      // Saved and put back.
+      const q = spot(W.VILLAGE.x, W.VILLAGE.z);
+      assert(unpack(saveText(p), q));
+      assert.equal(q.tale, TALE.MARKET);
+      assert.deepEqual(q.gifts, p.gifts);
+      V.resetVillage(q);
+      assert.equal(people.length, 3);
+      out.push(`walked ${Object.values(moved).map((v) => v.toFixed(0))} in a day, never further than ${far.toFixed(0)} from the well`);
+    }
+    return out.join(', ');
   },
   'the ground knows what it is made of'() {
     const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z),

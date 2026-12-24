@@ -713,15 +713,16 @@ export function buildHero(scene) {
     put(o, BASE, mix(0.14, m[0], go), mix(0.02 + 0.022 * Math.sin(t * 1.5), m[1], go), -0.32 * go);
   }
   // Sitting on a reindeer: hips on its back, a leg down each side, hands in its mane, leaning in at a gallop.
+  let seat = 0; // how much higher than a reindeer the thing he rides is
   function onBack(o, t) {
     const fast = smooth(6, 10, v),
       beat = Math.sin(t * mix(5, 15, fast)) * smooth(0.5, 4, v);
-    put(o, HIP, 0, 0.8 + beat * mix(0.012, 0.03, fast), -0.04);
+    put(o, HIP, 0, 0.8 + seat + beat * mix(0.012, 0.03, fast), -0.04);
     put(o, HIPR, 0.08 + fast * 0.34, 0, 0);
     put(o, CHEST, 0.02 + fast * 0.16, 0, 0);
     put(o, HEAD, -0.05 - fast * 0.36, gaze * 0.5 * (1 - fast), 0);
     SIDE.forEach((side, i) => {
-      put(o, FOOT[i], side * 0.235, 0.47 + beat * 0.01, 0.07);
+      put(o, FOOT[i], side * (0.235 + seat * 0.3), 0.47 + seat + beat * 0.01, 0.07);
       o[TOE + i] = 0.12;
       put(o, HAND[i], side * 0.075, -0.17 + fast * 0.05, 0.25);
     });
@@ -819,7 +820,7 @@ export function buildHero(scene) {
       skid0 = skid;
     dt = clamp(dt, 0, 0.1);
     const n = p.n && Number.isFinite(p.n[1]) ? p.n : [0, 1, 0],
-      mode = p.mount ? 'ride' : p.mode === 'dive' ? 'swim' : POSES[p.mode] ? p.mode : 'ground',
+      mode = ((seat = p.mount?.seat || 0), p.mount) ? 'ride' : p.mode === 'dive' ? 'swim' : POSES[p.mode] ? p.mode : 'ground',
       vy = p.vy || 0;
     const jumpCut = !started || Math.hypot(p.x - root.position.x, p.y - root.position.y, p.z - root.position.z) > 3;
 

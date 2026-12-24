@@ -238,6 +238,19 @@ export function makeKit(ctx, out, clips = {}) {
       note({ f: f * 2.76, dur: dur * 0.4, gain: gain * 0.25, wait, pan });
     };
   let gem = 0;
+  // The lion's purr: slow, low beats that swell and fade.
+  const purr = (wait) => {
+    for (let i = 0; i < 14; i++)
+      note({
+        f: 74 - i * 0.6,
+        to: 58,
+        wave: 'triangle',
+        dur: 0.075,
+        gain: 0.11 * Math.sin(((i + 1) / 15) * Math.PI),
+        attack: 0.02,
+        wait: wait + i * 0.075,
+      });
+  };
   // ---- Everything else ----
   const play = {
     jump: () => {
@@ -309,6 +322,27 @@ export function makeKit(ctx, out, clips = {}) {
       shot('cloth', { gain: 0.5, rate: 0.9 });
       [0, 2, 4].forEach((n, i) => chime(FIVE[n], 0.1 + i * 0.09, 0.06, 0.6));
     },
+    lionstep: () => shot('rubble', { gain: 0.3, rate: 0.6, low: 900, long: 0.3 }),
+    lionlook: () => chime(FIVE[0], 0.1, 0.05, 0.9),
+    lionwake: () => {
+      shot('rubble', { gain: 0.6, rate: 0.8, low: 3000 });
+      purr(0.5);
+      [0, 2, 4, 7].forEach((n, i) => chime(FIVE[n], 0.7 + i * 0.1, 0.07, 0.9));
+    },
+    lionplay: () => purr(0),
+    lionhop: () => shot('swish', { gain: 0.35, rate: 0.6, low: 2500 }),
+    lionland: () => shot('thump', { gain: 0.5, rate: 0.7 }),
+    lionfriend: () => {
+      purr(0);
+      [0, 2, 4, 5, 7].forEach((n, i) => chime(FIVE[n], 0.3 + i * 0.11, 0.08, 1));
+    },
+    lionstone: () => shot('rubble', { gain: 0.6, rate: 0.7, low: 2500 }),
+    lionfroze: () => shot('rubble', { gain: 0.35, rate: 0.7, low: 2500 }),
+    granhome: () => [0, 2, 4, 5, 7].forEach((n, i) => chime(FIVE[n], 0.3 + i * 0.13, 0.08, 1.1)),
+    grancomes: () => [2, 4].forEach((n, i) => chime(FIVE[n], i * 0.14, 0.06, 0.8)),
+    marketcomes: () => [2, 4, 5].forEach((n, i) => chime(FIVE[n], i * 0.14, 0.06, 0.8)),
+    talk: () =>
+      [0, 0.09, 0.17].forEach((w, i) => note({ f: 300 + i * 40, to: 340 + i * 30, dur: 0.07, gain: 0.05, attack: 0.012, wait: w })),
     task: () => [2, 4].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.06, 0.6)),
     guided: () => [0, 2, 4, 7].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.07, 0.9)),
     dive: () => {

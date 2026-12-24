@@ -5,6 +5,7 @@ import {
   onIce,
   SITES,
   HOUSES,
+  onHouse,
   CHESTS,
   STONES,
   MOUNTAIN,
@@ -423,7 +424,7 @@ export const finds = [],
         d = from + r() * (to - from),
         x = cx + Math.cos(a) * d,
         z = cz + Math.sin(a) * d;
-      if (!onIce(x, z) && dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) {
+      if (!onIce(x, z) && !onHouse(x, z) && dry(x, z) && ok(x, z) && free(x, z, 0.45) && roomy(x, z)) {
         put(kind, x, z);
         made++;
       }

@@ -5,6 +5,7 @@ import { MOUNTAIN, POND, CAVE, WRECK, REEF, ICE, TUNDRA, GROTTO } from './world.
 import { KEYS, plan, DONE } from './sites.js';
 import { whereIs } from './bags.js';
 import { ALL_TRIALS } from './trials.js';
+import { taleGoal } from './village.js';
 import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
 export { whereIs };
 
@@ -139,6 +140,8 @@ export function goals(p) {
   ruin('garden');
   ruin('gate');
   ruin('lift');
+  const tale = p.boat >= 1 && (p.tale || seen('at:village')) && taleGoal(p.tale || 0);
+  if (tale) add(...tale, 'stone');
   if (p.boat >= 1) {
     ruin('hall');
     ruin('shack');

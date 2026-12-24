@@ -180,8 +180,9 @@ export function dismount(p) {
   if (!o) return;
   p.mount = null;
   Object.assign(o, { ridden: false, v: 0 }, height(o.x, o.z) < 0.8 ? p.safe : {}); // never left standing in the sea
-  p.x += Math.cos(p.face) * 0.6;
-  p.z -= Math.sin(p.face) * 0.6;
+  const off = o.lion ? 1.3 : 0.6;
+  p.x += Math.cos(p.face) * off;
+  p.z -= Math.sin(p.face) * off;
   p.events.push('dismounted');
 }
 
@@ -338,7 +339,7 @@ function walk(p, w, input, dt) {
     if (ride.wind > 45) ride.puffed = false;
   } else if (running) spend(p, COST.run * dt);
   if (p.buffer > 0) {
-    takeOff(p, JUMP + Math.max(0, climbing) * speed * 0.6);
+    takeOff(p, JUMP * (ride?.spring || 1) + Math.max(0, climbing) * speed * 0.6);
     return;
   }
 
@@ -349,6 +350,22 @@ function walk(p, w, input, dt) {
     am = hyp(ahead[0], ahead[1]),
     stuck = p.pace < 0.3;
   let hold = 0;
+  // The lion does not climb: it bounds up anything as high as a roof.
+  if (
+    ride?.spring &&
+    w.len &&
+    am > STEEP &&
+    (w.x * ahead[0] + w.z * ahead[1]) / am > 0.4 &&
+    rise(ax, p.y, az, ahead[0] / am, ahead[1] / am) > lump &&
+    surf(ax + (ahead[0] / am) * 0.9, p.y, az + (ahead[1] / am) * 0.9) - p.y < 2.95
+  ) {
+    if ((p.push += dt) >= 0.06) {
+      p.push = 0;
+      takeOff(p, JUMP * ride.spring);
+      return;
+    }
+    hold = 1;
+  }
   if (w.len && canGrab(p) && am > STEEP && rise(ax, p.y, az, ahead[0] / am, ahead[1] / am) > lump) {
     const u = uphill(ax, az, [ahead[0] / am, ahead[1] / am]),
       into = w.x * u[0] + w.z * u[1];
@@ -558,7 +575,7 @@ function fly(p, w, input, dt) {
       p.fall = 0;
       p.held = true;
     } else if (p.coyote > 0 && !p.jumped) {
-      takeOff(p, JUMP);
+      takeOff(p, JUMP * (p.mount?.spring || 1));
     } else if (!p.tired && !(p.vy <= 0 && above < 1.1)) {
       dismount(p); // straight off its back and into the air
       p.mode = 'glide';
@@ -586,7 +603,7 @@ function fly(p, w, input, dt) {
     tx = w.x * v;
     tz = w.z * v;
     k = w.len ? 6 : 2;
-    p.vy = Math.max(-38, p.vy - GRAVITY * (p.vy > 0 && p.jumped && input.jumpHeld === false ? 2.2 : 1) * dt);
+    p.vy = Math.max(-38, p.vy - GRAVITY * (p.vy > 0 && p.jumped && input.jumpHeld === false && !p.mount?.spring ? 2.2 : 1) * dt);
   }
   p.vx += (tx - p.vx) * ease(k, dt);
   p.vz += (tz - p.vz) * ease(k, dt);

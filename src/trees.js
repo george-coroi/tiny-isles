@@ -4,6 +4,7 @@ import {
   SITES,
   CHESTS,
   HOUSES,
+  inTown,
   hillDist,
   TERRACES,
   rng,
@@ -70,7 +71,8 @@ export function open(x, z, room = 1) {
         const e = hillDist(x, z) - d;
         return e > -3 && e < 1.2;
       })) ||
-    HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 4 + room * 0.5) ||
+    inTown(x, z) ||
+    HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 5 + room * 0.5) ||
     (ID === 'ring' && Math.hypot(x, z) < 11)
   )
     return false; // bare lava slopes, castle walls, houses, the islet

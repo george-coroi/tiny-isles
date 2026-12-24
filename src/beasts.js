@@ -1,7 +1,7 @@
 // The crabs, seagulls and parrots, drawn dot by dot: round, friendly, and lit from the top left. Every part goes down with its own dark edge.
 // Flying birds are drawn from above, turned eight ways. Pure drawing, no 3D.
 const SQUASH = 0.84; // the ground is seen at a slant, so things lying flat look shorter
-class Pic {
+export class Pic {
   constructor(w, h, turn = null, small = 1) {
     Object.assign(this, {
       w,

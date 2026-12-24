@@ -125,8 +125,9 @@ const PATHS = {
     ],
     [
       [26, 27],
-      [34, 14],
-      [36, 2],
+      [31, 17],
+      [32.6, 10.9],
+      [36, 4],
     ],
   ],
   ring: [
@@ -159,17 +160,50 @@ const PATHS = {
 }[ID];
 export const pathDist = (x, z) => PATHS.reduce((d, p) => Math.min(d, polyDist(p, x, z)), 1e9);
 export const WRECK = HOME ? { x: 55.4, z: 19.6 } : { x: FAR, z: FAR };
-// Levelled ground for the houses on Castle Isle: x, z, which way they face, how much is left standing (0 to 1).
+// The village on Castle Isle: a paved square with houses round it. x, z, which way each faces, how wide it is. villagelook.js draws them.
 export const HOUSES =
   ID === 'castle'
     ? [
-        [37, 13, -1.9, 0.9],
-        [44, 5, -2.6, 0.4],
-        [33, 0, 0.6, 1],
-        [40, -7, 2.9, 0.2],
-        [28, 8, 1.2, 0.65],
+        [37, 13.6, 0.62, 5],
+        [44.6, 4, 0.95, 5.6],
+        [32, -1.4, 0.7, 5],
+        [40, -7, 0.62, 5],
+        [27.6, 8, 1, 5],
       ]
     : [];
+export const VILLAGE = ID === 'castle' ? { x: 36.4, z: 4.6, r: 4.9 } : { x: FAR, z: FAR, r: 0 };
+export const WELL = { x: VILLAGE.x - 1.2, z: VILLAGE.z - 2.4 },
+  STALLS = [
+    [VILLAGE.x + 3.2, VILLAGE.z - 3, 0.35],
+    [VILLAGE.x - 4.2, VILLAGE.z + 2, 1.15],
+  ],
+  PLINTHS = [
+    [VILLAGE.x - 5.6, VILLAGE.z + 7, 0.5],
+    [VILLAGE.x - 2.1, VILLAGE.z + 5.6, 0.5],
+  ], // where the two stone lions belong: x, z, how high
+  EAVE = 2.26; // how high the walls are, up to the roof
+export const inTown = (x, z, more = 0) => Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 11.5 + more;
+// The way from a point to one of the houses, in the house's own directions: along its front, and out of its door.
+export const byHouse = ([X, Z, a], x, z) => [(x - X) * Math.cos(a) - (z - Z) * Math.sin(a), (x - X) * Math.sin(a) + (z - Z) * Math.cos(a)];
+// The top of a house at this spot: its roof, its wall, or the stone step round it. You can climb it and walk about up there, like a boulder.
+function houseTop(x, z) {
+  let top = -99;
+  for (const q of HOUSES) {
+    const [u, v] = byHouse(q, x, z),
+      a = q[3] / 2 + 0.12,
+      b = 1.97,
+      out = Math.hypot(Math.max(0, Math.abs(u) - a), Math.max(0, Math.abs(v) - b));
+    if (out > 0.6) continue;
+    const A = a + 0.38,
+      B = b + 0.23,
+      slant = Math.max(0, Math.min(1, (B - Math.abs(v)) / B, (A - Math.abs(u)) / (B * 0.88))),
+      wall = (EAVE + 0.1 + slant * 1.45) * smooth(0.35, 0, out),
+      step = 0.45 * smooth(0.6, 0.35, out);
+    top = Math.max(top, bare(q[0], q[1]) + Math.max(wall, step));
+  }
+  return top;
+}
+export const onHouse = (x, z) => inTown(x, z, 6) && houseTop(x, z) > bare(x, z) + 0.05;
 // How far inside the coast a point is (negative = out at sea).
 // The coral reef on Ring Isle: a garden a few steps down, round a deep blue hole. Both are bowls cut into the lagoon floor.
 export const REEF =
@@ -264,7 +298,8 @@ export const hillDist = (x, z) =>
   (fbm(x * 0.05 + O, z * 0.05) - 0.5) * 7;
 function castleShape(x, z) {
   let h = shore(inland(x, z), x, z);
-  for (const [X, Z] of HOUSES) h = mix(2.7, h, smooth(3.4, 6, Math.hypot(x - X, z - Z)));
+  h = mix(2.7, h, smooth(9, 13, Math.hypot(x - VILLAGE.x, z - VILLAGE.z)));
+  for (const [X, Z] of HOUSES) h = mix(2.7, h, smooth(4.2, 7, Math.hypot(x - X, z - Z)));
   const d = hillDist(x, z),
     way = smooth(3.2, 1.7, pathDist(x, z));
   for (const [r, top] of TERRACES) {
@@ -342,7 +377,7 @@ export function height(x, z) {
       const d = Math.hypot(x - b.x, z - b.z);
       if (d < b.r) h = Math.max(h, b.y + dome(b, d));
     }
-  return h;
+  return HOUSES.length && inTown(x, z, 6) ? Math.max(h, houseTop(x, z)) : h;
 }
 
 // A stream springs from the second tier, falls down the cliffs and feeds the pond. Points run downhill.
@@ -397,6 +432,7 @@ export const stream = [];
         pondDist(x, z) < POND.r + 2 ||
         caveS(x, z) < 3 ||
         slope(x, z) > 0.4 ||
+        inTown(x, z, 3) ||
         HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 6) ||
         (ID === 'ring' && Math.hypot(x, z) < 14)
       )
@@ -453,7 +489,7 @@ export const CHESTS = {
   home: [[1.6, -19.9, { fountain: 1, pearl: 4, crystal: 4 }, 'low']],
   castle: [
     [-11, -13, { tidecharm: 1, ironbar: 2 }],
-    [33, -3.4, { yam: 3, copperbar: 3 }],
+    [35.8, -4.6, { yam: 3, copperbar: 3 }],
   ],
   ring: [
     [-1.5, -2, { windcharm: 1, pearl: 2 }],
@@ -507,7 +543,9 @@ export const solids = [
   [SPRING.x + 0.8, SPRING.z, 1.7],
   ...GUARDS.map(([x, z]) => [x, z, 0.85]),
   ...pillars.map(([x, z]) => [x, z, 0.55]),
-  ...HOUSES.flatMap(([x, z, a]) => [-1.3, 0, 1.3].map((k) => [x + Math.cos(a) * k, z - Math.sin(a) * k, 1.6])),
+  [WELL.x, WELL.z, 0.95],
+  ...STALLS.flatMap(([x, z, a]) => [-0.8, 0, 0.8].map((k) => [x + Math.cos(a) * k, z - Math.sin(a) * k, 0.7])),
+  ...PLINTHS.map(([x, z]) => [x, z, 1.05]),
   ...CHESTS.filter((c) => !c.low).map(({ x, z }) => [x, z, 0.5]),
   ...STONES.map(([x, z]) => [x, z, 0.5]),
   ...HUTS.map(([x, z]) => [x, z, 1.7]),

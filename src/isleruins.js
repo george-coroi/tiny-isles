@@ -1,7 +1,7 @@
 // What people left behind on the other islands: Castle Isle's gates, hall and village, Ring Isle's stilt huts and standing stones, Fire Isle's black columns.
 import * as THREE from 'three';
 import { ID } from './isles.js';
-import { MOUNTAIN, HOUSES, HUTS, STONES, GUARDS, CHESTS, TERRACES, hillDist, height, bare, rng, noise, SEA } from './world.js';
+import { MOUNTAIN, HUTS, STONES, GUARDS, CHESTS, TERRACES, hillDist, height, bare, rng, noise, SEA } from './world.js';
 import { material, col } from './look.js';
 import { Shape, ball, tube, crystal, M, tones } from './life.js';
 import { box } from './itemlook.js';
@@ -75,67 +75,6 @@ export function buildIsleRuins(scene) {
     r = rng(77),
     put = (g, m, p) => s.add(g, m, p);
   if (ID === 'castle') {
-    for (const [x, z, a, left] of HOUSES) {
-      const y = bare(x, z),
-        at = M(x, y, z, 0, a),
-        on = (X, Y, Z, rx = 0, ry = 0, rz = 0) => at.clone().multiply(M(X, Y, Z, rx, ry, rz));
-      put(box(4.9, 0.7, 3.5), on(0, 0.12, 0), stone);
-      put(box(1.5, 0.35, 0.7), on(0, 0, 2), stone);
-      for (const [X, Z] of [
-        [-2, 1.35],
-        [2, 1.35],
-        [-2, -1.35],
-        [2, -1.35],
-        [0.75, 1.35],
-        [-0.75, 1.35],
-      ])
-        put(box(0.2, 1.75 * (r() < left ? 1 : 0.35 + r() * 0.4), 0.2), on(X, 1.2, Z), wood);
-      if (left > 0.3) {
-        put(box(4.1, 1.6, 0.12), on(0, 1.25, -1.38), wood);
-        put(box(0.12, 1.6, 2.7), on(-2.02, 1.25, 0), wood);
-        if (left > 0.6) put(box(0.12, 1.6, 2.7), on(2.02, 1.25, 0), wood);
-        put(box(1.2, 1.3, 0.1), on(-1.4, 1.15, 1.34), wood);
-      }
-      if (left > 0.8) {
-        put(roof(5.9, 4.5, 1.55), on(0, 2.05, 0), tile);
-        put(ball(7, 5), on(0, 3.65, 0).multiply(M(0, 0, 0, 0, 0, 0, 0.22, 0.2, 0.17)), (l, n) => TILE(0.5 + n.y * 0.4));
-      } else if (left > 0.5) {
-        put(roof(5.9, 4.5, 1.55), on(0.1, 1.85, 0.1, 0.05, 0, 0.13), (l, n, p) =>
-          noise(l.x * 1.3 + 3, l.z * 1.3) > 0.62 ? TIMBER(0.3) : tile(l, n, p),
-        );
-      } else
-        for (const X of [-1.5, 0, 1.4])
-          put(
-            tube(
-              [
-                [X, 1.9, -1.4],
-                [X + 0.2, 2.6, 0],
-                [X + 0.1, 1.95, 1.4],
-              ],
-              [0.08, 0.09, 0.08],
-              5,
-            ),
-            at,
-            wood,
-          );
-      if (left < 0.7)
-        for (let k = 0; k < 26; k++) {
-          const X = (r() - 0.5) * 5.4,
-            Z = (r() - 0.5) * 4.6;
-          put(
-            box(0.34, 0.07, 0.26),
-            on(X, 0.5 + r() * 0.12 - (Math.abs(X) > 2.4 || Math.abs(Z) > 1.7 ? 0.4 : 0), Z, r() * 0.7, r() * 6, r() * 0.5),
-            (l, n) => TILE(0.35 + n.y * 0.35),
-          );
-        }
-      for (let k = 0; k < 15; k++) {
-        const b = (k / 15) * TAU + 0.35;
-        if (k > 11 || r() < 0.22) continue;
-        const X = x + Math.cos(b) * 4.6,
-          Z = z + Math.sin(b) * 4.6;
-        put(ball(7, 5), M(X, height(X, Z) + 0.22, Z, 0, r() * 3, 0, 0.55 + r() * 0.2, 0.42 + r() * 0.15, 0.4), stone);
-      } // a low garden wall
-    }
     // Gates where the path goes through each terrace wall.
     const path = [
         [36, 38],

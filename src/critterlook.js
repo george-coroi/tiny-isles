@@ -6,13 +6,15 @@ import { height } from './world.js';
 import { DOTS } from './sprites.js';
 import { drawBeasts, WAYS } from './beasts.js';
 import { crabs, gulls, parrots } from './critters.js';
+import { people, HERE } from './village.js';
+import { drawFolk } from './folk.js';
 
 const WIDE = 1024,
   TALL = 1024,
   TAU = Math.PI * 2;
 // Packs every picture, trimmed, into one sheet. x0 and y0: where its middle and its feet are, in dots from the corner that was kept.
 function sheet() {
-  const pics = Object.entries(drawBeasts({ crabs: !COLD, parrots: !COLD })).map(([name, p]) => {
+  const pics = Object.entries({ ...drawBeasts({ crabs: !COLD, parrots: !COLD }), ...(HERE ? drawFolk() : {}) }).map(([name, p]) => {
     let a = p.w,
       b = p.h,
       c = 0,
@@ -64,7 +66,7 @@ function sheet() {
 }
 export function buildCritters(scene) {
   const { t, at } = sheet(),
-    MOST = crabs.length + gulls.length + parrots.length,
+    MOST = crabs.length + gulls.length + parrots.length + 8,
     g = new THREE.InstancedBufferGeometry(),
     buf = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * 12), 12);
   buf.setUsage(THREE.DynamicDrawUsage);
@@ -206,6 +208,15 @@ export function buildCritters(scene) {
         flip,
       );
     });
+    for (const q of people)
+      if (!q.inside && seen(q, p))
+        put(
+          `folk${q.id}${q.v > 0.1 ? ['walk1', 'stand', 'walk2', 'stand'][Math.floor(q.step * 3.4) % 4] : 'stand'}`,
+          q.x,
+          q.y + (q.v > 0.1 ? 0 : Math.max(0, Math.sin(time * 2 + q.home * 2)) * 0.03),
+          q.z,
+          across(Math.sin(q.face), Math.cos(q.face)) > 0,
+        );
     g.instanceCount = n;
     buf.needsUpdate = true;
   };
