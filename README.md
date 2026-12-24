@@ -3,8 +3,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe"><b>Download Tiny Isles</b></a>
-  &nbsp;/&nbsp; Free &nbsp;/&nbsp; Windows 10 and 11 &nbsp;/&nbsp; One file
+  <a href="https://george-coroi.github.io/tiny-isles/"><b>Play now in your browser</b></a>
+  &nbsp;/&nbsp; <a href="https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe"><b>Download for Windows</b></a>
+  &nbsp;/&nbsp; Free
 </p>
 
 <p align="center">
@@ -13,7 +14,13 @@
 
 Tiny Isles is a cosy pixel-art island game. You wash up on a tropical beach with nothing. Climb, glide, fish, cook, dig, and rebuild what the old islanders left behind. Then mend your raft and see what is on the next island. Built with Claude (Anthropic).
 
-## Get it
+## Play in your browser
+
+Open **[george-coroi.github.io/tiny-isles](https://george-coroi.github.io/tiny-isles/)**. There is nothing to install. It needs a keyboard, a mouse, and a computer that can draw 3D.
+
+The browser and the app each keep their own save. To move yours, press `Esc`, choose **Save to a file**, then **Load from a file** in the other one.
+
+## Get the app
 
 1. Download **[Tiny-Isles-Setup.exe](https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe)** and double-click it.
 2. The game installs in a few seconds and starts by itself.
@@ -47,6 +54,14 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
 
+## After dark
+
+<p align="center">
+  <img src="docs/night.png" alt="The beach at night: a warm pool of light round the campfire and the hut, fireflies, and a crescent moon on the clock" width="90%">
+</p>
+
+A day lasts 20 minutes. Take a torch out at night, or sleep in your hut until morning. Hearts only come back a little by themselves, so eat well, and watch the roof in the deep mine. If you fall, half your materials wait for you in a bag. Prefer it cosy? Turn on **Gentle mode** in the settings.
+
 ## A hut of your own
 
 <p align="center">
@@ -69,10 +84,14 @@ Rebuild the beach hut and go inside. Move in your chests and furnaces with every
 | `F` or right click | Pick up, open, use |
 | `1` to `0`, or mouse wheel | Change what you are holding |
 | `X` | Swap it with your off-hand. A torch there lights the way |
-| `Space` or `Ctrl`, and scroll | Zoom |
+| `Ctrl` and scroll | Zoom |
 | `Q` and `E`, or drag with the right button | Turn the view |
-| `R`, `Esc` | Inventory, settings |
+| `R`, `J`, `Esc` | Inventory, journal, settings |
 | `F11` | Full screen |
+
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it as you like, and keep the name on it. The sounds are public domain.
 
 ## Run it from the code
 
