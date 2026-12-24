@@ -275,7 +275,7 @@ export function buildIsleRuins(scene) {
     }
   }
   if (!s.idx.length) return;
-  const m = new THREE.Mesh(s.geometry(), material({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(s.geometry(), material({ vertexColors: true, side: THREE.DoubleSide }, { smooth: true }));
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
 }
