@@ -32,8 +32,25 @@ import { buildHero } from './hero.js';
 import { stepGlow, rocks, PER_HEART } from './glow.js';
 import { Bits, buildGlow } from './glowlook.js';
 import { buildHud } from './hud.js';
-import { ITEMS, EXTRA, HOT, makePack, throwDown, nearest, held, stepPick, stepStrike, grow, eat, drop, boons, toss } from './items.js';
-import { make, mend, putDown, packUp, stepBuilt, station, stepJobs, collect, PLACES } from './craft.js';
+import {
+  finds,
+  hours,
+  ITEMS,
+  EXTRA,
+  HOT,
+  makePack,
+  throwDown,
+  nearest,
+  held,
+  stepPick,
+  stepStrike,
+  grow,
+  eat,
+  drop,
+  boons,
+  toss,
+} from './items.js';
+import { make, mend, putDown, packUp, stepBuilt, station, stepJobs, collect, PLACES, buy } from './craft.js';
 import { cast, pull, stepFish } from './fish.js';
 import {
   makeLevel,
@@ -56,9 +73,11 @@ import { buildCraftUi } from './craftui.js';
 import { pictures as drawPictures } from './icons.js';
 import { stepRoom, spotIn, putIn, shiftTo, takeUp, moveIn, reachIn, WAY, POT, WALLS, FLOORS } from './room.js';
 import { buildRoom } from './roomlook.js';
-import { wakeUp, bagsHere, openBag } from './bags.js';
-import { light, partOfDay, passTime } from './sky.js';
-import { note, lookThrough, lookRound, goals } from './journal.js';
+import { wakeUp, bagsHere, openBag, material } from './bags.js';
+import { STATIONS, TOP, levelOf, upgradeNeed, raise, toStash, oneOnly } from './base.js';
+import { light, partOfDay, passTime, rain } from './sky.js';
+import { buildRain } from './rainlook.js';
+import { note, lookThrough, lookRound, goals, stageOf } from './journal.js';
 import { stepGuide, nextTip } from './guide.js';
 import { readSettings, keepSettings } from './settings.js';
 import {
@@ -175,6 +194,7 @@ const lit = () => Math.max(ITEMS[held(player)?.kind]?.light || 0, ITEMS[player.o
 let mine = null,
   trip = { seed: 1, levels: new Map() };
 // In the hut: whether he is inside, what he is carrying about, and how far round he has turned it.
+let sheets = 0; // how hard it is raining
 let indoor = false,
   carry = null,
   about = 0,
@@ -186,6 +206,8 @@ sun.castShadow = likes.shadows;
 sound.levels(likes.volume, likes.nature);
 player.gentle = likes.gentle;
 lookThrough(player);
+for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !player.perks.includes(k)) player.perks.push(k); // rewards added since he finished them
+const drizzle = buildRain(scene, bits);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -481,6 +503,8 @@ const ui = buildPackUi(pictures, {
   canDrop: () => !under(),
   packUp: (c) => packAway(c),
   extra: (c) => shiftOffer(c),
+  canPack: (c) => canPack(c),
+  nameOf: (c) => (c.kind === 'stash' ? `Stash, level ${levelOf(c)} of ${TOP}` : 'Chest'),
   portrait: likeness,
   changed() {
     due = Math.min(due, 1);
@@ -506,24 +530,54 @@ const ui = buildPackUi(pictures, {
 const packAway = (b) => (indoor ? takeUp(player.room, player, b) : packUp(player, b));
 // Benches, furnaces and chests can go into the hut with everything still in them, and be moved about once they are there.
 function shiftOffer(b) {
-  if (indoor)
-    return {
+  const soon = () => {
+      due = Math.min(due, 0.5);
+    },
+    list = [];
+  if (indoor && b.kind === 'stash')
+    list.push({ label: 'Put materials away', stay: true, act: () => (toStash(player, player.pack, material), soon()) });
+  if (b.kind === 'chest' && player.room)
+    list.push({ label: 'Send it all to my stash', stay: true, act: () => (toStash(player, b.store), soon()) });
+  if (indoor) {
+    if (upgradeNeed(b)) list.push({ label: `Upgrade to level ${levelOf(b) + 1}`, act: () => improve(b) });
+    list.push({
       label: 'Move it',
       act: () => {
         carry = b;
         about = b.turn;
       },
-    };
-  return player.room && player.built.includes(b)
-    ? {
-        label: 'Move it into my hut',
-        act: () => {
-          if (moveIn(player.room, player, b)) say('It is in your hut now.');
-          due = Math.min(due, 0.5);
-        },
-      }
-    : null;
+    });
+  } else if (player.room && player.built.includes(b) && !oneOnly(player.room, b.kind))
+    list.push({
+      label: 'Move it into my hut',
+      act: () => {
+        if (moveIn(player.room, player, b)) say('It is in your hut now.');
+        soon();
+      },
+    });
+  return list;
 }
+// A station in the hut gets better: the same window as for the ruins.
+function improve(t) {
+  const s = STATIONS[t.kind],
+    level = levelOf(t);
+  keys.clear();
+  pressed.clear();
+  mouse.down = false;
+  bench.site(
+    { key: t.kind, name: `${s.name}: level ${level + 1}`, text: s.text, steps: s.steps, level, need: upgradeNeed(t) },
+    player,
+    () => {
+      if (!buy(player, upgradeNeed(t))) return;
+      raise(player, t);
+      say(`${s.name}, level ${levelOf(t)}. ${s.steps[levelOf(t) - 1]}.`, 2600);
+      bits.spray(40, t.x, 1, t.z, { hues: ['#fff3cf', '#ffd96a', '#c4a878'], out: 2, up: 3, pull: 4, life: 1, size: 3.4 });
+      due = Math.min(due, 0.5);
+    },
+  );
+  sound.play('bag');
+}
+const canPack = (b) => b.kind !== 'stash' && levelOf(b) < 2;
 function settingsList() {
   const set = (k, after) => (v) => {
       likes[k] = v;
@@ -690,7 +744,8 @@ let wiped = false,
 const bench = buildCraftUi(pictures, {
     make: (x, st) => make(player, x, st),
     take: (st) => collect(player, st, player.x, player.y + 1, player.z),
-    mend: (i) => mend(player, i),
+    mend: (i, st) => mend(player, i, st),
+    canPack: (b) => canPack(b),
     pack: (b) => packAway(b),
     extra: (b) => shiftOffer(b),
     close: () => shutBench(),
@@ -702,14 +757,14 @@ const bench = buildCraftUi(pictures, {
   );
 const busy = () => ui.open || bench.open;
 function openBench(at, b) {
-  if (at === 'chest') {
+  if (at === 'chest' || at === 'stash') {
     bag(true, b);
     return;
   }
   keys.clear();
   pressed.clear();
   mouse.down = false;
-  bench.show(at, player, b);
+  bench.show(at === 'stove' ? 'fire' : at, player, b);
   sound.play('bag');
 }
 function shutBench() {
@@ -1125,11 +1180,11 @@ function roomOffer() {
       : null;
   const it = ITEMS[t.kind],
     j = t.job,
-    at = { x: t.x, y: { bed: 1.2, rug: 0.5, chair: 1.4, shelf: 2.2 }[t.kind] || 1.6, z: t.z };
-  if (!it.home)
+    at = { x: t.x, y: { stove: 1.9, stash: 1.6, bed: 1.2, rug: 0.5, chair: 1.4, shelf: 2.2 }[t.kind] || 1.6, z: t.z };
+  if (!it.home || STATIONS[t.kind])
     return {
       ...at,
-      word: j?.done ? `Take ${ITEMS[j.make].name.toLowerCase()}` : j?.n ? `Furnace, ${Math.ceil(j.left)} s` : it.name,
+      word: j?.done ? `Take ${ITEMS[j.make].name.toLowerCase()}` : j?.n ? `${it.name}, ${Math.ceil(j.left)} s` : it.name,
       act: () => {
         if (j?.done) {
           collect(player, t, t.x, 1, t.z);
@@ -1577,6 +1632,9 @@ const SAY = {
   neediron: 'Too hard. You need an iron pick for crystal.',
   edge: 'Solid rock. It goes on for ever.',
   bare: 'Nothing left for now. Come back later.',
+  stashfull: 'Your stash is full. Upgrade it for more room.',
+  stashnone: 'There is nothing to put away.',
+  oneonly: 'There is already one of those in your hut.',
   forhome: 'That belongs indoors. Rebuild the beach hut and put it in there.',
   built: '',
   busy: 'Take what is there first.',
@@ -1699,6 +1757,8 @@ function surroundings(dt, cave) {
       {
         cave: 0,
         sea: 0.22,
+        rain: sheets * 0.7,
+        indoors: true,
         falls: 0,
         fallsPan: 0,
         high: 0,
@@ -1728,6 +1788,7 @@ function surroundings(dt, cave) {
       high: clamp((over - 6) / 18, 0, 1),
       wild: wildness(player.x, player.z),
       night: U.uNight.value,
+      rain: sheets,
       fire: Math.max(near(FIRE.x, height(FIRE.x, FIRE.z), FIRE.z, 9), LAVA ? near(POND.x, POND.level, POND.z, 20) * 0.8 : 0),
       firePan: side(FIRE.x, FIRE.z),
       glide: player.mode === 'glide',
@@ -1881,7 +1942,13 @@ function update(dt) {
   boons(player, busy() ? 0 : dt);
   if (!busy()) passTime(player, dt);
   stepJobs(player, dt);
-  growBeds(player, busy() ? 0 : dt);
+  player.inside = indoor;
+  const wetter = rain(player.days, player.time);
+  if (wetter > 0.5 && !(sheets > 0.5) && !under()) say(player.beds ? 'Rain. Your garden will love it.' : 'Here comes the rain.', 2400);
+  sheets = wetter;
+  player.rain = under() || inCave(player.x, player.y + 0.5, player.z) ? 0 : wetter;
+  hours.night = light(player.time).night;
+  growBeds(player, busy() ? 0 : dt * (1 + sheets));
   while (spare >= 1 / 60) {
     before = { x: player.x, y: player.y, z: player.z };
     if (mine) {
@@ -2038,6 +2105,15 @@ function update(dt) {
     if (e === 'land') sound.land(underfoot(), clamp(fell / 20, 0, 1));
     else sound.play(e);
     if (e === 'wash') blackout();
+    if (e === 'updraught')
+      bits.spray(16, player.x, player.y + 0.4, player.z, {
+        hues: ['#ffb94a', '#ff7f2a', '#fff0a4'],
+        out: 1.2,
+        up: 5,
+        pull: 1,
+        life: 0.9,
+        size: 3,
+      });
     if (e === 'jump') dust(underfoot(), 5, player.x, player.y, player.z, 1.2);
     if (e === 'ate')
       bits.spray(9, player.x, player.y + 1, player.z, {
@@ -2125,12 +2201,13 @@ function draw(dt) {
     const l = light(player.time),
       n = l.night;
     U.uNight.value = n;
+    U.uRain.value = sheets;
     U.uWarm.value = l.warm;
     sun.color
       .set('#ffe4ad')
       .lerp(DUSK, l.warm * 0.3)
       .lerp(MOON, n * 0.7);
-    sun.intensity = 3.3 - n * 0.9;
+    sun.intensity = (3.3 - n * 0.9) * (1 - sheets * 0.4);
     lamps();
   }
   sky.intensity = SKY - dark * 0.7;
@@ -2271,6 +2348,7 @@ function lamps() {
     if (finished(player, s.key) && s.key !== 'lift')
       put(s.x + s.sign[0] * 0.8, height(s.x, s.z) + 1.4, s.z + s.sign[1] * 0.8, s.key === 'forge' ? 8 : 7);
   for (const b of player.built) if (b.kind === 'furnace' && b.job?.n) put(b.x, b.y + 0.6, b.z, 4.5);
+  for (const f of finds) if (f.night && !(f.gone > 0) && Math.hypot(f.x - player.x, f.z - player.z) < 24) put(f.x, f.y + 0.5, f.z, 2.4);
   for (const b of rocks) if (b.on && b.fall <= 0) put(b.x, b.y + 0.6, b.z, 2.6);
   const all = [out[0], ...out.slice(1).sort((a, b) => a[4] - b[4])];
   U.uLamps.value.forEach((v, i) => {

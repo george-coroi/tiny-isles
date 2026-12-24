@@ -4,6 +4,7 @@ import { ID } from './isles.js';
 import { MOUNTAIN, POND, CAVE, WRECK } from './world.js';
 import { KEYS, plan, DONE } from './sites.js';
 import { whereIs } from './bags.js';
+import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
 export { whereIs };
 
 export const WHERE = { hut: 'home', garden: 'home', gate: 'home', lift: 'home', hall: 'castle', shack: 'ring', forge: 'fire' };
@@ -34,7 +35,7 @@ export const HINTS = {
   goldcarp: 'In the jungle lake, if you are very patient.',
 };
 export const FISH = KINDS.filter((k) => ITEMS[k].fish),
-  DISHES = ['grilled', 'bakedyam', 'salad', 'skewer', 'soup', 'glowsoup', 'curry', 'stew'],
+  DISHES = ['grilled', 'bakedyam', 'salad', 'skewer', 'soup', 'glowsoup', 'moonsoup', 'curry', 'stew'],
   THINGS = KINDS.filter((k) => !FISH.includes(k) && !DISHES.includes(k));
 export function note(p, id) {
   if (p.seen[id]) return false;
@@ -108,6 +109,19 @@ export function goals(p) {
   if (p.boat === 1)
     add('Put a copper hull on the raft', `Then it can reach Fire Isle. ${lacking(p, { copperbar: 6, wood: 8, shell: 4 })}`, 'copperbar');
   if (p.boat > 1) ruin('forge');
+  if (p.room) {
+    if (!stationIn(p, 'bench')) add('Put a workbench in your hut', 'Open the one outside and choose Move it into my hut.', 'bench');
+    if (!stationIn(p, 'furnace')) add('Put a furnace in your hut', 'Open the one outside and choose Move it into my hut.', 'furnace');
+    if (!stationIn(p, 'stove'))
+      add('Build a kitchen for your hut', `At a workbench. ${lacking(p, { stone: 10, clay: 6, copperbar: 1 })}`, 'stove');
+    const next = p.room.things.filter((t) => upgradeNeed(t)).sort((a, b) => levelOf(a) - levelOf(b))[0];
+    if (next)
+      add(
+        `Upgrade your ${STATIONS[next.kind].name.toLowerCase()}`,
+        `To level ${levelOf(next) + 1}: ${STATIONS[next.kind].steps[levelOf(next)].toLowerCase()}. ${lacking(p, upgradeNeed(next))}`,
+        next.kind,
+      );
+  }
   if (p.deepest < 20) {
     const next = Math.floor(p.deepest / 5) * 5 + 5;
     add(`Reach level ${next} of the mine`, `You have been down to level ${p.deepest}. Take food and a light.`, 'coal');

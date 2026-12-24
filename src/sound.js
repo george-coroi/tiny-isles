@@ -19,10 +19,11 @@ export const CLIPS = {
   bite: 3,
   thump: 0,
   wave: 4,
+  rain: 0,
   falls: 0,
   wind: 0,
 }; // how many of each; 0 = just one, with no number
-const LONG = new Set(['wave', 'falls', 'wind']);
+const LONG = new Set(['wave', 'falls', 'wind', 'rain']);
 export const fetchClips = () =>
   Promise.all(
     Object.entries(CLIPS).flatMap(([k, n]) =>
@@ -304,6 +305,10 @@ export function makeKit(ctx, out, clips = {}) {
     },
     task: () => [2, 4].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.06, 0.6)),
     guided: () => [0, 2, 4, 7].forEach((n, i) => chime(FIVE[n], i * 0.1, 0.07, 0.9)),
+    updraught: () => {
+      shot('swish', { gain: 0.4, rate: 0.55, low: 1800 });
+      shot('cloth', { gain: 0.4, rate: 0.8 });
+    },
     rumble: () => {
       shot('rubble', { gain: 0.22, rate: 0.55, low: 700, long: 1 });
     },
@@ -493,6 +498,7 @@ export function makePlace(kit) {
   const sea = kit.loop('lowpass', 500),
     falls = kit.river('falls'),
     air = kit.river('wind'),
+    wet = kit.river('rain'),
     hush = kit.loop('lowpass', 240);
   let t = rand(0, 9),
     bird = 1.5,
@@ -518,6 +524,7 @@ export function makePlace(kit) {
         0,
         0.4,
       );
+      wet(0.5 * (at.rain || 0) * (1 - at.cave * 0.85), at.indoors ? 650 : 5200, 0, 0.8);
       hush(at.cave * 0.05, 200);
       kit.cave(at.cave);
     }
@@ -537,7 +544,7 @@ export function makePlace(kit) {
       drip = rand(1.2, 4.5);
       kit.play.drip(rand(-0.7, 0.7));
     }
-    if (open > 0.6 && (bird -= dt) < 0) {
+    if (open > 0.6 && !(at.rain > 0.4) && (bird -= dt) < 0) {
       bird = rand(2.2, 6.5);
       const pan = rand(-0.8, 0.8),
         far = rand(1, 2.2),

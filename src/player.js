@@ -438,12 +438,12 @@ function climb(p, w, input, dt) {
       return;
     }
     if (p.leap <= 0) {
-      spend(p, COST.leap * (p.grip ?? 1));
+      spend(p, COST.leap * (p.grip ?? 1) * (1 + (p.rain ?? 0) * 0.25));
       p.leap = 0.28;
       p.events.push('leap');
     }
   }
-  spend(p, (w.len || p.leap > 0 ? COST.climb : COST.hang) * (p.grip ?? 1) * dt);
+  spend(p, (w.len || p.leap > 0 ? COST.climb : COST.hang) * (p.grip ?? 1) * (1 + (p.rain ?? 0) * 0.25) * dt);
   if (p.tired && p.leap <= 0) {
     letGo(p, 1, 0, 0);
     return;
@@ -501,6 +501,15 @@ function climb(p, w, input, dt) {
   if (waterAt(nx, nz) - y > FLOAT + 0.15) p.mode = 'swim';
 }
 
+// Hot air, for the ember sail: over campfires, the lit forge and the lava. Gives how fast it lifts, or 0.
+export const HEAT = [
+  { x: FIRE.x, z: FIRE.z, r: 2.6, y: height(FIRE.x, FIRE.z), top: 13 },
+  ...SITES.filter((s) => s.key === 'forge').map((s) => ({ x: s.x, z: s.z, r: 3, y: height(s.x, s.z), top: 15 })),
+  ...(LAVA ? [{ x: POND.x, z: POND.z, r: POND.r + 1, y: POND.level, top: 17 }] : []),
+];
+const lift = (p) =>
+  p.perks?.includes('forge') && HEAT.some((h) => hyp(p.x - h.x, p.z - h.z) < h.r && p.y > h.y - 1 && p.y < h.y + h.top) ? 6.5 : 0;
+
 // ---- Jumping, falling and gliding ----
 function fly(p, w, input, dt) {
   const above = p.y - surf(p.x, p.y, p.z);
@@ -528,8 +537,11 @@ function fly(p, w, input, dt) {
     tx = (w.len ? w.x : Math.sin(p.face)) * v;
     tz = (w.len ? w.z : Math.cos(p.face)) * v;
     k = 3.5;
-    p.vy += (-GLIDE_FALL - p.vy) * ease(6, dt);
-    spend(p, COST.glide * (p.windborne ?? 1) * dt);
+    const hot = lift(p);
+    if (hot && !p.lifted) p.events.push('updraught');
+    p.lifted = hot > 0;
+    p.vy += ((hot || -GLIDE_FALL) - p.vy) * ease(hot ? 3.5 : 6, dt);
+    if (!hot) spend(p, COST.glide * (p.windborne ?? 1) * dt);
     if (p.tired) p.mode = 'air';
   } else {
     const v = (p.fast ? RUN : WALK) * (p.quick ?? 1) * w.len;

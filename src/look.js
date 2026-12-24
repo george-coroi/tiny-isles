@@ -151,6 +151,7 @@ export const U = {
   uPlayer: { value: new THREE.Vector3() },
   uSize: { value: new THREE.Vector2(4, 4) },
   uShake: { value: new THREE.Vector4() }, // uShake: x, z and strength of a tree that was just hit
+  uRain: { value: 0 },
   uNight: { value: 0 },
   uWarm: { value: 0 },
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) }, // uLamps: where light falls at night, and how far
@@ -168,7 +169,7 @@ export const U = {
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -184,7 +185,7 @@ bool windowed(vec3 w){ vec3 off = w - uPlayer - vec3(0., .8, 0.); float r = leng
 vec3 brushed(vec3 w, float reach){ vec3 push = vec3(0.); for (int i = 0; i < 5; i++) { vec3 a = w - uTrail[i].xyz; float d = length(a.xz), s = clamp((reach - d) / reach * 1.25, 0., 1.) * step(abs(a.y), 1.4) * uTrail[i].w; if (abs(s) > abs(push.z)) push = vec3(a.xz / max(d, .05), s); } return push; }
 float modelPhase(vec3 w){ return dot(floor(w.xz * .2), vec2(3., 7.)); }
 vec3 weather(vec3 c, vec3 w){
-  c = mix(c, c * vec3(.70,.74,.85), cloud(w.xz) * (1. - uCave));
+  c = mix(c, c * vec3(.70,.74,.85), max(cloud(w.xz), uRain * .55) * (1. - uCave)); c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(.92, .98, 1.06), uRain * .28 * (1. - uCave));
   c = mix(c, vec3(.42, 1., .86) * (dot(c, vec3(.3, .59, .11)) * 1.15 + .04), uGlow.w * smoothstep(11., 3., distance(w, uGlow.xyz)) * .5);   // the dragon lights what it passes
   return c * mix(1., .06 + .94 * smoothstep(2.4, .1, fieldAt(w.xz).g), uCave);
 }
@@ -496,6 +497,7 @@ export const waterMaterial = () =>
       float rd = length(q - uDragon.xz), stir = uDragon.w * lake;
       c = mix(c, shade(7., .99) * vec3(.8, 1.12, 1.05), stir * step(rd + (n - .5) * 3., 4.6) * .55);
       float churn = step(abs(fract(rd * .42 - t * .8 + n2 * .3) - .5), .05) * step(rd, 8.) * step(.42, vn(q * .9 + 20.)) * step(.25, stir) + step(rd + (n2 - .5) * 1.6, 2.2) * step(.55, stir);
+      if (uRain > .01) { vec2 rq = q * .85, ri = floor(rq); float rh = hash(ri + 3.), rl = fract(t * .8 + rh), on = step(hash(ri + floor(t * .8 + rh) * 7.), uRain * .6); rings = max(rings, on * step(abs(length(fract(rq) - .5) - rl * .42), .03) * step(rl, .8)); }   // rain on the water
       float pale = clamp(lace + crest + rings + wake, 0., 1.); c = mix(c, shade(6. + lake, .99), pale); a = max(a, pale);
       foam = clamp(foam + splash + churn, 0., 1.); c = mix(c, ${v3('#f3fbef')}, foam); a = max(a, foam);
       if (lake > .5 && ${LAVA ? 'true' : 'false'}) { float crust = vn(q * 1.4 + vec2(t * .05, -t * .03)) * .6 + vn(q * 3.7 - t * .04) * .4, vein = abs(vn(q * .9 + t * .03) - .5); c = shade(7., clamp(.95 - crust * 1.05 + smoothstep(.09, .0, vein) * .5 + sin(t * .9 + q.x) * .03, .05, .99)); a = 1.; gl_FragColor = vec4(c, 1.); return; }   // lava

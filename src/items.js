@@ -91,6 +91,15 @@ export const ITEMS = {
     lasts: 240,
     does: 'Glowing',
   },
+  moonflower: { name: 'Moonflower', text: 'It opens at night and shuts at dawn. Pick it while it glows.' },
+  moonsoup: {
+    name: 'Moon broth',
+    text: 'You glow brighter than any lantern, and tire less, for six minutes.',
+    food: 40,
+    effect: { shine: 26, thrift: 0.8 },
+    lasts: 360,
+    does: 'Moonlit',
+  },
   salad: {
     name: 'Fruit salad',
     text: 'Climbing takes a third less out of you for two minutes.',
@@ -141,6 +150,14 @@ export const ITEMS = {
   bench: { name: 'Workbench', text: 'Put it down on level ground, then press F to use it.', place: true, size: [1.4, 0.75] },
   furnace: { name: 'Furnace', text: 'Put it down on level ground. Turns ore into bars.', place: true, size: [1.35, 1.25] },
   chest: { name: 'Chest', text: 'Put it down and fill it. Thirty more slots, anywhere you like.', place: true, size: [1.1, 0.75] },
+  stash: {
+    name: 'Stash',
+    text: 'One big store for your hut. Every station in there can use what is in it.',
+    place: true,
+    home: true,
+    size: [1.8, 0.8],
+  },
+  stove: { name: 'Kitchen', text: 'For your hut. Cooks everything a campfire can.', place: true, home: true, size: [1.6, 0.95] },
   bed: { name: 'Bed', text: 'For your hut. Sleep to get all your hearts back.', place: true, home: true, size: [1.4, 2.3] },
   table: { name: 'Table', text: 'For your hut. It even has a vase.', place: true, home: true, size: [1.3, 1.3] },
   chair: { name: 'Chair', text: 'For your hut. More comfortable than it looks.', place: true, home: true, size: [0.7, 0.7] },
@@ -174,6 +191,7 @@ const BACK = {
     pepper: 260,
     yam: 260,
     pineapple: 300,
+    moonflower: 600,
     obsidian: 300,
   },
   TREE = 240,
@@ -381,6 +399,20 @@ export const finds = [],
     }
   };
   const inn = (least) => (x, z) => inland(x, z) > least;
+  const moon = (n, least) => {
+    const from = finds.length;
+    // In clearings, where you can see them shine.
+    near(
+      'moonflower',
+      0,
+      0,
+      6,
+      58,
+      n,
+      (x, z) => inland(x, z) > least && trees.every((t) => hyp(t.x - x, t.z - z) > t.r + (ID === 'ring' ? 1.6 : 2.6)),
+    );
+    for (const f of finds.slice(from)) f.night = true;
+  };
   if (!HOME) {
     near('stick', 0, 0, 0, 64, 16, inn(3));
     near('fibre', 0, 0, 0, 60, ID === 'ring' ? 10 : 16, inn(4));
@@ -407,6 +439,7 @@ export const finds = [],
       near('metal', -10, 32, 2, 7, 3);
       near('shell', 0, 0, 0, 64, 5, (x, z) => inland(x, z) < 8);
     }
+    moon(ID === 'ring' ? 6 : 9, ID === 'ring' ? 5 : 9);
     return;
   }
   // Plenty by the camp, so the first minute teaches itself.
@@ -444,9 +477,12 @@ export const finds = [],
     put('metal', x, z, CAVE.floor);
   wade('seagrass', 8);
   near('shell', 0, 0, 0, 64, 8, (x, z) => inland(x, z) < 8);
+  moon(12, 10);
 })();
 
-const here = (f) => !(f.gone > 0);
+// Some flowers only open after dark. The game keeps this up to date.
+export const hours = { night: 0 };
+export const here = (f) => !(f.gone > 0) && (!f.night || hours.night > 0.5);
 // The nearest thing within reach, or null: { from: 'finds' | 'fruit' | 'loose', thing, d }
 export function nearest(p, reach = GRAB) {
   let best = null,
@@ -536,7 +572,7 @@ export function eat(p, slot, bag = p.pack) {
   if (it.extra) p.extra = it.extra;
   p.events.push('ate');
   if (it.effect) {
-    p.buff = { kind: KINDS.find((k) => ITEMS[k] === it), left: it.lasts };
+    p.buff = { kind: KINDS.find((k) => ITEMS[k] === it), left: it.lasts * (p.perks?.includes('kitchen') ? 2 : 1) };
     p.events.push('buff');
   }
   return true;
@@ -583,6 +619,7 @@ export function boons(p, dt) {
     }
   }
   if (p.buff) use((ITEMS[p.buff.kind] || EXTRA[p.buff.kind]).effect);
+  if (p.perks?.includes('hall')) grip *= 0.67;
   Object.assign(p, { quick, thrift, buoyant, windborne, shine, grip, fireproof });
 }
 

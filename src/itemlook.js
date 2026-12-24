@@ -1,7 +1,7 @@
 // Draws the things you can pick up, the way they fly into the backpack, and their little pictures for the screen.
 import * as THREE from 'three';
 import { material, col } from './look.js';
-import { finds, loose, ITEMS, KINDS } from './items.js';
+import { finds, loose, ITEMS, KINDS, here as isHere } from './items.js';
 import { Shape, ball, tube, lens, crystal, M, V, tones } from './life.js';
 import { gradient, height, CHESTS } from './world.js';
 import { FIRE } from './craft.js';
@@ -392,6 +392,39 @@ export const shapes = {
       [-0.09, 0.06, '#f0c0a0'],
       [0, -0.1, '#2f8a5a', 0.06],
     ]),
+  moonflower() {
+    const s = new Shape(),
+      P = tones('#5c7ad8', '#b4ccff', '#ffffff');
+    s.add(
+      tube(
+        [
+          [0, 0, 0],
+          [0.02, 0.2, 0],
+          [0, 0.36, 0],
+        ],
+        [0.03, 0.026, 0.022],
+        6,
+      ),
+      M(),
+      col('#4f9c3e'),
+    );
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * TAU;
+      s.add(
+        ball(8, 5),
+        M(Math.cos(a) * 0.14, 0.42, Math.sin(a) * 0.14, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5, 0.11, 0.03, 0.11),
+        (l, n) => P(0.4 + n.y * 0.4),
+      );
+    }
+    for (const e of [-1, 1]) s.add(ball(7, 4), M(e * 0.12, 0.08, 0, 0, 0, e * 0.4, 0.13, 0.02, 0.06), col('#3f8a3a'));
+    return s.add(ball(8, 6), M(0, 0.45, 0, 0, 0, 0, 0.07, 0.06, 0.07), col('#ffe88a'));
+  },
+  moonsoup: () =>
+    bowl('#8fb4ff', [
+      [0.1, 0.05, '#ffffff', 0.06],
+      [-0.1, 0.05, '#ffe88a', 0.07],
+      [0, -0.1, '#e4eeff', 0.05],
+    ]),
   glowsoup: () =>
     bowl('#7deccb', [
       [0.1, 0.05, '#e0fff0', 0.06],
@@ -619,6 +652,65 @@ export const shapes = {
       M(),
       g,
     );
+  },
+  stash() {
+    const s = new Shape(),
+      g = (l, n, p) => WOOD(0.4 + n.y * 0.25 + n.z * 0.15 + Math.sin(p.x * 21) * 0.04),
+      C = shade(COPPER);
+    s.add(box(1.76, 0.86, 0.7), M(0, 0.47, 0), g)
+      .add(box(1.84, 0.09, 0.78), M(0, 0.93, 0), (l, n) => WOOD(0.62 + n.y * 0.25))
+      .add(box(1.84, 0.1, 0.78), M(0, 0.05, 0), WOOD(0.2).clone());
+    for (const x of [-0.44, 0.44]) {
+      s.add(box(0.8, 0.68, 0.04), M(x, 0.48, 0.36), (l, n) =>
+        WOOD(0.6 + n.y * 0.2 - (Math.abs(l.x) > 0.44 || Math.abs(l.y) > 0.42 ? 0.22 : 0)),
+      );
+      s.add(ball(7, 5), M(x * 0.22, 0.5, 0.41, 0, 0, 0, 0.05, 0.05, 0.04), C);
+    }
+    for (const x of [-0.86, 0.86]) for (const y of [0.12, 0.84]) s.add(box(0.14, 0.14, 0.76), M(x, y, 0.01), C);
+    return s;
+  },
+  stove() {
+    const s = new Shape(),
+      K = tones('#6b3a2c', '#b8684a', '#e8a07c'),
+      g = (l, n, p) =>
+        K(0.42 + n.y * 0.28 + n.z * 0.14 + ((Math.floor(p.y * 6) + Math.floor(p.x * 4 + (Math.floor(p.y * 6) % 2) * 0.5)) % 2) * 0.07);
+    s.add(box(1.5, 0.78, 0.85), M(0, 0.39, 0), g).add(box(1.6, 0.09, 0.95), M(0, 0.82, 0), shade(FLINT));
+    s.add(box(0.5, 0.4, 0.05), M(-0.36, 0.36, 0.42), col('#1d1418')).add(
+      ball(9, 5),
+      M(-0.36, 0.25, 0.42, 0, 0, 0, 0.19, 0.11, 0.06),
+      (l, n) => tones('#c8401e', '#ff9a45', '#ffe08a')(0.5 + n.y * 0.4),
+    );
+    s.add(
+      tube(
+        [
+          [0.5, 0.8, -0.28],
+          [0.5, 1.5, -0.28],
+          [0.5, 2.3, -0.3],
+        ],
+        [0.13, 0.12, 0.12],
+        9,
+        0,
+      ),
+      M(),
+      shade(tones('#2b2d38', '#565a6a', '#9aa0ae')),
+    );
+    s.add(
+      tube(
+        [
+          [-0.36, 0.86, 0.02],
+          [-0.36, 1.12, 0.02],
+        ],
+        [0.24, 0.27],
+        12,
+        0,
+      ),
+      M(),
+      shade(COPPER),
+    ).add(ball(12, 4), M(-0.36, 1.1, 0.02, 0, 0, 0, 0.25, 0.02, 0.25), col('#e8a83a'));
+    return s
+      .add(box(0.44, 0.04, 0.34), M(0.32, 0.88, 0.14), grain)
+      .add(ball(8, 6), M(0.28, 0.95, 0.14, 0, 0, 0, 0.09, 0.08, 0.08), col('#e0382a'))
+      .add(ball(8, 6), M(0.42, 0.94, 0.18, 0, 0, 0, 0.07, 0.07, 0.07), col('#4f9c3e'));
   },
   bed() {
     const s = new Shape(),
@@ -1257,11 +1349,190 @@ export const itemMaterial = (plain) =>
     diffuseColor.rgb *= k; }`,
     },
   );
+// What each station gains at level 2 and level 3, on top of what was there.
+const JEWEL = (l, n) => tones('#7a4fc0', '#c79aff', '#ffffff')(0.3 + n.z * 0.4 + l.y * 0.8),
+  GOLD = tones('#a8641e', '#f0b43a', '#ffe89a'),
+  JAR = ['#e0382a', '#f2c65a', '#4f9c3e', '#5c94d8', '#c79aff'];
+const EXTRAS = {
+  bench: [
+    (s) => {
+      s.add(box(1.34, 0.72, 0.06), M(0, 1.12, -0.32), grain);
+      for (const [x, h] of [
+        [-0.45, 0.4],
+        [-0.2, 0.32],
+        [0.1, 0.44],
+      ])
+        s.add(
+          tube(
+            [
+              [x, 0.92, -0.26],
+              [x, 0.92 + h, -0.26],
+            ],
+            [0.022, 0.022],
+            5,
+          ),
+          M(),
+          WOOD(0.8).clone(),
+        ).add(box(0.17, 0.09, 0.05), M(x, 0.92 + h, -0.25), shade(IRON));
+      s.add(box(1.36, 0.06, 0.08), M(0, 1.5, -0.32), shade(COPPER));
+    },
+    (s) => {
+      s.add(box(0.26, 0.2, 0.2), M(0.48, 0.82, 0.12), shade(IRON)).add(
+        tube(
+          [
+            [0.48, 0.84, 0.2],
+            [0.48, 0.84, 0.42],
+          ],
+          [0.03, 0.03],
+          6,
+        ),
+        M(),
+        shade(IRON),
+      );
+      for (const x of [-0.6, 0.6]) s.add(crystal(0.3, 0.07, 0.09), M(x, 1.5, -0.32), JEWEL);
+    },
+  ],
+  furnace: [
+    (s) => {
+      for (const [y, r] of [
+        [0.3, 0.6],
+        [0.66, 0.53],
+      ])
+        s.add(
+          tube(
+            Array.from({ length: 17 }, (_, k) => [Math.cos((k / 16) * TAU) * r * 1.02, y, Math.sin((k / 16) * TAU) * r * 0.95]),
+            Array(17).fill(0.035),
+            5,
+          ),
+          M(),
+          shade(COPPER),
+        );
+      s.add(
+        tube(
+          [
+            [0, 1.25, -0.14],
+            [0, 1.75, -0.15],
+          ],
+          [0.17, 0.2],
+          9,
+          0,
+        ),
+        M(),
+        shade(COPPER),
+      );
+    },
+    (s) => {
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI + Math.PI;
+        s.add(
+          crystal(0.42, 0.09, 0.12),
+          M(Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.52, Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4),
+          (l, n) => tones('#8f2712', '#ff7f2a', '#fff0a4')(0.3 + l.y + n.z * 0.2),
+        );
+      }
+      s.add(
+        tube(
+          [
+            [0, 1.74, -0.15],
+            [0, 1.84, -0.15],
+          ],
+          [0.24, 0.24],
+          10,
+          0,
+        ),
+        M(),
+        shade(GOLD),
+      );
+    },
+  ],
+  stove: [
+    (s) => {
+      s.add(box(0.95, 0.06, 0.26), M(-0.28, 1.62, -0.34), grain);
+      for (let k = 0; k < 5; k++)
+        s.add(
+          tube(
+            [
+              [-0.64 + k * 0.18, 1.65, -0.34],
+              [-0.64 + k * 0.18, 1.82, -0.34],
+            ],
+            [0.06, 0.055],
+            8,
+          ),
+          M(),
+          col(JAR[k]),
+        );
+      s.add(box(1.62, 0.05, 0.97), M(0, 0.76, 0), shade(COPPER));
+    },
+    (s) => {
+      for (const [x, r] of [
+        [-0.6, 0.12],
+        [-0.3, 0.15],
+        [0.02, 0.1],
+      ])
+        s.add(ball(10, 6), M(x, 1.42, -0.3, 0, 0, 0, r, r, 0.04), shade(GOLD)).add(
+          tube(
+            [
+              [x, 1.42 + r, -0.3],
+              [x, 1.6, -0.3],
+            ],
+            [0.014, 0.014],
+            4,
+          ),
+          M(),
+          shade(IRON),
+        );
+      s.add(crystal(0.26, 0.06, 0.08), M(0.7, 0.86, -0.3), JEWEL).add(
+        tube(
+          [
+            [0.5, 2.28, -0.3],
+            [0.5, 2.42, -0.3],
+          ],
+          [0.2, 0.2],
+          10,
+          0,
+        ),
+        M(),
+        shade(GOLD),
+      );
+    },
+  ],
+  stash: [
+    (s) => {
+      for (const [x, w] of [
+        [-0.45, 0.82],
+        [0.46, 0.76],
+      ])
+        s.add(box(w, 0.5, 0.62), M(x, 1.23, 0), (l, n, p) => WOOD(0.5 + n.y * 0.2 + n.z * 0.12 + Math.sin(p.y * 38) * 0.05)).add(
+          box(w * 0.3, 0.07, 0.05),
+          M(x, 1.25, 0.33),
+          shade(COPPER),
+        );
+    },
+    (s) => {
+      s.add(box(0.6, 0.4, 0.5), M(-0.42, 1.68, 0, 0, 0.2), (l, n) => WOOD(0.64 + n.y * 0.2))
+        .add(ball(10, 8), M(0.42, 1.66, 0, 0, 0, 0, 0.26, 0.22, 0.24), (l, n) => tones('#6b4a2a', '#b08448', '#e0bc7c')(0.4 + n.y * 0.4))
+        .add(
+          tube(
+            [
+              [0.42, 1.82, 0],
+              [0.42, 1.98, 0],
+            ],
+            [0.07, 0.12],
+            8,
+          ),
+          M(),
+          CORD,
+        );
+      for (const x of [-0.9, 0.9]) s.add(box(0.06, 0.94, 0.8), M(x, 0.5, 0), shade(GOLD));
+    },
+  ],
+};
 const UPRIGHT = new Set(KINDS.filter((k) => ITEMS[k].tool || ITEMS[k].light)); // modelled standing up, so he can hold them; on the ground they lie down
 export function buildItems(scene, bits) {
   const root = new THREE.Group();
   scene.add(root);
-  const geo = {},
+  const more = {},
+    geo = {},
     BIG = {
       stick: 1.35,
       stone: 1.45,
@@ -1276,6 +1547,9 @@ export function buildItems(scene, bits) {
       furnace: 1,
       chest: 1,
       bed: 1,
+      stove: 1,
+      stash: 1,
+      moonflower: 1.7,
       table: 1,
       chair: 1,
       rug: 1,
@@ -1317,7 +1591,7 @@ export function buildItems(scene, bits) {
     m.position.set(f.x, f.y, f.z);
     if (f.kind !== 'fibre') m.quaternion.setFromUnitVectors(UP, n.set(-a, 1, -b).normalize());
     m.quaternion.multiply(q.setFromAxisAngle(UP, f.turn));
-    return { f, m, size: f.gone > 0 ? 0 : 1 };
+    return { f, m, size: isHere(f) ? 1 : 0 };
   });
   const mineish = (o) => (o.b.depth ? indoors : look),
     spare = {},
@@ -1474,7 +1748,16 @@ export function buildItems(scene, bits) {
       if (under) for (const o of lying) o.m.visible = false;
       else
         for (const o of lying) {
-          const here = !(o.f.gone > 0);
+          const here = isHere(o.f);
+          if (here && o.f.night && Math.random() < dt * 1.6 && Math.abs(o.f.x - player.x) + Math.abs(o.f.z - player.z) < 24)
+            bits.add(o.f.x + (Math.random() - 0.5) * 0.5, o.f.y + 0.6, o.f.z + (Math.random() - 0.5) * 0.5, {
+              hues: ['#ffffff', '#b4ccff'],
+              out: 0.05,
+              up: 0.5,
+              pull: 0,
+              life: 1.3,
+              size: 2.6,
+            });
           o.size += ((here ? 1 : 0) - o.size) * (here ? 1 - Math.exp(-dt * 6) : 1);
           const near = Math.abs(o.f.x - player.x) + Math.abs(o.f.z - player.z);
           o.m.visible = o.size > 0.02 && near < 42;
@@ -1529,9 +1812,19 @@ export function buildItems(scene, bits) {
       }
     },
     // A copy of one thing, for the hut.
-    model(kind) {
+    model(kind, level = 1) {
       const m = new THREE.Mesh(geo[kind], indoors);
       m.castShadow = m.receiveShadow = true;
+      for (let k = 2; k <= level && EXTRAS[kind]; k++) {
+        const g = (more[kind + k] ||= (() => {
+            const s = new Shape();
+            EXTRAS[kind][k - 2](s);
+            return textured(s.geometry(), kind, 0);
+          })()),
+          e = new THREE.Mesh(g, indoors);
+        e.castShadow = e.receiveShadow = true;
+        m.add(e);
+      }
       return m;
     },
   };

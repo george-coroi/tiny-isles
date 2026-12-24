@@ -6,6 +6,7 @@ import { trees, fruit } from '../src/trees.js';
 import { makePlayer, step, HEIGHT } from '../src/player.js';
 import { makeCam, follow as film, heading, steer, sees, TOP_SPEED, WAIT } from '../src/camera.js';
 import {
+  hours,
   ITEMS,
   KINDS,
   SLOTS,
@@ -45,6 +46,7 @@ import {
   station,
   spotFor,
   stepJobs,
+  buy,
   collect,
   shift,
   timeOf,
@@ -55,10 +57,11 @@ import * as MINE from '../src/mine.js';
 import { isleOf, pack as saveText, unpack, store, restore, forget, KEY, SPARE } from '../src/save.js';
 import * as R from '../src/sites.js';
 import * as BAG from '../src/bags.js';
+import * as B from '../src/base.js';
 import * as SKY from '../src/sky.js';
 import * as J from '../src/journal.js';
 import * as G from '../src/guide.js';
-import { hurt } from '../src/player.js';
+import { hurt, HEAT } from '../src/player.js';
 import { heartCost, gotStone } from '../src/glow.js';
 import * as H from '../src/room.js';
 import { DRAWN, dots } from '../src/icons.js';
@@ -195,6 +198,7 @@ const AT_HOME = new Set([
   'you can make everything, starting with nothing',
   'the backpack counts properly',
   'the hut can be lived in and moved about',
+  'the hut is a proper base',
   'falling costs a little, and nothing is lost for good',
   'the deep mine is dangerous, but always warns you',
   'saving brings everything back, and survives rubbish',
@@ -644,7 +648,10 @@ const tests = {
   'everything lying about can be picked up'() {
     const tally = {},
       all = [...finds.map((f) => ['finds', f]), ...fruit.map((f) => ['fruit', f])];
+    loose.length = 0;
+    for (const [, f] of all) f.gone = 0; // other tests may have eaten some
     for (const [from, f] of all) {
+      hours.night = f.night ? 1 : 0; // moonflowers only open after dark
       tally[f.kind] = (tally[f.kind] || 0) + 1;
       const cave = f.y === W.CAVE.floor && W.caveS(f.x, f.z) < 0;
       const way = [...Array(16).keys()]
@@ -775,6 +782,8 @@ const tests = {
       gain('iron', power >= 2);
       gain('crystal', power >= 3);
       gain('mushroom', true);
+      gain('moonflower', true);
+      gain('stash', true); // comes with the hut
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
       for (const k of ['obsidian', 'embercharm']) gain(k, have.has('hull'));
       if (have.has('rod')) for (const k of ['bream', 'parrotfish', 'carp', 'catfish', 'goldcarp', '@fish']) gain(k, true);
@@ -1313,7 +1322,7 @@ const tests = {
       if (H.putIn(room, p, p.pack, p.pack.findIndex(Boolean), s)) {
         down++;
         assert(s.ok && room.things.length === had + 1 && p.pack.every((o) => !o));
-      } else assert(!s.ok && count(p.pack, kind) === 1);
+      } else assert((!s.ok || B.oneOnly(room, kind)) && count(p.pack, kind) === 1);
       const t = room.things[Math.floor(r() * room.things.length)];
       if (r() < 0.6 && room.things.length > 6) {
         set('stick');
@@ -1590,6 +1599,155 @@ const tests = {
       ),
       'golden carp are never cooked',
     );
+  },
+  'the hut is a proper base'() {
+    const p = spot(0, 0);
+    p.room = H.newRoom();
+    p.inside = true;
+    const stash = B.stationIn(p, 'stash'),
+      give = (need) => Object.entries(need).forEach(([k, n]) => assert.equal(add(stash.store, k, n), n));
+    for (const kind of ['bench', 'furnace', 'stove']) {
+      p.pack = makePack();
+      add(p.pack, kind);
+      const i = p.pack.findIndex(Boolean),
+        at = { x: { bench: 2, furnace: 5, stove: 8 }[kind], z: 5, turn: 0, ok: true };
+      assert(H.putIn(p.room, p, p.pack, i, at));
+      add(p.pack, kind);
+      assert(!H.putIn(p.room, p, p.pack, p.pack.findIndex(Boolean), { ...at, z: 7 }) && p.events.includes('oneonly'), 'only one ' + kind);
+    }
+    p.pack = makePack();
+    const [bench, furnace, stove] = ['bench', 'furnace', 'stove'].map((k) => B.stationIn(p, k)),
+      axe = RECIPES.find((q) => q.make === 'copperaxe'),
+      bar = RECIPES.find((q) => q.make === 'copperbar'),
+      stew = RECIPES.find((q) => q.make === 'bakedyam');
+    // Stations use the stash, but only from inside.
+    give({ wood: 2, copperbar: 3 });
+    p.inside = false;
+    assert(!make(p, axe, bench));
+    p.inside = true;
+    assert(make(p, axe, bench) && count(p.pack, 'copperaxe') === 1 && !count(stash.store, 'copperbar') && !count(stash.store, 'wood'));
+    for (const t of [stash, bench, furnace, stove])
+      while (B.upgradeNeed(t)) {
+        const n = B.upgradeNeed(t),
+          was = B.levelOf(t);
+        assert(!buy(p, n), 'upgrades are not free');
+        give(n);
+        assert(buy(p, n));
+        B.raise(p, t);
+        assert.equal(B.levelOf(t), was + 1);
+      }
+    assert(stash.store.length === 90 && stash.store.every((o) => !o) && p.perks.includes('kitchen'));
+    assert.deepEqual(B.cost(axe, bench), { wood: 2, copperbar: 2 });
+    p.pack[p.pack.findIndex((o) => o?.kind === 'copperaxe')].wear = 3;
+    assert(
+      mend(
+        p,
+        p.pack.findIndex((o) => o?.kind === 'copperaxe'),
+        bench,
+      ),
+      'mending is free',
+    );
+    give({ copper: 4, coal: 2, yam: 1 });
+    assert(make(p, bar, furnace) && make(p, bar, furnace) && make(p, stew, stove));
+    let secs = 0;
+    while (furnace.job.n && secs < 60) {
+      stepJobs(p, 0.1);
+      secs += 0.1;
+    }
+    assert(furnace.job.done === 4 && Math.abs(secs - timeOf('copperbar')) < 0.5 && stove.job.done === 1, 'twice as fast, two bars each');
+    add(p.pack, 'skewer');
+    p.health = 10;
+    eat(
+      p,
+      p.pack.findIndex((o) => o?.kind === 'skewer'),
+    );
+    assert.equal(p.buff.left, ITEMS.skewer.lasts * 2);
+    // Putting things away keeps tools and food in the bag. Old huts get a stash from their chest.
+    p.pack = makePack();
+    for (const [k, n] of [
+      ['wood', 20],
+      ['axe', 1],
+      ['mango', 3],
+    ])
+      add(p.pack, k, n);
+    assert(
+      B.toStash(p, p.pack, BAG.material) === 20 &&
+        count(p.pack, 'axe') === 1 &&
+        count(p.pack, 'mango') === 3 &&
+        count(stash.store, 'wood') === 20,
+    );
+    const old = {
+      wall: 0,
+      floor: 0,
+      version: 0,
+      things: [
+        { kind: 'bed', x: 1.25, z: 1.5, turn: 0 },
+        { kind: 'chest', x: 3.25, z: 0.75, turn: 0, store: makePack() },
+        { kind: 'chest', x: 4.5, z: 0.5, turn: 0, store: makePack() },
+      ],
+    };
+    add(old.things[1].store, 'pearl', 9);
+    H.settle(old);
+    assert(
+      old.things.length === 3 &&
+        count(old.things.find((t) => t.kind === 'stash').store, 'pearl') === 9 &&
+        old.things.every((t) => H.fits(old, t.kind, t.x, t.z, t.turn, t)),
+    );
+  },
+  'rain comes now and then, and helps'() {
+    let wet = 0,
+      two = 0,
+      secs = 0;
+    for (let d = 0; d < 2000; d++) {
+      if (SKY.wetDay(d)) wet++;
+      if (SKY.wetDay(d) && SKY.wetDay(d + 1)) two++;
+    }
+    let last = 0;
+    for (let k = 0; k < 40000; k++) {
+      const v = SKY.rain(Math.floor(k / 400), (k % 400) / 400);
+      assert(v >= 0 && v <= 1);
+      if (v > 0.5) secs += 3;
+      last = v;
+    }
+    assert(!two && wet > 300 && wet < 500, `${wet} wet days in 2000`);
+    const c = (rain) => {
+      const p = spot(W.SPAWN.x, W.SPAWN.z);
+      p.rain = rain;
+      return p;
+    };
+    assert(c(1).rain === 1);
+    return `${((wet / 2000) * 100).toFixed(0)}% of days, ${(secs / 60 / 100).toFixed(1)} minutes a day on average`;
+  },
+  'hot air lifts the ember sail, and moonflowers shut by day'() {
+    const up = (perk) => {
+      const h = HEAT[0],
+        p = spot(h.x, h.z, h.y + 5);
+      p.perks = perk ? ['forge'] : [];
+      p.mode = 'glide';
+      p.stamina = 60;
+      let top = p.y;
+      play(p, { jumpHeld: true }, 2, (q) => {
+        q.x = h.x;
+        q.z = h.z;
+        q.vx = q.vz = 0;
+        top = Math.max(top, q.y);
+        return q.mode !== 'glide';
+      });
+      return [top - h.y, p.stamina];
+    };
+    const [high, left] = up(true),
+      [low] = up(false);
+    assert(high > 11 && high < 15 && low < 5.2 && left >= 55, `${high} ${low} ${left}`);
+    const moon = finds.filter((f) => f.kind === 'moonflower');
+    assert(moon.length >= (ID === 'ring' ? 3 : 7) && moon.every((f) => f.night), moon.length + ' moonflowers');
+    const f = moon[0],
+      p = spot(f.x + 0.3, f.z);
+    hours.night = 0;
+    assert(nearest(p)?.thing !== f);
+    hours.night = 1;
+    assert.equal(nearest(p)?.thing, f);
+    hours.night = 0;
+    return `up ${high.toFixed(0)} from the campfire`;
   },
   'piles move about without losing or making anything'() {
     const r = W.rng(4),
@@ -1939,7 +2097,11 @@ const tests = {
               p.room.floor in H.FLOORS &&
               p.room.things.every(
                 (t) =>
-                  ITEMS[t.kind].place && H.fits(p.room, t.kind, t.x, t.z, t.turn, t) && (t.kind !== 'chest' || t.store.length === SLOTS),
+                  ITEMS[t.kind].place &&
+                  H.fits(p.room, t.kind, t.x, t.z, t.turn, t) &&
+                  (t.kind !== 'chest' || t.store.length === SLOTS) &&
+                  (t.kind !== 'stash' || t.store.length === SLOTS * (t.level || 1)) &&
+                  (t.level || 1) <= 3,
               ))) &&
           (!p.beds || (p.beds.length === 6 && p.beds.every((b) => !b || (R.CROPS[b.kind] && b.left >= 0)))) &&
           Object.values(p.sites).every((v) => v >= 0 && v <= 3 && v % 1 === 0) &&

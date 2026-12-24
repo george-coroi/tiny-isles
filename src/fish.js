@@ -44,7 +44,7 @@ export function cast(p, r = Math.random) {
     y: w.y,
     z: w.z,
     from: { x: p.x, z: p.z },
-    wait: (2.2 + r() * 4.5) * (p.perks?.includes('shack') ? 0.5 : 1),
+    wait: (2.2 + r() * 4.5) * (p.perks?.includes('shack') ? 0.5 : 1) * (p.rain > 0.5 ? 0.6 : 1),
     nibbles: r() < 0.45 ? 1 + (r() < 0.4) : 0,
     dip: 0,
   };

@@ -4,6 +4,7 @@ import { height, slope, waterAt, boulders, solids, underRoof, inFalls, pathDist,
 import { solidAt } from './trees.js';
 import { rocks } from './glow.js';
 import { SITES } from './world.js';
+import { stores, cost, freeMending, speedOf, yieldOf } from './base.js';
 
 const hyp = Math.hypot;
 // at: where you make it. '@fish' means any fish. special: does something other than give you a thing. time: seconds on the fire or in the furnace.
@@ -31,6 +32,7 @@ export const RECIPES = [
     at: 'bench',
     from: { fibre: 8, copperbar: 2, metal: 2 },
   },
+  { make: 'stove', at: 'bench', from: { stone: 10, clay: 6, copperbar: 1 } },
   { make: 'bed', at: 'bench', from: { wood: 6, fibre: 10 } },
   { make: 'table', at: 'bench', from: { wood: 5 } },
   { make: 'chair', at: 'bench', from: { wood: 3, fibre: 2 } },
@@ -46,6 +48,7 @@ export const RECIPES = [
   { make: 'skewer', at: 'fire', time: 20, from: { '@fish': 1, pepper: 2 } },
   { make: 'soup', at: 'fire', time: 24, from: { seagrass: 3, '@fish': 1 } },
   { make: 'glowsoup', at: 'fire', time: 24, from: { mushroom: 3, coconut: 1 } },
+  { make: 'moonsoup', at: 'fire', time: 28, from: { moonflower: 3, mushroom: 1 } },
   { make: 'curry', at: 'fire', time: 32, from: { coconut: 1, yam: 1, pepper: 1 } },
   { make: 'stew', at: 'fire', time: 36, from: { '@fish': 2, coconut: 1 } },
   {
@@ -68,15 +71,34 @@ export const RECIPES = [
 export const PLACES = { hand: 'By hand', bench: 'Workbench', furnace: 'Furnace', fire: 'Campfire', chest: 'Chest', raft: 'Raft' };
 const fish = KINDS.filter((k) => ITEMS[k].fish && k !== 'goldcarp'); // nobody wants to find their golden carp in a stew
 export const has = (pack, kind) => (kind === '@fish' ? fish.reduce((s, k) => s + count(pack, k), 0) : count(pack, kind));
-export const ready = (p, r) =>
-  Object.entries(r.from).every(([k, n]) => has(p.pack, k) >= n) &&
+// In the hut, what is in the stash counts too.
+export const have = (p, kind) => stores(p).reduce((s, b) => s + has(b, kind), has(p.pack, kind));
+export const ready = (p, r, st = null) =>
+  Object.entries(cost(r, st)).every(([k, n]) => have(p, k) >= n) &&
   !(r.special === 'pockets' && p.pack.length >= MORE) &&
   !(r.special === 'raft' && p.boat >= 1) &&
   !(r.special === 'hull' && p.boat !== 1);
 // At a fire or furnace (st), things take time: they join the queue there instead. st.job: { make, n still to do, left: seconds on this one, done }
 export const LINE = 10;
+// Takes materials out of these bags, first ones first.
+function pay(bags, need) {
+  for (const [k, n] of Object.entries(need)) {
+    let left = n;
+    for (const b of bags)
+      for (const q of k === '@fish' ? fish : [k]) {
+        const m = Math.min(left, count(b, q));
+        if (m) spend(b, q, m);
+        left -= m;
+      }
+  }
+}
+export function buy(p, need) {
+  if (!Object.entries(need).every(([k, n]) => have(p, k) >= n)) return false;
+  pay([p.pack, ...stores(p)], need);
+  return true;
+}
 export function make(p, r, st = null) {
-  if (!ready(p, r)) return false;
+  if (!ready(p, r, st)) return false;
   const j = st?.job;
   if (r.time) {
     if (!st) return false;
@@ -89,18 +111,11 @@ export function make(p, r, st = null) {
       return false;
     }
   }
-  const trial = p.pack.map((o) => o && { ...o }); // try it on a copy, so nothing is lost if the result will not fit
-  for (const [k, n] of Object.entries(r.from))
-    if (k === '@fish') {
-      let left = n;
-      for (const f of fish) {
-        const m = Math.min(left, count(trial, f));
-        if (m) {
-          spend(trial, f, m);
-          left -= m;
-        }
-      }
-    } else spend(trial, k, n);
+  const copy = (b) => b.map((o) => o && { ...o }),
+    trial = copy(p.pack),
+    others = stores(p),
+    spare = others.map(copy); // try it on a copy, so nothing is lost if the result will not fit
+  pay([trial, ...spare], cost(r, st));
   if (r.time) {
     if (!j || j.make !== r.make || !(j.n || j.done)) st.job = { make: r.make, n: 1, left: r.time, done: 0 };
     else {
@@ -117,6 +132,7 @@ export function make(p, r, st = null) {
   }
   p.pack.length = 0;
   p.pack.push(...trial);
+  others.forEach((b, i) => b.splice(0, b.length, ...spare[i]));
   p.events.push(r.time ? 'cooking' : 'made:' + (r.make || r.special));
   return true;
 }
@@ -125,10 +141,10 @@ export function stepJobs(p, dt) {
   for (const st of [p.hearth, ...p.built, ...(p.room?.things || [])]) {
     const j = st.job;
     if (!j?.n) continue;
-    j.left -= dt * (st.kind === 'furnace' && p.perks?.includes('forge') ? 2 : 1);
+    j.left -= dt * (st.kind === 'furnace' && p.perks?.includes('forge') ? 2 : 1) * speedOf(st);
     while (j.n && j.left <= 0) {
       j.n--;
-      j.done++;
+      j.done += yieldOf(st);
       j.left += timeOf(j.make);
       p.events.push('done');
     }
@@ -158,10 +174,10 @@ export function shift(from, i, to) {
 }
 // Mending: one of what it is made of, and it is as good as new.
 export const worn = (p) => p.pack.map((o, i) => (o && ITEMS[o.kind].uses && o.wear < ITEMS[o.kind].uses ? i : -1)).filter((i) => i >= 0);
-export function mend(p, slot) {
+export function mend(p, slot, st = null) {
   const o = p.pack[slot],
     it = o && ITEMS[o.kind];
-  if (!it?.uses || o.wear >= it.uses || !spend(p.pack, it.mend, 1)) return false;
+  if (!it?.uses || o.wear >= it.uses || !(freeMending(st) || buy(p, { [it.mend]: 1 }))) return false;
   o.wear = it.uses;
   p.events.push('mended');
   return true;

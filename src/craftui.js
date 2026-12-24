@@ -1,7 +1,8 @@
 // The crafting window, and a small one for choosing between a few things.
-import { ITEMS, MORE } from './items.js';
+import { ITEMS, MORE, count } from './items.js';
 import { stage, needs, canBuild } from './sites.js';
-import { RECIPES, PLACES, has, ready, worn, timeOf, LINE } from './craft.js';
+import { cost, freeMending, levelOf, STATIONS, TOP } from './base.js';
+import { RECIPES, PLACES, have, ready, worn, timeOf, LINE } from './craft.js';
 
 const make = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -23,7 +24,7 @@ export function buildCraftUi(pictures, act) {
   const pic = (kind) => make('img', { alt: '', src: pictures[kind === '@fish' ? 'bream' : kind] }),
     title = (kind) => (kind === '@fish' ? 'Any fish' : ITEMS[kind].name);
   function row(r) {
-    const can = ready(player, r),
+    const can = ready(player, r, st),
       it = r.make ? ITEMS[r.make] : r,
       b = make('button', { type: 'button', className: 'go', textContent: 'Make', disabled: !can });
     b.setAttribute('aria-label', `Make ${it.name}`);
@@ -37,8 +38,8 @@ export function buildCraftUi(pictures, act) {
     const needs = make(
       'div',
       { className: 'needs' },
-      ...Object.entries(r.from).map(([k, n]) => {
-        const got = has(player.pack, k),
+      ...Object.entries(cost(r, st)).map(([k, n]) => {
+        const got = have(player, k),
           e = make('span', { className: got >= n ? 'ok' : 'short', title: title(k) }, pic(k), `${Math.min(got, 99)}/${n}`);
         e.setAttribute('aria-label', `${title(k)}: have ${got}, need ${n}`);
         return e;
@@ -64,8 +65,8 @@ export function buildCraftUi(pictures, act) {
     const shut = make('button', { type: 'button', className: 'shut', textContent: 'Close', title: 'Esc' });
     shut.addEventListener('click', () => act.close());
     if (site) {
-      const k = stage(player, site.key),
-        n = needs(player, site),
+      const k = site.level ?? stage(player, site.key),
+        n = site.level ? site.need : needs(player, site),
         foot = make('div', { className: 'row foot' }, shut);
       box.append(
         make('h2', { id: 'craftname', textContent: site.name }),
@@ -77,8 +78,8 @@ export function buildCraftUi(pictures, act) {
         ),
       );
       if (n) {
-        const can = canBuild(player, site),
-          b = make('button', { type: 'button', className: 'go', textContent: 'Build', disabled: !can });
+        const can = site.level ? Object.entries(n).every(([q, v]) => have(player, q) >= v) : canBuild(player, site),
+          b = make('button', { type: 'button', className: 'go', textContent: site.level ? 'Upgrade' : 'Build', disabled: !can });
         b.addEventListener('click', () => {
           act.close();
           raise();
@@ -88,7 +89,7 @@ export function buildCraftUi(pictures, act) {
             'div',
             { className: 'needs big' },
             ...Object.entries(n).map(([q, v]) => {
-              const got = has(player.pack, q),
+              const got = site.level ? have(player, q) : count(player.pack, q),
                 e = make(
                   'span',
                   { className: got >= v ? 'ok' : 'short', title: title(q) },
@@ -100,7 +101,9 @@ export function buildCraftUi(pictures, act) {
           ),
           make('p', {
             className: 'about',
-            textContent: 'When it is finished: ' + site.gives[0].toLowerCase() + site.gives.slice(1) + ' And one more heart.',
+            textContent: site.level
+              ? 'Uses what is in your bag and your stash.'
+              : 'When it is finished: ' + site.gives[0].toLowerCase() + site.gives.slice(1) + ' And one more heart.',
           }),
         );
         foot.prepend(b);
@@ -134,7 +137,15 @@ export function buildCraftUi(pictures, act) {
     }
     const list = RECIPES.filter((r) => r.at === where && !(r.special === 'pockets' && player.pack.length >= MORE));
     box.append(
-      make('h2', { id: 'craftname', textContent: where === 'hand' ? 'Make by hand' : PLACES[where] }),
+      make('h2', {
+        id: 'craftname',
+        textContent:
+          where === 'hand'
+            ? 'Make by hand'
+            : st && player.room?.things.includes(st)
+              ? `${STATIONS[st.kind].name}, level ${levelOf(st)} of ${TOP}`
+              : PLACES[where],
+      }),
       ...progress(),
       make('ul', {}, ...list.filter((r) => !ITEMS[r.make]?.home).map(row)),
     );
@@ -151,10 +162,11 @@ export function buildCraftUi(pictures, act) {
             ...old.map((i) => {
               const o = player.pack[i],
                 it = ITEMS[o.kind],
-                can = has(player.pack, it.mend) > 0,
+                free = freeMending(st),
+                can = free || have(player, it.mend) > 0,
                 b = make('button', { type: 'button', className: 'go', textContent: 'Mend', disabled: !can });
               b.addEventListener('click', () => {
-                act.mend(i);
+                act.mend(i, st);
                 draw();
                 box.querySelector('.shut').focus();
               });
@@ -174,7 +186,7 @@ export function buildCraftUi(pictures, act) {
                       'span',
                       { className: can ? 'ok' : 'short', title: title(it.mend) },
                       pic(it.mend),
-                      `${Math.min(99, has(player.pack, it.mend))}/1`,
+                      free ? 'free' : `${Math.min(99, have(player, it.mend))}/1`,
                     ),
                   ),
                 ),
@@ -191,9 +203,8 @@ export function buildCraftUi(pictures, act) {
         act.pack(bench);
         act.close();
       });
-      foot.prepend(b);
-      const x = act.extra(bench);
-      if (x) {
+      if (act.canPack(bench)) foot.prepend(b);
+      for (const x of act.extra(bench)) {
         const m = make('button', { type: 'button', textContent: x.label });
         m.addEventListener('click', () => {
           act.close();

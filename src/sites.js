@@ -55,7 +55,8 @@ const PLANS = {
   hall: {
     name: 'Castle hall',
     text: 'You can see the whole island from up here.',
-    gives: 'An armoury that mends all your tools for nothing.',
+    gives: 'An armoury that mends all your tools for nothing, and a grip that makes every climb a third easier.',
+    perk: true,
     need: [
       { stone: 12, wood: 8 },
       { clay: 10, wood: 8 },
@@ -78,7 +79,7 @@ const PLANS = {
   forge: {
     name: 'Black forge',
     text: 'Built where the ground is always hot.',
-    gives: 'Every furnace you own works twice as fast.',
+    gives: 'Every furnace works twice as fast, and hot air over a fire lifts your glider.',
     perk: true,
     need: [
       { stone: 14, clay: 6 },

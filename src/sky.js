@@ -4,6 +4,19 @@ const smooth = (a, b, v) => {
     return v * v * (3 - 2 * v);
   },
   hump = (a, m, b, v) => smooth(a, m, v) * (1 - smooth(m, b, v));
+// Rain comes about one day in five, for a few minutes, and never two days running. It is worked out from the day's number, so nothing needs saving.
+const dice = (d) => {
+  let h = Math.imul(d + 11, 374761393);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+export const wetDay = (d) => d > 0 && dice(d) < 0.27 && !wetDay(d - 1);
+export function rain(d, t) {
+  if (!wetDay(d)) return 0;
+  const from = 0.1 + dice(d * 7 + 3) * 0.5,
+    long = 0.15 + dice(d * 5 + 1) * 0.13;
+  return smooth(from, from + 0.015, t) * (1 - smooth(from + long, from + long + 0.02, t));
+}
 export const DAY = 1200,
   MORNING = 0.02; // seconds in a day; when he wakes up
 // t: 0 is early morning, 1 is the next. night: 0 to 1. warm: how orange it is.

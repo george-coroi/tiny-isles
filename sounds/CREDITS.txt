@@ -10,3 +10,4 @@ cloth, grip, thump, hit1  Kenney (kenney.nl)         opengameart.org/content/50-
 wave                 jasinski, Alki Beach            opengameart.org/content/beach-ocean-waves
 falls                "nhfea sound"                   opengameart.org/content/nhfea-sound
 wind                 "Wind whoosh loop"              opengameart.org/content/wind-whoosh-loop
+rain                 "AMB Rain Loop 1"               opengameart.org/content/amb-rain-loop-1

@@ -49,26 +49,30 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | --- | --- |
 | **Explore** | Climb any cliff, glide off the top, swim, and sail between islands |
 | **Gather and craft** | Trees, rocks, shells and ore become tools, charms, chests and furniture |
-| **Cook** | Eight dishes, some with effects: swim for ever, run faster, glow in the dark |
+| **Cook** | Nine dishes, some with effects: swim for ever, run faster, glow in the dark |
 | **Fish** | Five fish, and one of them is very rare |
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
 
-## After dark
+## Rain and moonlight
 
 <p align="center">
   <img src="docs/night.png" alt="The beach at night: a warm pool of light round the campfire and the hut, fireflies, and a crescent moon on the clock" width="90%">
 </p>
 
-A day lasts 20 minutes. Take a torch out at night, or sleep in your hut until morning. Hearts only come back a little by themselves, so eat well, and watch the roof in the deep mine. If you fall, half your materials wait for you in a bag. Prefer it cosy? Turn on **Gentle mode** in the settings.
-
-## A hut of your own
-
 <p align="center">
-  <img src="docs/hut.png" alt="Inside the hut: a striped bed, chests, a bookshelf, a lamp, a table, a rug, a plant and a fish tank" width="90%">
+  <img src="docs/rain.png" alt="Rain on the beach, with rings spreading on the shallow water" width="90%">
 </p>
 
-Rebuild the beach hut and go inside. Move in your chests and furnaces with everything still in them, make furniture, put it where you like, and change the walls and floor.
+A day lasts 20 minutes. Some days it rains, which gardens love and fish like. Moonflowers only open at night. Take a torch out at night, or sleep in your hut until morning. Hearts only come back a little by themselves, so eat well, and watch the roof in the deep mine. If you fall, half your materials wait for you in a bag. Prefer it cosy? Turn on **Gentle mode** in the settings.
+
+## A home base
+
+<p align="center">
+  <img src="docs/hut.png" alt="Inside the hut: a bed, a stash piled with crates, a workbench with a tool rack, a furnace with copper bands and a kitchen" width="90%">
+</p>
+
+Rebuild the beach hut and make it your base. It has one workbench, one furnace, one kitchen and one big stash, and every station can use what is in the stash. Upgrade each of them twice to make things cheaper, faster or bigger, then add furniture and choose the walls and floor.
 
 <p align="center">
   <img src="docs/inventory.png" alt="The inventory, with hand-drawn pixel pictures for every item" width="49%">

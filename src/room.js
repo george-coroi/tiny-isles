@@ -2,6 +2,7 @@
 import { ITEMS, add, makePack } from './items.js';
 import { walk } from './mine.js';
 import { clamp } from './world.js';
+import { oneOnly } from './base.js';
 
 export const W = 11,
   D = 8,
@@ -22,7 +23,7 @@ export const newRoom = (store) => ({
   version: 0,
   things: [
     { kind: 'bed', x: 1.25, z: 1.5, turn: 0 },
-    { kind: 'chest', x: 3.25, z: 0.75, turn: 0, store: store || makePack() },
+    { kind: 'stash', x: 3.5, z: 0.5, turn: 0, level: 1, store: store || makePack() },
   ],
 });
 export function fits(room, kind, x, z, turn, except = null, him = null) {
@@ -68,6 +69,10 @@ export function putIn(room, p, bag, i, spot) {
     p.events.push('noroom');
     return false;
   }
+  if (oneOnly(room, o.kind)) {
+    p.events.push('oneonly');
+    return false;
+  }
   room.things.push({ kind: o.kind, x: spot.x, z: spot.z, turn: spot.turn, ...(o.kind === 'chest' ? { store: makePack() } : {}) });
   bag[i] = null;
   room.version++;
@@ -98,8 +103,30 @@ export function takeUp(room, p, t) {
   p.events.push('put');
   return true;
 }
+// Huts from before there were stashes: the first chest becomes one, where it stands or as near as it will go.
+export function settle(room) {
+  if (room.things.some((t) => t.kind === 'stash')) return;
+  const i = room.things.findIndex((t) => t.kind === 'chest'),
+    old = room.things[i],
+    store = old?.store || makePack(),
+    at = old || { x: 3.5, z: 0.5, turn: 0 };
+  const spots = [[at.x, at.z]];
+  for (let z = 0.5; z < D; z += 0.25) for (let x = 1; x < W; x += 0.25) spots.push([x, z]);
+  spots.sort((a, b) => hyp(a[0] - at.x, a[1] - at.z) - hyp(b[0] - at.x, b[1] - at.z));
+  for (const [x, z] of spots)
+    for (const turn of [at.turn, 0, 1])
+      if (fits(room, 'stash', x, z, turn, old)) {
+        if (old) room.things.splice(i, 1);
+        room.things.push({ kind: 'stash', x, z, turn, level: 1, store });
+        return;
+      }
+}
 // Carries a bench, furnace or chest in from outside with everything still in it.
 export function moveIn(room, p, b) {
+  if (oneOnly(room, b.kind)) {
+    p.events.push('oneonly');
+    return false;
+  }
   for (let z = 0.5; z < D; z += 0.25)
     for (let x = 0.5; x < W; x += 0.25)
       if (fits(room, b.kind, x, z, 0)) {

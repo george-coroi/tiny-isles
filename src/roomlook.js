@@ -247,7 +247,7 @@ export function buildRoom(models) {
         for (const m of [...stuff.children]) stuff.remove(m);
         fishes = [];
         for (const t of room.things) {
-          const m = models(t.kind);
+          const m = models(t.kind, t.level);
           m.position.set(t.x, 0, t.z);
           m.rotation.y = (t.turn * Math.PI) / 2;
           m.thing = t;
@@ -272,7 +272,7 @@ export function buildRoom(models) {
         ghost = null;
         ghostKind = want?.kind || '';
         if (want) {
-          ghost = models(want.kind);
+          ghost = models(want.kind, carried?.level);
           ghost.castShadow = ghost.receiveShadow = false;
           scene.add(ghost);
         }
@@ -285,11 +285,13 @@ export function buildRoom(models) {
       spot.position.set(view.x, 0.035, view.z);
       spot.material.opacity = 0.4 - Math.min(0.25, view.y * 0.2);
       const warm = room.things
-        .filter((t) => t !== carried && (t.kind === 'lamp' || t.kind === 'tank' || (t.kind === 'furnace' && t.job?.n)))
+        .filter(
+          (t) => t !== carried && (t.kind === 'lamp' || t.kind === 'tank' || ((t.kind === 'furnace' || t.kind === 'stove') && t.job?.n)),
+        )
         .slice(0, glows.length);
       glows.forEach((l, i) => {
         const t = warm[i];
-        l.intensity = t ? (t.kind === 'furnace' ? 2.4 + Math.sin(time * 9) * 0.3 : t.kind === 'tank' ? 1.1 : 2) : 0;
+        l.intensity = t ? (t.kind === 'furnace' || t.kind === 'stove' ? 2.4 + Math.sin(time * 9) * 0.3 : t.kind === 'tank' ? 1.1 : 2) : 0;
         if (t) {
           l.position.set(t.x, t.kind === 'lamp' ? 1.5 : 1, t.z + (t.kind === 'furnace' ? 0.5 : 0));
           l.color.set(t.kind === 'tank' ? '#8fe0e8' : t.kind === 'lamp' ? '#ffd08a' : '#ff8a3a');
@@ -298,7 +300,7 @@ export function buildRoom(models) {
       hand.intensity = light ? 1.6 : 0;
       hand.position.set(view.x, view.y + 1.7, view.z);
       for (const t of room.things)
-        if (t.kind === 'furnace' && t.job?.n && Math.random() < dt * 7)
+        if ((t.kind === 'furnace' || t.kind === 'stove') && t.job?.n && Math.random() < dt * 7)
           bits.add(t.x, 1.45, t.z, { hues: ['#8f8a94', '#b7b0a8'], out: 0.12, up: 0.7, pull: -0.2, life: 1.1, size: 3 });
     },
   };

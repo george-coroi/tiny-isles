@@ -126,7 +126,7 @@ export function buildPackUi(pictures, act) {
     }),
     rest = Array.from({ length: MORE - HOT }, (_, i) => slot(bag, i + HOT)),
     off = slot(() => player.off, 0, 'off'),
-    store = Array.from({ length: 30 }, (_, i) => slot(() => chest.store, i));
+    store = Array.from({ length: 90 }, (_, i) => slot(() => chest.store, i));
   const tiles = RECIPES.filter((r) => r.at === 'hand').map((r) => {
     const b = make('button', { type: 'button', className: 'tile' }, make('img', { alt: '', src: pictures[r.make] }));
     b.r = r;
@@ -268,7 +268,7 @@ export function buildPackUi(pictures, act) {
       return b;
     }),
     tabRow = make('div', { className: 'tabs', role: 'tablist' }, ...tabs);
-  const extra = make('button', { type: 'button' }),
+  const extra = make('div', { className: 'more' }),
     shut = make('button', { type: 'button', textContent: 'Close', title: 'R or Esc' }),
     title = make('h2', { id: 'packname' }),
     makes = make(
@@ -290,12 +290,23 @@ export function buildPackUi(pictures, act) {
     rows = make('div', { className: 'slots' }, ...rest),
     barRow = make('div', { className: 'slots bar' }, ...hot),
     tellRow = make('p', { className: 'tell' }, name, text);
-  let offer = null;
-  extra.addEventListener('click', () => {
-    const x = offer;
-    act.close();
-    x.act();
-  });
+  // What can be done with this chest besides filling it.
+  const offers = () =>
+    extra.replaceChildren(
+      ...(chest ? act.extra(chest) : []).map((x) => {
+        const b = make('button', { type: 'button', textContent: x.label });
+        b.addEventListener('click', () => {
+          if (x.stay) {
+            x.act();
+            done();
+            return;
+          }
+          act.close();
+          x.act();
+        });
+        return b;
+      }),
+    );
   away.addEventListener('click', () => {
     act.packUp(chest);
     act.close();
@@ -358,7 +369,9 @@ export function buildPackUi(pictures, act) {
   function draw() {
     if (!open) return;
     const mine = page === 'bag';
-    title.textContent = chest ? 'Chest' : { bag: 'Inventory', journal: 'Journal', settings: 'Settings', controls: 'Controls' }[page];
+    title.textContent = chest
+      ? act.nameOf(chest)
+      : { bag: 'Inventory', journal: 'Journal', settings: 'Settings', controls: 'Controls' }[page];
     title.className = chest ? '' : 'quiet';
     tabRow.hidden = !!chest;
     for (const b of tabs) {
@@ -373,10 +386,8 @@ export function buildPackUi(pictures, act) {
     again.classList.toggle('danger', sure);
     top.hidden = !!chest || !mine;
     hold.hidden = !chest;
-    away.hidden = !chest;
-    offer = chest && act.extra(chest);
-    extra.hidden = !offer;
-    if (offer) extra.textContent = offer.label;
+    away.hidden = !chest || !act.canPack(chest);
+    extra.hidden = !chest;
     if (chest) away.disabled = chest.store.some(Boolean);
     for (const b of [...hot, ...rest, off, ...store]) {
       const all = b.bag === bag || b === off || chest ? b.bag() : null;
@@ -444,6 +455,7 @@ export function buildPackUi(pictures, act) {
       sure = false;
       page = tab_;
       chest = on ? box_ : null;
+      offers();
       over = from = null;
       box.hidden = !on;
       carried.hidden = true;

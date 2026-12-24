@@ -6,7 +6,8 @@ import { SITES, KEYS, DONE, CROPS } from './sites.js';
 import { finds, loose, makePack, EXTRA, ITEMS, SLOTS, MORE, HOT, stackOf } from './items.js';
 import { TASKS, TIPS } from './guide.js';
 import { MOST_BAGS, material } from './bags.js';
-import { newRoom, fits, WALLS, FLOORS } from './room.js';
+import { STATIONS, SHELF, TOP, speedOf, yieldOf } from './base.js';
+import { newRoom, settle, fits, WALLS, FLOORS } from './room.js';
 import { RECIPES, LINE, timeOf } from './craft.js';
 import { height, underRoof, waterAt, clamp, HALF, CAVE } from './world.js';
 
@@ -36,7 +37,7 @@ export function pack(p, now = Date.now()) {
       ? [
           p.room.wall,
           p.room.floor,
-          p.room.things.map((b) => [b.kind, tidy(b.x), tidy(b.z), b.turn, job(b.job), b.store ? bag(b.store) : 0]),
+          p.room.things.map((b) => [b.kind, tidy(b.x), tidy(b.z), b.turn, job(b.job), b.store ? bag(b.store) : 0, b.level || 1]),
         ]
       : 0,
     beds: p.beds ? p.beds.map((b) => b && [b.kind, Math.ceil(b.left)]) : 0,
@@ -109,13 +110,18 @@ export function unpack(text, p, now = Date.now()) {
       });
     return out;
   };
-  const job = (j, at) => {
+  const job = (j, at, st = null) => {
     if (!Array.isArray(j) || !RECIPES.some((r) => r.time && r.at === at && r.make === j[0])) return null;
     const T = timeOf(j[0]),
-      o = { make: j[0], n: Math.round(num(j[1], 0, LINE, 0)), left: num(j[2], 0, T, T) - away, done: Math.round(num(j[3], 0, LINE, 0)) };
+      o = {
+        make: j[0],
+        n: Math.round(num(j[1], 0, LINE, 0)),
+        left: num(j[2], 0, T, T) - away * (st ? speedOf(st) : 1),
+        done: Math.round(num(j[3], 0, LINE * 2, 0)),
+      };
     while (o.n && o.left <= 0) {
       o.n--;
-      o.done++;
+      o.done += st ? yieldOf(st) : 1;
       o.left += T;
     }
     if (o.left <= 0) o.left = T;
@@ -129,7 +135,7 @@ export function unpack(text, p, now = Date.now()) {
   {
     const k = Array.isArray(s.buff) && typeof s.buff[0] === 'string' ? s.buff[0] : '',
       e = known(k) ? ITEMS[k] : Object.hasOwn(EXTRA, k) ? EXTRA[k] : null;
-    p.buff = e?.effect ? { kind: k, left: num(s.buff[1], 0, e.lasts, 0) } : null;
+    p.buff = e?.effect ? { kind: k, left: num(s.buff[1], 0, e.lasts * 2, 0) } : null;
   }
   p.time = num(s.time, 0, 0.9999, 0.04);
   p.days = Math.round(num(s.days, 0, 99999, 0));
@@ -159,7 +165,7 @@ export function unpack(text, p, now = Date.now()) {
           things,
         });
     }
-  p.perks = list(s.perks).filter((k, i, a) => KEYS.includes(k) && a.indexOf(k) === i);
+  p.perks = list(s.perks).filter((k, i, a) => (KEYS.includes(k) || k === 'kitchen') && a.indexOf(k) === i);
   p.sites = {};
   if (plain(h.sites)) for (const q of SITES) p.sites[q.key] = Math.round(num(h.sites[q.key], 0, DONE, 0));
   p.room = null;
@@ -174,10 +180,15 @@ export function unpack(text, p, now = Date.now()) {
       for (const b of list(things).slice(0, 80))
         if (Array.isArray(b) && known(b[0]) && ITEMS[b[0]].place) {
           const o = { kind: b[0], x: num(b[1], 0, 99, -1), z: num(b[2], 0, 99, -1), turn: Math.round(num(b[3], 0, 3, 0)) };
-          if (o.kind === 'furnace') o.job = job(b[4], 'furnace');
+          if (STATIONS[o.kind]) o.level = Math.round(num(b[6], 1, TOP, 1));
+          if (o.kind === 'furnace') o.job = job(b[4], 'furnace', o);
+          if (o.kind === 'stove') o.job = job(b[4], 'fire', o);
           if (o.kind === 'chest') o.store = bag(b[5], SLOTS);
+          if (o.kind === 'stash') o.store = bag(b[5], SHELF * o.level);
+          if (o.kind === 'stash' && r.things.some((t) => t.kind === 'stash')) continue;
           if (fits(r, o.kind, o.x, o.z, o.turn)) r.things.push(o);
         }
+      settle(r);
     }
   } // before v12 the hut only had a chest, kept as larder
   p.beds =
