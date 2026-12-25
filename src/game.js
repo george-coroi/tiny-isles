@@ -264,7 +264,7 @@ const drizzle = buildRain(scene, bits),
   reef = buildReef(scene, bits),
   taiga = buildTaiga(scene),
   gates = buildTrials(scene, bits),
-  village = buildVillage(scene),
+  village = buildVillage(scene, bits),
   below_ = buildHush(scene, bits);
 resetVillage(player);
 

@@ -25,6 +25,8 @@ export const TALE = {
 };
 const { STATUE, STIRS, AWAKE, CHASE, FRIEND, GRAN, HOME, MARKET, THEFT, WATCH, DEN, CUB, SONG, BELL, TOLD, WAIT } = TALE;
 export const HERE = ID === 'castle';
+// How far the story goes for now. Quests 4 to 6 are written and tested, but George wants to think them over first: set this to TALE.WAIT to let them in.
+export const STORY = { to: MARKET };
 const hyp = Math.hypot,
   wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
   ease = (rate, dt) => 1 - Math.exp(-rate * dt),
@@ -221,7 +223,7 @@ const FOLKS = {
     day: [
       { x: VILLAGE.x - 1, z: VILLAGE.z + 3.4, secs: 2 },
       { x: 43, z: 10.4, secs: 3, to: { x: 40, z: 9 } },
-      { x: VILLAGE.x + 3.4, z: VILLAGE.z + 1, secs: 2 },
+      { x: VILLAGE.x + 3, z: VILLAGE.z + 0.6, secs: 2 },
       { ...at(3, 3.6), secs: 3, to: VILLAGE },
       { x: PLINTHS[1]?.[0] ?? 0, z: (PLINTHS[1]?.[1] ?? 0) - 1.9, secs: 4, to: { x: PLINTHS[1]?.[0] ?? 0, z: PLINTHS[1]?.[1] ?? 0 } },
     ],
@@ -653,7 +655,7 @@ export function hearing(p) {
 function onward(dt, p) {
   const k = person('kid'),
     r = rumble;
-  if (p.tale === MARKET && !bedtime(p.time) && (r.wait -= dt) < 0) {
+  if (p.tale === MARKET && STORY.to > MARKET && !bedtime(p.time) && (r.wait -= dt) < 0) {
     p.tale = THEFT;
     words.length = 0;
     say('cook', 'My fish cakes! Gone! AGAIN!');
@@ -853,32 +855,34 @@ export function talkTo(p, q) {
 }
 // How the story stands, for the journal.
 export const taleGoal = (n = 0, p = {}) =>
-  [
-    ['Look at the stone lion', 'Castle Isle. It sits where the path comes into the red village.'],
-    ['Catch the lion moving', 'Castle Isle. Turn your back on it, wait until you hear stone, then turn round.'],
-    ['Play with Rumble', 'Castle Isle. The lion is awake, and he wants to be chased.'],
-    ['Catch Rumble', 'Follow him over the roofs. Climb, jump and glide.'],
-    ['Ride Rumble', 'Castle Isle. He can jump on to a roof in one bound.'],
-    ['Show Gran that he moves', 'Castle Isle. He turns to stone when she looks. Talk to her: she gives good hints.'],
-    ['Wait for the others', 'Castle Isle. Gran has written to them. Stay in the village for a minute.'],
-    ['See how the village is doing', 'Castle Isle. Something is always going on there.'],
-    ['Find out who takes the fish cakes', 'Castle Isle. Talk to the cook. She will wait up with you until dark.'],
-    ['Follow the thief', 'Castle Isle, at night. When it looks back, stand still. Do not get too close.'],
-    ['Talk to the kid', 'Castle Isle, in the clearing west of the path.'],
-    ['See how the village is doing', 'Castle Isle. Somebody else may have heard that it is waking up.'],
-    p.asked
-      ? [
-          'Find the missing bits of the song',
-          `Castle Isle. Stand still and listen: ${['by the well', 'at the castle top', 'where the waves come in'].filter((_, i) => !((p.heard || 0) & (1 << i))).join(', ') || 'you have all three, so go back to the musician'}.`,
-        ]
-      : ['Talk to the musician', 'Castle Isle. There is a song with holes in it.'],
-    [
-      'Follow the song',
-      p.perks?.includes('shack')
-        ? 'Ring Isle, where the blue turns black. Dive, and light the three old sea lanterns. Each one gives you your breath back.'
-        : 'Ring Isle. The song goes under the sea. First rebuild the fishing shack, to learn how to dive.',
-    ],
-    ['Tell Gran what you saw', 'Castle Isle. She ought to know.'],
-    null, // the last part of the story is not written yet
-  ][n] || null;
+  n === MARKET && STORY.to === MARKET
+    ? null
+    : [
+        ['Look at the stone lion', 'Castle Isle. It sits where the path comes into the red village.'],
+        ['Catch the lion moving', 'Castle Isle. Turn your back on it, wait until you hear stone, then turn round.'],
+        ['Play with Rumble', 'Castle Isle. The lion is awake, and he wants to be chased.'],
+        ['Catch Rumble', 'Follow him over the roofs. Climb, jump and glide.'],
+        ['Ride Rumble', 'Castle Isle. He can jump on to a roof in one bound.'],
+        ['Show Gran that he moves', 'Castle Isle. He turns to stone when she looks. Talk to her: she gives good hints.'],
+        ['Wait for the others', 'Castle Isle. Gran has written to them. Stay in the village for a minute.'],
+        ['See how the village is doing', 'Castle Isle. Something is always going on there.'],
+        ['Find out who takes the fish cakes', 'Castle Isle. Talk to the cook. She will wait up with you until dark.'],
+        ['Follow the thief', 'Castle Isle, at night. When it looks back, stand still. Do not get too close.'],
+        ['Talk to the kid', 'Castle Isle, in the clearing west of the path.'],
+        ['See how the village is doing', 'Castle Isle. Somebody else may have heard that it is waking up.'],
+        p.asked
+          ? [
+              'Find the missing bits of the song',
+              `Castle Isle. Stand still and listen: ${['by the well', 'at the castle top', 'where the waves come in'].filter((_, i) => !((p.heard || 0) & (1 << i))).join(', ') || 'you have all three, so go back to the musician'}.`,
+            ]
+          : ['Talk to the musician', 'Castle Isle. There is a song with holes in it.'],
+        [
+          'Follow the song',
+          p.perks?.includes('shack')
+            ? 'Ring Isle, where the blue turns black. Dive, and light the three old sea lanterns. Each one gives you your breath back.'
+            : 'Ring Isle. The song goes under the sea. First rebuild the fishing shack, to learn how to dive.',
+        ],
+        ['Tell Gran what you saw', 'Castle Isle. She ought to know.'],
+        null, // the last part of the story is not written yet
+      ][n] || null;
 export { HUSHED };

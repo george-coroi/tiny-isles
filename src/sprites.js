@@ -143,7 +143,7 @@ times(2, () =>
 );
 // Big jungle leaves with deep cuts, one for each way they can lean. The stem starts at the bottom middle.
 times(5, (i) =>
-  paint('monstera', 38, 34, (d, w, h) => {
+  paint('monstera', 66, 38, (d, w, h) => {
     const turn = (i - 2) * 0.56,
       c = Math.cos(turn),
       s = Math.sin(turn),
@@ -159,14 +159,14 @@ times(5, (i) =>
           a = Math.abs(u);
         if (a > W || (f < 0.1 && a < 1.2)) continue;
         const slot = (v - a * 0.75 + 60) % 5.4;
-        if (slot < 1.25 && a > 3) continue;
+        if (slot < 1.7 && a > 3.4) continue;
         const [x, y] = at(u, v);
         d(
           x,
           y,
           (u * c < 0 ? 5.2 : 3.4) +
             f * 0.8 +
-            (slot > 4.2 ? 0.8 : slot < 2.2 && a > 2 ? -1 : 0) +
+            (slot > 4.2 ? 0.8 : slot < 2.5 && a > 2 ? -1.4 : 0) +
             (a < 0.7 ? 1.2 : 0) -
             (a > W - 1 ? 1.3 : 0),
         );

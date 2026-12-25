@@ -77,7 +77,7 @@ On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until 
   <img src="docs/village.png" alt="Riding a stone lion past the well in a village of red tiled roofs, while Gran looks on" width="100%">
 </p>
 
-On Castle Isle a stone lion sits at the edge of an empty village. It is not where you left it. Catch it moving, chase it over the roofs, and ride it home, and people begin to come back, one lit window at a time. Then something small starts stealing fish cakes, a song turns up with holes in it, and the trail leads under the sea. The last two quests are still to come.
+On Castle Isle a stone lion sits at the edge of an empty village. It is not where you left it. Catch it moving, chase it over the roofs, and ride it home, and people begin to come back, one lit window at a time. More of the story is being written.
 
 Rumble is our own character, inspired by the shisa of Okinawa: the lion-dogs that guard its houses and villages.
 

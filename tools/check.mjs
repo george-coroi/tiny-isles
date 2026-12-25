@@ -2545,6 +2545,11 @@ const tests = {
           V.stepVillage(DT, p);
         }
       };
+    // Held back for now: the story stops when the market is open.
+    const held = fresh(TALE.MARKET);
+    go(held, 90);
+    assert(held.tale === TALE.MARKET && !V.taleGoal(TALE.MARKET, held));
+    V.STORY.to = TALE.WAIT;
     const p = fresh(TALE.MARKET);
     go(p, 25);
     assert.equal(p.tale, TALE.THEFT);

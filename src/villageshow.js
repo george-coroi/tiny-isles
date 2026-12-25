@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { material, col } from './look.js';
 import { Shape, ball, tube, M, tones } from './life.js';
 import { box } from './itemlook.js';
-import { HOUSES, VILLAGE, WELL, STALLS, PLINTHS, height, bare, noise } from './world.js';
-import { house, square, well, stall, washing, wall } from './villagelook.js';
+import { HOUSES, VILLAGE, WELL, STALLS, PLINTHS, YARD, bare, noise } from './world.js';
+import { house, square, well, stall, washing, wall, pot, jar, basket, crate, bench, logs, rack, plinth, cloth } from './villagelook.js';
 import { stoneLion } from './stonelion.js';
 import { HERE, TALE, rumble, cub, people, bedtime, DEN_AT } from './village.js';
 
@@ -21,6 +21,13 @@ const placed = (x, y, z, a) => {
   const at = M(x, y, z, 0, a);
   return (X, Y, Z, rx = 0, ry = 0, rz = 0) => at.clone().multiply(M(X, Y, Z, rx, ry, rz));
 };
+// A place within a place: for something small that stands on something bigger.
+const inside =
+  (on) =>
+  (...q) => {
+    const m = on(...q);
+    return (X, Y, Z, rx = 0, ry = 0, rz = 0) => m.clone().multiply(M(X, Y, Z, rx, ry, rz));
+  };
 function buildLion(scene, kind = 'guardian', size = SIZE) {
   const stone = material({ vertexColors: true }, { smooth: true }),
     blank = material({ color: col('#b4b9ba') }, { smooth: true }),
@@ -112,7 +119,7 @@ function buildCub(scene) {
     draw(dt, time, p, null, as, show);
   };
 }
-export function buildVillage(scene) {
+export function buildVillage(scene, bits) {
   if (!HERE) return null;
   const mat = material({ vertexColors: true }, { smooth: true }),
     mesh = (s, m = mat) => {
@@ -131,12 +138,63 @@ export function buildVillage(scene) {
   });
   square(s, VILLAGE.x, VILLAGE.z, VILLAGE.r, bare);
   well(s, placed(WELL.x, bare(WELL.x, WELL.z), WELL.z, 0.5));
-  const C = tones('#7c7468', '#aca28e', '#d6ccb4', '#f2ead2');
-  for (const [x, z, h] of PLINTHS) {
-    const on = placed(x, bare(x, z), z, 0.75),
-      rock = (l, n, p) => C(0.42 + n.y * 0.28 + n.z * 0.16 + (noise(p.x * 3, p.z * 3 + p.y * 3) - 0.5) * 0.16);
-    s.add(box(2.1, h - 0.14, 2.3), on(0, (h - 0.14) / 2, 0), rock).add(box(1.86, 0.16, 2.06), on(0, h - 0.08, 0), rock);
+  for (const [x, z, h] of PLINTHS) plinth(s, placed(x, bare(x, z), z, 0.75), h);
+  // What stands on the step of each house, there once somebody lives in it.
+  const PINK = ['#c8204c', '#ff6a80', '#ffd0c8'],
+    GOLD = ['#c87a10', '#ffc83c', '#fff0a0'],
+    WHITE = ['#c8c4d4', '#ffffff', '#ffffff'],
+    VIOLET = ['#5a3aa8', '#9a78e8', '#dcccff'],
+    F = 2.02,
+    homely = [
+      (t, on, e) =>
+        [
+          [-e, PINK, 0],
+          [-e + 0.5, WHITE, 1],
+          [e, GOLD, 0],
+          [e - 0.48, VIOLET, 2],
+        ].forEach(([x, bloom, clay], i) => pot(t, on(x, 0.45, F), { bloom, clay, size: 1 - (i % 2) * 0.22, seed: i * 2 })),
+      (t, on, e) => {
+        crate(t, on(-e + 0.1, 0.45, F, 0, 0.15), 0.8);
+        pot(t, on(e, 0.45, F), { bloom: GOLD, clay: 1 });
+        jar(t, on(-e - 0.35, 0.45, 0.4), 0.8);
+      },
+      (t, on, e) => {
+        basket(t, on(-e, 0.45, F), FRUIT[1]);
+        pot(t, on(e, 0.45, F), { bloom: VIOLET, clay: 2, size: 0.9 });
+        pot(t, on(e - 0.5, 0.45, F), { bloom: PINK, clay: 0, size: 0.7, seed: 3 });
+      },
+      (t, on, e) => {
+        pot(t, on(-e, 0.45, F), { bloom: WHITE, clay: 2, size: 1.1 });
+        pot(t, on(e, 0.45, F), { bloom: PINK, clay: 2, size: 1.1, seed: 5 });
+      },
+      (t, on, e) => {
+        jar(t, on(-e, 0.45, F), 0.9, 0);
+        jar(t, on(-e + 0.62, 0.45, F), 0.66, 1);
+        basket(t, on(e, 0.45, F), FRUIT[2]);
+        basket(t, on(e - 0.62, 0.45, F), FRUIT[0]);
+      },
+    ].map((dress, i) => {
+      const [x, z, a, w] = HOUSES[i],
+        t = new Shape();
+      dress(t, inside(placed(x, bare(x, z), z, a)), w / 2 - 0.15);
+      return mesh(t);
+    });
+  const yard = new Shape(),
+    DRAW = {
+      rack,
+      logs,
+      bench,
+      crates: (t, on) => {
+        crate(t, on(0, 0, 0));
+        crate(t, on(0.08, 0.46, 0, 0, 0.5), 0.74);
+        basket(t, on(-0.62, 0, 0.3), FRUIT[3]);
+      },
+    };
+  for (const [kind, x, z, a] of YARD) {
+    const at = placed(x, bare(x, z), z, a);
+    DRAW[kind](yard, kind === 'crates' ? inside(at) : at);
   }
+  const things = mesh(yard);
   wall(s, 46.4, 8.6, 41.6, 12.6, bare);
   wall(s, 24.4, 11.2, 30.2, 14.4, bare);
   const wares = STALLS.map(([x, z, a], i) => {
@@ -159,7 +217,42 @@ export function buildVillage(scene) {
       placed(WELL.x, bare(WELL.x, WELL.z), WELL.z, 0.5)(e * 1.05, 1.55, 0.75).multiply(M(0, 0, 0, 0, 0, 0, 0.19, 0.23, 0.19)),
       () => col('#ff7a4a'),
     );
-  washing(line, pole(38.8, 9.4), pole(43.2, 8.2));
+  const pegs = washing(line, pole(38.8, 9.4), pole(43.2, 8.2)),
+    hang = [
+      ['shirt', ['#8a1c28', '#d8403c', '#ff8a6a']],
+      ['sheet', ['#c88a18', '#f8cc4c', '#fff0a8']],
+      ['shirt', ['#1e4494', '#4a8cd8', '#a8d4f8']],
+      ['sheet', ['#a8b0c4', '#f4f6f4', '#ffffff']],
+      ['shirt', ['#246a3c', '#58b068', '#b4e8a4']],
+    ].map(([kind, hues], i) => {
+      const m = mesh(cloth(kind, hues));
+      m.position.set(...pegs[i].at);
+      m.rotation.order = 'YXZ';
+      m.rotation.y = pegs[i].turn;
+      return m;
+    });
+  // Strings of lanterns over the square, put up when people come back.
+  const string = new Shape(),
+    bulbs = new Shape();
+  for (const [x0, y0, z0, x1, y1, z1] of [[33.9, 3.4, 1.1, 42.2, 3.4, 5.4]]) {
+    const n = 9,
+      at = (t) => [x0 + (x1 - x0) * t, 2.7 + y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 0.55, z0 + (z1 - z0) * t];
+    string.add(
+      tube(
+        Array.from({ length: 19 }, (_, i) => at(i / 18)),
+        Array(19).fill(0.016),
+        4,
+      ),
+      M(0, 0, 0),
+      () => col('#4a3a34'),
+    );
+    for (let i = 1; i < n; i++) {
+      const [x, y, z] = at(i / n),
+        T = tones(...(i % 2 ? ['#c8402c', '#ff7a4a', '#ffc08a'] : ['#d8a040', '#ffdc84', '#fff6d0']));
+      bulbs.add(ball(9, 7), M(x, y - 0.24, z, 0, 0, 0, 0.15, 0.18, 0.15), (l, n2) => T(0.5 + l.y * 0.4 + n2.y * 0.1));
+      string.add(ball(6, 4), M(x, y - 0.06, z, 0, 0, 0, 0.07, 0.035, 0.07), () => col('#3a2a24'));
+    }
+  }
   // The den in the clearing: a cloth over two sticks, a bed of leaves and a stolen plate.
   const den = new Shape(),
     on = placed(DEN_AT.x - 1.6, bare(DEN_AT.x - 1.6, DEN_AT.z - 1.6), DEN_AT.z - 1.6, 0.75),
@@ -200,7 +293,10 @@ export function buildVillage(scene) {
     .add(ball(8, 5), on(1.3, 0.12, 1.1).multiply(M(0, 0, 0, 0, 0, 0, 0.14, 0.07, 0.14)), () => col('#c8803c'));
   const tent = mesh(den);
   const clothes = mesh(line),
-    hung = mesh(lanterns, lit);
+    hung = mesh(lanterns, lit),
+    wires = mesh(string),
+    beads = mesh(bulbs, lit);
+  let puff = 0;
   mesh(s);
   const lion = buildLion(scene),
     puppy = buildCub(scene);
@@ -224,6 +320,26 @@ export function buildVillage(scene) {
         ]);
     });
     clothes.visible = hung.visible = p.tale >= TALE.HOME;
+    hang.forEach((m, i) => {
+      m.visible = clothes.visible;
+      m.rotation.x = 0.06 + Math.sin(time * 1.25 + i * 0.8) * 0.09 + Math.sin(time * 0.43 + i * 0.3) * 0.07; // a slow breeze, along the line
+    });
+    homely.forEach((m, i) => (m.visible = people.some((q) => q.home === i && !q.sneak)));
+    things.visible = p.tale >= TALE.MARKET;
+    wires.visible = beads.visible = p.tale >= TALE.MARKET;
+    // Supper: a thin thread of smoke from the cook's roof.
+    if (p.tale >= TALE.MARKET && !bedtime(p.time ?? 0) && Math.hypot(p.x - VILLAGE.x, p.z - VILLAGE.z) < 30 && (puff -= dt) < 0) {
+      puff = 0.42;
+      const [x, z] = HOUSES[4];
+      bits?.add(x - 0.9, bare(x, z) + 3.9, z - 0.3, {
+        hues: ['#f4f0ea', '#dcdad8', '#c8ccd0'],
+        out: 0.1,
+        up: 0.75,
+        pull: -0.12,
+        life: 3.2,
+        size: 4,
+      });
+    }
     if (hung.visible) lamps.push([WELL.x + 0.6, bare(WELL.x, WELL.z) + 1.5, WELL.z + 1.6, 8]);
     tent.visible = p.tale >= TALE.THEFT;
     for (const w of wares) w.visible = p.tale >= TALE.MARKET;

@@ -47,7 +47,15 @@ export function stoneLion(look, { pose = 'sit', open = true } = {}) {
       (l, n, p) =>
         L.moss && n.y > 0.62 && p.y > 1.3 && noise(p.x * 1.1 + 7, p.z * 1.1 + 3) > L.mossy
           ? L.moss(0.2 + n.y * 0.6)
-          : ramp(0.4 + n.y * 0.34 + n.z * 0.12 - n.x * 0.1 + lift),
+          : ramp(
+              (noise(p.x * 5 + p.y * 3, p.z * 5 - p.y * 2) - 0.5) * 0.2 -
+                Math.max(0, 0.6 - p.y) * 0.16 +
+                0.4 +
+                n.y * 0.34 +
+                n.z * 0.12 -
+                n.x * 0.1 +
+                lift,
+            ),
     lump = (x, y, z, rx, ry = rx, rz = rx, paint = skin(), a = 0, b = 0, c = 0) =>
       s.add(ball(14, 10), M(x, y, z, a, b, c, rx, ry, rz), paint),
     limb = (pts, w, paint = skin()) => s.add(tube(pts, w, 11), M(0, 0, 0), paint),

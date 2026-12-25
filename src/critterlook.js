@@ -6,7 +6,7 @@ import { height } from './world.js';
 import { DOTS } from './sprites.js';
 import { drawBeasts, WAYS } from './beasts.js';
 import { crabs, gulls, parrots } from './critters.js';
-import { people, HERE } from './village.js';
+import { people, words, HERE } from './village.js';
 import { drawFolk } from './folk.js';
 
 const WIDE = 1024,
@@ -208,15 +208,24 @@ export function buildCritters(scene) {
         flip,
       );
     });
-    for (const q of people)
-      if (!q.inside && seen(q, p))
-        put(
-          `folk${q.id}${q.v > 0.1 ? ['walk1', 'stand', 'walk2', 'stand'][Math.floor(q.step * 3.4) % 4] : 'stand'}`,
-          q.x,
-          q.y + (q.v > 0.1 ? 0 : Math.max(0, Math.sin(time * 2 + q.home * 2)) * 0.03),
-          q.z,
-          across(Math.sin(q.face), Math.cos(q.face)) > 0,
-        );
+    for (const q of people) {
+      if (q.inside || !seen(q, p)) continue;
+      // Towards the camera, away from it, or side on.
+      const dx = Math.sin(q.face),
+        dz = Math.cos(q.face),
+        up = dx * T.x + dz * T.z,
+        side = across(dx, dz),
+        view = up > Math.abs(side) * 0.9 ? 'back' : Math.abs(side) > 0.45 ? 'turn' : 'front',
+        talks = words[0]?.who === q.id && words[0].text.length > 5 && Math.floor(time * 7) % 2,
+        blink = (time * 0.23 + q.home * 0.37) % 1 < 0.035;
+      put(
+        `folk${q.id}${view}${q.v > 0.1 ? [1, 0, 2, 0][Math.floor(q.step * 3.4) % 4] : view === 'back' ? 0 : talks ? 'talk' : blink ? 'blink' : 0}`,
+        q.x,
+        q.y + (q.v > 0.1 ? 0 : Math.max(0, Math.sin(time * 2 + q.home * 2)) * 0.03),
+        q.z,
+        side > 0,
+      );
+    }
     g.instanceCount = n;
     buf.needsUpdate = true;
   };

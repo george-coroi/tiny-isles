@@ -23,6 +23,17 @@ const INK = '#1c1420',
     grey: ['#50566a', '#8c94a4', '#bcc4cc', '#e4e8ea', '#ffffff'],
     brown: ['#2a1410', '#4c2818', '#744024', '#9c6038', '#c48c58'],
   };
+// Outlines are a deep shade of the colour inside them, not black, so that people sit in the picture like everything else.
+const blend = (a, b, t) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
+for (const r of [...SK, ...Object.values(C)]) r[0] = blend(r[0], r[1], 0.42);
 // h: how tall he stands (dots added to the legs). o.front / o.back: extra drawing over and under him. step: 0, 1, 2
 function body({
   skin = 0,
@@ -41,6 +52,8 @@ function body({
   front,
   arm = [0, 0],
   small = 0.84,
+  view = 'front', // 'front', 'turn' (three-quarters, to the left) or 'back'
+  mood = '', // 'blink' or 'talk'
 }) {
   const p = new Pic(Math.ceil(46 * small), Math.ceil(56 * small), null, small),
     c = 23,
@@ -50,7 +63,11 @@ function body({
     y0 = hip - 14, // shoulders
     hy = y0 - 8,
     l = step === 1 ? 1.4 : step === 2 ? -1.4 : 0;
-  back?.(p, c, hy, y0, hip);
+  const away = view === 'back',
+    dx = view === 'turn' ? -1.9 : 0;
+  if (away)
+    front?.(p, c, hy, y0, hip); // what he carries in front is hidden behind him
+  else back?.(p, c, hy, y0, hip);
   for (const s of [-1, 1]) {
     const up = l * s > 0 ? 1.6 : 0;
     p.on(
@@ -92,21 +109,22 @@ function body({
       0.12,
     ),
   );
-  p.line(
-    [
-      [c - 3.4, y0 - 0.6],
-      [c + 1.6, y0 + 7],
-    ],
-    2,
-    trim,
-  ).line(
-    [
-      [c + 3.4, y0 - 0.6],
-      [c - 0.4, y0 + 5],
-    ],
-    2,
-    trim,
-  );
+  if (!away)
+    p.line(
+      [
+        [c - 3.4 + dx, y0 - 0.6],
+        [c + 1.6 + dx, y0 + 7],
+      ],
+      2,
+      trim,
+    ).line(
+      [
+        [c + 3.4 + dx, y0 - 0.6],
+        [c - 0.4 + dx, y0 + 5],
+      ],
+      2,
+      trim,
+    );
   p.on(
     (q) =>
       q.poly(
@@ -150,16 +168,28 @@ function body({
   });
   // Head
   p.on((q) => q.ell(c, hy + 1, 7.2, 7, S, 0, 0.06), S[0]);
-  for (const s of [-1, 1]) p.on((q) => q.ell(c + s * 7.2, hy + 2, 1.4, 1.8, S), S[0]);
+  for (const s of [-1, 1]) if (!dx || s > 0) p.on((q) => q.ell(c + s * 7.2 + dx * 0.8, hy + 2, 1.4, 1.8, S), S[0]);
   hairdo?.(p, c, hy);
-  p.ell(c, hy + 2.6, 5.9, 5, S, 0, 0.2); // the face, clear of the hair
-  if (eyes) for (const s of [-1, 1]) p.dots(INK, [c + s * 2.7, hy + 1.4], [c + s * 2.7, hy + 2.6], [c + s * 2.7, hy + 3.4]);
-  else for (const s of [-1, 1]) p.dots(INK, [c + s * 3.9, hy + 3], [c + s * 2.8, hy + 2], [c + s * 1.8, hy + 3]);
-  p.dots('#f09078', [c - 4.6, hy + 4.4], [c - 3.8, hy + 4.4], [c + 4.6, hy + 4.4], [c + 3.8, hy + 4.4]).dots(
+  if (away) {
+    p.on((q) => q.ell(c, hy + 1.6, 7.3, 6.2, hair, 0, -0.04), hair[0]);
+    hairdo?.(p, c, hy);
+    p.ell(c, hy + 2.4, 6.4, 5, hair, 0, -0.06);
+    back?.(p, c, hy, y0, hip);
+    return p;
+  }
+  p.ell(c + dx * 0.7, hy + 2.6, 5.9, 5, S, 0, 0.2); // the face, clear of the hair
+  const f = c + dx;
+  if (mood === 'blink') for (const s of [-1, 1]) p.dots(INK, [f + s * 3.4, hy + 3], [f + s * 2.4, hy + 3]);
+  else if (eyes)
+    for (const s of [-1, 1])
+      p.dots(INK, [f + s * 2.7, hy + 1.4], [f + s * 2.7, hy + 2.6], [f + s * 2.7, hy + 3.4]).dots('#fff8ec', [f + s * 2.7 - 0.2, hy + 1.2]);
+  else for (const s of [-1, 1]) p.dots(INK, [f + s * 3.9, hy + 3], [f + s * 2.8, hy + 2], [f + s * 1.8, hy + 3]);
+  p.dots('#f09078', [f - 4.6, hy + 4.4], [f - 3.8, hy + 4.4], [f + 4.6, hy + 4.4], [f + 3.8, hy + 4.4]).dots(
     '#a8483c',
-    [c - 0.6, hy + 5.6],
-    [c + 0.6, hy + 5.6],
+    [f - 0.6, hy + 5.6],
+    [f + 0.6, hy + 5.6],
   );
+  if (mood === 'talk') p.dots('#7c2430', [f - 0.6, hy + 5.6], [f + 0.6, hy + 5.6], [f - 0.6, hy + 6.8], [f + 0.6, hy + 6.8]);
   front?.(p, c, hy, y0, hip);
   return p;
 }
@@ -390,6 +420,7 @@ export const FOLK = {
     }),
   cook: (o = {}) =>
     body({
+      hair: C.brown,
       skin: 0,
       robe: C.grn,
       trim: C.crm,
@@ -440,9 +471,12 @@ export const FOLK = {
 export function drawFolk() {
   const all = {};
   for (const k in FOLK) {
-    all[`folk${k}stand`] = FOLK[k]();
-    all[`folk${k}walk1`] = FOLK[k]({ step: 1 });
-    all[`folk${k}walk2`] = FOLK[k]({ step: 2 });
+    for (const view of ['front', 'turn', 'back']) {
+      all[`folk${k}${view}0`] = FOLK[k]({ view });
+      all[`folk${k}${view}1`] = FOLK[k]({ view, step: 1 });
+      all[`folk${k}${view}2`] = FOLK[k]({ view, step: 2 });
+      if (view !== 'back') for (const mood of ['blink', 'talk']) all[`folk${k}${view}${mood}`] = FOLK[k]({ view, mood });
+    }
   }
   return all;
 }

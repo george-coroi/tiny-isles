@@ -9,7 +9,18 @@ const TAU = Math.PI * 2,
   WALL = tones('#d8caae', '#fff6e0', '#fffdf4'),
   CORAL = tones('#7c7468', '#aca28e', '#d6ccb4', '#f2ead2'),
   TIMBER = tones('#40281e', '#6e4630', '#a2704a'),
-  TILE = tones('#7c2a1e', '#b8452c', '#e0704a', '#ffa878'),
+  // Clay from several firings: no two rows quite the same.
+  FIRED = [
+    tones('#7c2a1e', '#b8452c', '#e0704a', '#ffa878'),
+    tones('#6e261e', '#a63e2a', '#cc6242', '#f29a6c'),
+    tones('#8a3420', '#c65632', '#ea8252', '#ffbc88'),
+    tones('#6a3430', '#97503e', '#b8745a', '#dca486'),
+  ],
+  TILE = FIRED[0],
+  fired = (i, j) => {
+    const q = noise(i * 0.9 + 3, j * 1.3 + i * 0.21);
+    return FIRED[q > 0.7 ? 2 : q < 0.26 ? 3 : q < 0.42 ? 1 : 0];
+  },
   PLASTER = tones('#c8bca4', '#f4ead2', '#fffcf0'),
   lit =
     (T, k = 0) =>
@@ -20,27 +31,40 @@ function tiled(s, on, w, d, h, y) {
   const a = w / 2,
     b = d / 2,
     r = a - b * 0.88,
-    face = (n, from, to, flip) => {
+    side = { n: 0 },
+    face = (n, from, to) => {
+      side.n++;
+      const id = side.n * 37;
       for (let i = 0; i <= n; i++) {
         const u = i / n,
           [x0, z0, x1, z1, t] = from(u);
         if (t < 0.06) continue;
+        const lapped = Math.max(1, Math.round(t * h * 3.6)); // how many tiles long this row is
         s.add(
           tube(
             [
               [x0, 0.02, z0],
-              [(x0 + x1) / 2, h * t * 0.46, (z0 + z1) / 2],
+              ...Array.from({ length: 2 * lapped - 1 }, (_, q) => (q + 1) / (2 * lapped)).map((k) => [
+                x0 + (x1 - x0) * k,
+                h * t * (k * 0.84 + k * k * 0.16),
+                z0 + (z1 - z0) * k,
+              ]),
               [x1, h * t, z1],
             ],
-            [0.115, 0.11, 0.1],
+            Array.from({ length: 2 * lapped + 1 }, (_, q) => (q % 2 ? 0.108 : 0.122)),
             6,
             0,
           ),
           on(0, y, 0),
-          (l, n2) =>
-            TILE(0.36 + n2.y * 0.36 + n2.z * 0.14 - n2.x * 0.08 + (Math.sin(Math.hypot(l.x * to[0], l.z * to[1]) * 11) > 0.55 ? -0.13 : 0)),
+          (l, n2) => {
+            // Each tile laps over the one below it: light at its lip, and dark just under the next.
+            const ring = Math.round((Math.hypot(l.x - x0, l.z - z0) / (Math.hypot(x1 - x0, z1 - z0) || 1)) * 2 * lapped);
+            return fired(i + id, ring >> 1)(0.36 + n2.y * 0.34 + n2.z * 0.14 - n2.x * 0.08 + (ring % 2 ? 0.08 : -0.12));
+          },
         );
-        s.add(ball(7, 5), on(x0, y + 0.02, z0).multiply(M(0, 0, 0, 0, 0, 0, 0.12)), (l, n2) => TILE(0.62 + n2.z * 0.3));
+        s.add(ball(7, 5), on(x0, y + 0.02, z0).multiply(M(0, 0, 0, 0, 0, 0, 0.12)), (l, n2) =>
+          Math.hypot(l.x, l.y) < 0.55 && n2.z > 0.5 ? TILE(0.2) : fired(i + id, 3)(0.6 + n2.z * 0.3),
+        );
       }
     };
   for (const e of [1, -1]) {
@@ -265,19 +289,8 @@ export function washing(s, from, to) {
     M(0, 0, 0),
     () => col('#f2e6c4'),
   );
-  [
-    ['#a8242a', '#f06048'],
-    ['#d8a01c', '#ffe06a'],
-    ['#2450a8', '#7cb8f0'],
-    ['#cfc6b4', '#ffffff'],
-    ['#2f7a4a', '#8cd48c'],
-  ].forEach((c, i) => {
-    const p = at((i + 0.7) / 5.4),
-      T = tones(...c);
-    s.add(box(0.5, 0.62 + (i % 2) * 0.14, 0.04), M(p[0], p[1] - 0.36 - (i % 2) * 0.07, p[2], 0.05, a, (i % 2) * 0.05), (l, n2) =>
-      T(0.6 + l.y * 0.5 + n2.z * 0.1),
-    );
-  });
+  // Where each piece of washing hangs.
+  return Array.from({ length: 5 }, (_, i) => ({ at: at((i + 0.7) / 5.4), turn: a }));
 }
 export function wall(s, x0, z0, x1, z1, H) {
   const l = Math.hypot(x1 - x0, z1 - z0),
@@ -302,4 +315,219 @@ export function square(s, x, z, R, H) {
       q = noise(i * 3.1, 4);
     s.add(ball(8, 4), M(X, H(X, Z) + 0.015, Z, 0, q * 6, 0, 0.34 + q * 0.12, 0.055, 0.3 + q * 0.1), lit(CORAL, 0.02 + (q - 0.5) * 0.35));
   }
+}
+
+// ---- Small things that make it look lived in ----
+const CLAY = [
+    tones('#5a2c20', '#a0583c', '#d08a60', '#f0bc90'),
+    tones('#3c3a44', '#6a6874', '#9a98a0', '#ccc8c8'),
+    tones('#1c3a5c', '#2f6a9c', '#64a4cc', '#c0e4f0'),
+  ],
+  LEAF = tones('#1f4a26', '#3a7a34', '#78b048', '#c4dc78'),
+  STRAW = tones('#8a6a34', '#c8a254', '#ecd48c');
+const round =
+  (T, k = 0) =>
+  (l, n) =>
+    T(0.42 + k + n.y * 0.3 + n.z * 0.2 - n.x * 0.12);
+export function pot(s, on, { size = 1, clay = 0, bloom = ['#c8204c', '#ff6a80', '#ffd0c8'], seed = 0 } = {}) {
+  const T = CLAY[clay];
+  s.add(
+    tube(
+      [
+        [0, 0, 0],
+        [0, 0.14, 0],
+        [0, 0.3, 0],
+        [0, 0.38, 0],
+      ],
+      [0.15, 0.22, 0.2, 0.24].map((v) => v * size),
+      10,
+      0,
+    ),
+    on(0, 0, 0),
+    round(T),
+  );
+  s.add(ball(10, 4), on(0, 0.36, 0).multiply(M(0, 0, 0, 0, 0, 0, 0.21 * size, 0.04, 0.21 * size)), () => col('#4a3428'));
+  const B = tones(...bloom);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + seed,
+      d = 0.09 + (i % 3) * 0.07,
+      y = 0.52 + ((i * 7) % 5) * 0.07;
+    s.add(
+      ball(7, 5),
+      on(Math.cos(a) * d * size * 1.5, y * size, Math.sin(a) * d * size * 1.5).multiply(
+        M(0, 0, 0, 0, a, 0.5, 0.17 * size, 0.07 * size, 0.1 * size),
+      ),
+      round(LEAF, (i % 3) * 0.06),
+    );
+    if (i % 2)
+      s.add(
+        ball(7, 5),
+        on(Math.cos(a) * d * size * 1.8, (y + 0.12) * size, Math.sin(a) * d * size * 1.8).multiply(M(0, 0, 0, 0, 0, 0, 0.085 * size)),
+        round(B, 0.05),
+      );
+  }
+}
+// A big water jar with a wooden lid.
+export function jar(s, on, size = 1, clay = 1) {
+  s.add(
+    tube(
+      [
+        [0, 0, 0],
+        [0, 0.2, 0],
+        [0, 0.5, 0],
+        [0, 0.72, 0],
+        [0, 0.8, 0],
+      ],
+      [0.2, 0.33, 0.35, 0.22, 0.25].map((v) => v * size),
+      12,
+      0,
+    ),
+    on(0, 0, 0),
+    (l, n) => CLAY[clay](0.42 + n.y * 0.26 + n.z * 0.2 - n.x * 0.12 + (Math.abs(l.y - 0.5) < 0.05 ? 0.2 : 0)),
+  );
+  s.add(
+    tube(
+      [
+        [0, 0.8, 0],
+        [0, 0.86, 0],
+      ],
+      [0.27 * size, 0.27 * size],
+      12,
+      0,
+    ),
+    on(0, 0, 0),
+    lit(TIMBER, 0.2),
+  ).add(ball(6, 4), on(0, 0.9, 0).multiply(M(0, 0, 0, 0, 0, 0, 0.06)), lit(TIMBER, 0.1));
+}
+export function basket(s, on, fruit) {
+  s.add(
+    tube(
+      [
+        [0, 0, 0],
+        [0, 0.26, 0],
+      ],
+      [0.24, 0.32],
+      11,
+      0,
+    ),
+    on(0, 0, 0),
+    (l, n) => STRAW(0.4 + n.y * 0.3 + n.z * 0.15 + ((Math.floor(l.y * 16) + Math.floor(Math.atan2(l.z, l.x) * 5)) % 2) * 0.12),
+  );
+  const F = tones(...fruit);
+  for (let q = 0; q < 8; q++)
+    s.add(
+      ball(7, 5),
+      on(Math.cos(q * 0.9) * 0.17 * (q < 7), 0.29 + (q === 7 ? 0.1 : 0), Math.sin(q * 0.9) * 0.17 * (q < 7)).multiply(
+        M(0, 0, 0, 0, 0, 0, 0.11),
+      ),
+      round(F),
+    );
+}
+export function crate(s, on, size = 1) {
+  s.add(box(0.62 * size, 0.46 * size, 0.5 * size), on(0, 0.23 * size, 0), lit(TIMBER, 0.12));
+  for (const y of [0.08, 0.38])
+    for (const z of [-0.26, 0.26]) s.add(box(0.66 * size, 0.08 * size, 0.04), on(0, y * size, z * size), lit(TIMBER, 0.28));
+  for (const x of [-0.3, 0.3]) s.add(box(0.06, 0.48 * size, 0.54 * size), on(x * size, 0.24 * size, 0), lit(TIMBER, 0.24));
+}
+export function bench(s, on) {
+  s.add(box(1.5, 0.09, 0.42), on(0, 0.42, 0), lit(TIMBER, 0.24));
+  for (const x of [-0.58, 0.58]) s.add(box(0.12, 0.4, 0.36), on(x, 0.2, 0), lit(TIMBER));
+}
+export function logs(s, on) {
+  const T = tones('#5a3a26', '#93643f', '#c8976a', '#f0d0a0');
+  for (let row = 0; row < 3; row++)
+    for (let i = 0; i < 5 - row; i++)
+      s.add(
+        tube(
+          [
+            [-0.42, 0, 0],
+            [0.42, 0, 0],
+          ],
+          [0.11, 0.11],
+          7,
+          0,
+        ),
+        on(0, 0.11 + row * 0.19, (i - (4 - row) / 2) * 0.22),
+        (l, n) => T(Math.abs(n.x) > 0.7 ? 0.9 : 0.3 + n.y * 0.3 + n.z * 0.1),
+      );
+}
+// Fish drying in the sun.
+export function rack(s, on) {
+  for (const x of [-0.95, 0.95])
+    for (const e of [-1, 1])
+      s.add(
+        tube(
+          [
+            [x, 0, e * 0.35],
+            [x, 1.35, 0],
+          ],
+          [0.045, 0.04],
+          5,
+        ),
+        on(0, 0, 0),
+        lit(TIMBER, 0.1),
+      );
+  s.add(
+    tube(
+      [
+        [-1.05, 1.3, 0],
+        [1.05, 1.3, 0],
+      ],
+      [0.035, 0.035],
+      5,
+    ),
+    on(0, 0, 0),
+    lit(TIMBER, 0.2),
+  );
+  const F = tones('#4c6478', '#8aa8b4', '#d8e8e4', '#ffffff');
+  for (let i = 0; i < 6; i++) {
+    const at = on(-0.78 + i * 0.31, 1.02, 0);
+    s.add(ball(8, 6), at.clone().multiply(M(0, 0, 0, 0, 0, 0, 0.085, 0.21, 0.045)), (l, n) => F(0.4 + n.z * 0.3 + n.y * 0.2));
+    s.add(ball(5, 4), at.clone().multiply(M(0, -0.23, 0, 0, 0, 0, 0.1, 0.05, 0.02)), (l, n) => F(0.35 + n.z * 0.3));
+  }
+}
+// The stone a lion sits on: two steps, and a carved wave on every side.
+export function plinth(s, on, h) {
+  const rock =
+    (k = 0) =>
+    (l, n, p) =>
+      CORAL(0.4 + k + n.y * 0.26 + n.z * 0.18 - n.x * 0.06 + (noise(p.x * 2.4, p.z * 2.4 + p.y * 3) - 0.5) * 0.2);
+  s.add(box(2.36, h * 0.36, 2.5), on(0, h * 0.18, 0), rock(-0.04))
+    .add(box(1.94, h * 0.5, 2.1), on(0, h * 0.58, 0), rock(-0.02))
+    .add(box(2.14, h * 0.2, 2.3), on(0, h * 0.9, 0), rock(0.08));
+  const GOLD = tones('#6a6254', '#a49a84', '#e0d6bc');
+  for (const [turn, d] of [
+    [0, 1.07],
+    [Math.PI / 2, 0.99],
+    [Math.PI, 1.07],
+    [-Math.PI / 2, 0.99],
+  ])
+    for (let i = -2; i <= 2; i++)
+      s.add(
+        tube(
+          Array.from({ length: 9 }, (_, k) => {
+            const a = (k / 8) * 4.6,
+              r = 0.03 + k * 0.0085;
+            return [i * 0.36 + Math.cos(a) * r, h * 0.56 + Math.sin(a) * r, 0];
+          }),
+          Array(9).fill(0.022),
+          4,
+        ),
+        on(0, 0, 0, 0, turn).multiply(M(0, 0, d)),
+        round(GOLD, 0.1),
+      );
+}
+// Cloth that hangs from its top edge, a shape of its own so that it can swing.
+export function cloth(kind, hues) {
+  const T = tones(...hues),
+    s = new Shape(),
+    c = (l, n) => T(0.55 + l.y * 0.35 + n.z * 0.14 + Math.sin(l.x * 13) * 0.07);
+  if (kind === 'shirt') {
+    s.add(box(0.5, 0.62, 0.05), M(0, -0.34, 0), c);
+    for (const e of [-1, 1]) s.add(box(0.27, 0.22, 0.05), M(e * 0.35, -0.16, 0, 0, 0, e * -0.35), c);
+  } else {
+    s.add(box(0.72, 0.84, 0.04), M(0, -0.44, 0), c);
+    for (const y of [-0.2, -0.68]) s.add(box(0.73, 0.06, 0.05), M(0, y, 0), () => T(1));
+  }
+  return s;
 }

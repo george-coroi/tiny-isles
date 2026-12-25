@@ -181,6 +181,17 @@ export const WELL = { x: VILLAGE.x - 1.2, z: VILLAGE.z - 2.4 },
     [VILLAGE.x - 5.6, VILLAGE.z + 7, 0.5],
     [VILLAGE.x - 2.1, VILLAGE.z + 5.6, 0.5],
   ], // where the two stone lions belong: x, z, how high
+  // Bigger things that stand about: what, where, which way, how much room.
+  YARD =
+    ID === 'castle'
+      ? [
+          ['rack', 29.7, 4.7, 1, 0.75],
+          ['logs', 42.1, 7.1, 0.95, 0.6],
+          ['crates', 41.5, 0.9, 0.35, 0.55],
+          ['bench', 39.7, 6.9, 0.785, 0.6],
+          ['bench', 32.2, 3.4, 0.9, 0.6],
+        ]
+      : [],
   EAVE = 2.26; // how high the walls are, up to the roof
 export const DEN = ID === 'castle' ? { x: 8, z: 27.5 } : { x: FAR, z: FAR }; // a clearing somebody hides in
 export const inTown = (x, z, more = 0) => Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 11.5 + more;
@@ -203,6 +214,15 @@ function houseTop(x, z) {
     top = Math.max(top, bare(q[0], q[1]) + Math.max(wall, step));
   }
   return top;
+}
+// Trodden earth: 1 round the square, by the doors and along the washing line, 0 out in the grass.
+export function trodden(x, z) {
+  if (!inTown(x, z, 6)) return 0;
+  const n = (noise(x * 0.55 + 8, z * 0.55) - 0.5) * 2.2 + (noise(x * 1.7, z * 1.7 + 5) - 0.5) * 0.9;
+  let k = smooth(8.2, 6.2, Math.hypot(x - VILLAGE.x, z - VILLAGE.z) + n);
+  for (const [X, Z, a] of HOUSES)
+    k = Math.max(k, smooth(2.6, 1.5, Math.hypot(x - X - Math.sin(a) * 3.2, z - Z - Math.cos(a) * 3.2) + n * 0.6));
+  return k;
 }
 export const onHouse = (x, z) => inTown(x, z, 6) && houseTop(x, z) > bare(x, z) + 0.05;
 // How far inside the coast a point is (negative = out at sea).
@@ -547,6 +567,7 @@ export const solids = [
   [WELL.x, WELL.z, 0.95],
   ...STALLS.flatMap(([x, z, a]) => [-0.8, 0, 0.8].map((k) => [x + Math.cos(a) * k, z - Math.sin(a) * k, 0.7])),
   ...PLINTHS.map(([x, z]) => [x, z, 1.05]),
+  ...YARD.map(([, x, z, , r]) => [x, z, r]),
   ...CHESTS.filter((c) => !c.low).map(({ x, z }) => [x, z, 0.5]),
   ...STONES.map(([x, z]) => [x, z, 0.5]),
   ...HUTS.map(([x, z]) => [x, z, 1.7]),
@@ -617,7 +638,7 @@ for (let j = 0; j < GN; j++)
       pd = pondDist(x, z);
     splat[k] = 255 * Math.max(high ? 0 : 1 - smooth(11, 14.5, c - noise(x * 0.2, z * 0.2) * 3), 1 - smooth(POND.r - 0.5, POND.r + 1.4, pd));
     splat[k + 1] = 255 * smooth(0.44, 0.58, fbm(x * 0.07 + 90 + O, z * 0.07));
-    splat[k + 2] = 255 * (1 - smooth(0.9, 1.9, pathDist(x, z) + (noise(x * 0.5, z * 0.5) - 0.5)));
+    splat[k + 2] = 255 * Math.max(1 - smooth(0.9, 1.9, pathDist(x, z) + (noise(x * 0.5, z * 0.5) - 0.5)), trodden(x, z));
     splat[k + 3] =
       255 *
       (LAVA

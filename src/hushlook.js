@@ -10,7 +10,8 @@ import { TALE } from './village.js';
 const TAU = Math.PI * 2;
 export function buildHush(scene, bits) {
   if (!DEEP) return null;
-  const mat = material({ vertexColors: true }, { smooth: true }),
+  const first = scene.children.length,
+    mat = material({ vertexColors: true }, { smooth: true }),
     blank = material({ color: col('#9aa6a8') }, { smooth: true }),
     lit = alight(new THREE.MeshBasicMaterial({ color: col('#ffdf94') })),
     warm = () => material({ vertexColors: true, emissive: col('#a87838'), emissiveIntensity: 0 }, { smooth: true }), // the light of the lanterns on the stone round them
@@ -121,7 +122,11 @@ export function buildHush(scene, bits) {
   let puff = 0,
     rise = 0,
     lift = 0;
+  // Nothing of this is to be seen until the song has told him where to look.
+  const all_ = [...scene.children].slice(first);
   return (dt, time, p) => {
+    for (const o of all_) o.visible = p.tale >= TALE.BELL;
+    if (p.tale < TALE.BELL) return;
     const after = p.tale > TALE.BELL;
     glass.forEach((g, i) => {
       const on = deep.lit[i] || after;

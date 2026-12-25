@@ -18,6 +18,7 @@ import {
   DEN,
   PLINTHS,
   onHouse,
+  trodden,
   gradient,
   slope,
   inland,
@@ -655,6 +656,7 @@ export function buildPlants(scene) {
             p < 1.1 ||
             slope(x, z) > 1.1 ||
             onHouse(x, z) ||
+            trodden(x, z) > 0.35 + r() * 0.5 ||
             PLINTHS.some((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5) ||
             boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)
           )
