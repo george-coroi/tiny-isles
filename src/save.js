@@ -89,6 +89,9 @@ export function pack(p, now = Date.now()) {
     best: p.best || {},
     tale: p.tale || 0,
     flow: p.flow || 0,
+    secrets: p.secrets || [],
+    letters: p.letters || 0,
+    lastBottle: p.lastBottle ?? -1,
     gifts: p.gifts || {},
     heard: p.heard || 0,
     asked: p.asked || 0,
@@ -198,6 +201,11 @@ export function unpack(text, p, now = Date.now()) {
   p.heard = Math.round(num(s.heard, 0, 7, 0));
   p.asked = s.asked === 1 ? 1 : 0;
   p.flow = Math.round(num(s.flow, 0, 255, 0)); // Blossom Isle's gates, one bit each
+  p.secrets = list(s.secrets).filter(
+    (k, i, a) => typeof k === 'string' && /^[a-z]{1,12}:[a-z]{1,12}$/.test(k) && a.indexOf(k) === i && i < 99,
+  );
+  p.letters = Math.round(num(s.letters, 0, 9999, 0));
+  p.lastBottle = Math.round(num(s.lastBottle, -1, 99999, -1));
   p.gifts = {};
   if (plain(s.gifts)) for (const k of ['cook', 'builder']) if (Number.isInteger(s.gifts[k])) p.gifts[k] = s.gifts[k];
   p.sites = {};

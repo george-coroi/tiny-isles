@@ -780,6 +780,66 @@ export const shapes = {
       s.add(crystal(h, 0.055, 0.09), M(x, 0.18, z, 0, 0, x * -0.5), shade(tones('#3fd0b4', '#b4f8dc', '#ffffff')));
     return s;
   },
+  mosspot() {
+    const s = new Shape(),
+      C = shade(tones('#7a3a28', '#b86444', '#e8a078')),
+      G = tones('#2c5a2c', '#4f8f3a', '#8cc850', '#d4f08c');
+    s.add(
+      tube(
+        [
+          [0, 0, 0],
+          [0, 0.3, 0],
+          [0, 0.36, 0],
+        ],
+        [0.2, 0.29, 0.32],
+        12,
+      ),
+      M(),
+      C,
+    ).add(ball(14, 10), M(0, 0.52, 0, 0, 0, 0, 0.27, 0.25, 0.25), (l, n) =>
+      G(0.4 + n.y * 0.34 + n.z * 0.14 + Math.sin(l.x * 21) * Math.sin(l.y * 17) * 0.09),
+    );
+    for (const e of [-1, 1])
+      s.add(ball(8, 6), M(e * 0.09, 0.58, 0.23, 0, 0, 0, 0.045, 0.062, 0.03), () => col('#241c28')).add(
+        ball(5, 4),
+        M(e * 0.077, 0.605, 0.255, 0, 0, 0, 0.016),
+        () => col('#ffffff'),
+      );
+    return s
+      .add(
+        tube(
+          [
+            [0, 0.74, 0],
+            [0.02, 0.9, 0],
+          ],
+          [0.022, 0.016],
+          5,
+        ),
+        M(),
+        (l, n) => G(0.5 + n.y * 0.3),
+      )
+      .add(ball(9, 6), M(0.09, 0.95, 0, 0, 0, 0.6, 0.15, 0.03, 0.08), (l, n) => G(0.7 + n.y * 0.3));
+  },
+  goldacorn() {
+    const s = new Shape(),
+      G = shade(tones('#a8641c', '#f0b430', '#fff0a4')),
+      D = tones('#7a4418', '#c8882c', '#f4cc64');
+    s.add(ball(16, 12), M(0, 0.36, 0, 0, 0, 0, 0.29, 0.36, 0.29), G).add(ball(16, 9), M(0, 0.54, 0, 0, 0, 0, 0.34, 0.21, 0.34), (l, n) =>
+      D(0.4 + n.y * 0.3 + n.z * 0.15 + ((Math.floor(l.y * 7 + 9) + Math.floor(Math.atan2(l.z, l.x) * 4)) % 2) * 0.13),
+    );
+    return s.add(
+      tube(
+        [
+          [0, 0.7, 0],
+          [0.04, 0.88, 0],
+        ],
+        [0.045, 0.035],
+        7,
+      ),
+      M(),
+      (l, n) => D(0.4 + n.y * 0.3),
+    );
+  },
   coral() {
     const s = new Shape(),
       T = tones('#c02a5a', '#ff6a8a', '#ffe0e0');
@@ -1773,6 +1833,8 @@ export function buildItems(scene, bits) {
       coral: 1.6,
       armchair: 1,
       fountain: 1,
+      mosspot: 1,
+      goldacorn: 1,
       stove: 1,
       stash: 1,
       moonflower: 1.7,

@@ -178,6 +178,20 @@ export const ITEMS = {
     does: 'Warm inside',
   },
   fountain: { name: 'Little waterfall', text: 'For your hut. The only one of its kind.', place: true, home: true, size: [1.1, 1] },
+  mosspot: {
+    name: 'Somebody small, in a pot',
+    text: 'For your hut. It moved in by itself. It waves when nobody is looking.',
+    place: true,
+    home: true,
+    size: [0.7, 0.7],
+  },
+  goldacorn: {
+    name: 'Golden acorn',
+    text: 'For your hut. A gift from all of them. It does nothing at all, and it is very heavy.',
+    place: true,
+    home: true,
+    size: [0.8, 0.8],
+  },
   armchair: { name: 'Woolly armchair', text: 'For your hut. You may never get up again.', place: true, home: true, size: [1.2, 1.1] },
   coral: { name: 'Coral', text: 'A broken branch from the reef floor. Still the colour of a sunset.' },
   wheel: {

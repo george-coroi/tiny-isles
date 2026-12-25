@@ -505,7 +505,8 @@ export function buildHero(scene) {
     gaze = 0,
     squash = 0,
     squashV = 0,
-    skid = 0;
+    skid = 0,
+    swell = 0; // you did not see this
   const loose = [0, 0],
     looseV = [0, 0],
     lastV = V();
@@ -1065,6 +1066,11 @@ export function buildHero(scene) {
     head.quaternion.copy(chestQ).multiply(q.setFromEuler(euler.set(now[HEAD], now[HEAD + 1], now[HEAD + 2])));
     head.position.add(A.set(0, 0.222, 0.018).applyQuaternion(head.quaternion));
     head.scale.set(SKULL[0] / BUILD[0], (SKULL[1] / BUILD[1]) * (1 - squash * 0.4), SKULL[2] / BUILD[2]);
+    swell += ((p.bighead ? 1 : 0) - swell) * rate(5, dt);
+    if (swell > 0.01) {
+      head.scale.multiplyScalar(1 + swell * 1.1);
+      head.position.add(A.set(0, 0.17 * swell, 0).applyQuaternion(head.quaternion));
+    }
     hair.rotation.set(loose[0] * 0.3, 0, loose[1] * 0.3);
     pack.rotation.set(-loose[0] * 0.7, 0, loose[1] * 0.5);
     pack.position.y = 0.29 + squash * 0.2;

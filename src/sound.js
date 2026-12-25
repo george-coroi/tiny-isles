@@ -367,6 +367,17 @@ export function makeKit(ctx, out, clips = {}) {
     hopin: () => shot('splash', { gain: 0.5, rate: 1.1 }),
     skim: () => shot('splash', { gain: 0.6, rate: 1.2 }),
     flungout: () => shot('splash', { gain: 0.6, rate: 0.9 }),
+    mossling: () =>
+      [0, 2, 1, 3, 5].forEach((n, i) =>
+        note({ f: SCALE[n] * 4, to: SCALE[n] * 4.2, dur: 0.09, gain: 0.05, attack: 0.008, wait: i * 0.085 }),
+      ),
+    flowerhops: () => note({ f: 700, to: 1300, dur: 0.12, gain: 0.05, attack: 0.01 }),
+    gapstone: () => play.full(),
+    starfalls: () => [7, 6, 5, 4, 3, 2, 1, 0].forEach((n, i) => chime(FIVE[n] * 1.5, i * 0.11, 0.035, 0.6)),
+    starlands: () => chime(FIVE[0], 0, 0.08, 1.4),
+    starcaught: () => pluck([0, 2, 4, 5, 4, 5], 0.12, 0.09),
+    letter: () => shot('cloth', { gain: 0.4, rate: 1.2 }),
+    gullmob: () => [0, 0.2, 0.35, 0.6].forEach((w) => setTimeout(() => play.gull((Math.random() - 0.5) * 1.4, 1.2), w * 1000)),
     lionlook: () => chime(FIVE[0], 0.1, 0.05, 0.9),
     lionwake: () => {
       shot('rubble', { gain: 0.6, rate: 0.8, low: 3000 });

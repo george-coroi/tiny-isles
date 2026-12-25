@@ -98,7 +98,7 @@ The hill on Blossom Isle has gone dry. Open the gates one by one, and wherever t
 
 Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win all three on an island for a new heart, then go back and beat your times. There are three each on Home, Castle, Ring, Fire and Pine Isle.
 
-And on Home Isle, have a good look at the waterfall.
+And on Home Isle, have a good look at the waterfall. There are plenty of other things nobody will tell you about. If something looks a little odd, it probably is.
 
 ## Neighbours
 

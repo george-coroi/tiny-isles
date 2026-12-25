@@ -90,6 +90,25 @@ import { buildVillage } from './villageshow.js';
 import { buildHush } from './hushlook.js';
 import { buildFlow } from './flowlook.js';
 import { makeMusic } from './music.js';
+import { buildSecrets } from './secretlook.js';
+import {
+  resetSecrets,
+  stepSecrets,
+  mossNear,
+  fillGap,
+  find,
+  bottleNear,
+  readBottle,
+  bottle,
+  starNear,
+  catchStar,
+  star,
+  buoyNear,
+  BUOY,
+  typed as code,
+  moss,
+  mob,
+} from './secrets.js';
 import { makePad, nextThing, NAMES } from './pad.js';
 import { WET } from './flume.js';
 import { resetFlow, stepFlow, gateNear, openGate, hopIn, lacks } from './flow.js';
@@ -273,9 +292,11 @@ const drizzle = buildRain(scene, bits),
   gates = buildTrials(scene, bits),
   village = buildVillage(scene, bits),
   waters = buildFlow(scene, bits),
+  hidden = buildSecrets(scene, bits),
   below_ = buildHush(scene, bits);
 resetVillage(player);
 resetFlow(player);
+resetSecrets(player);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -414,6 +435,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
   pressed.add(e.code);
+  if (code(e.code)) {
+    player.bighead = !player.bighead;
+    say(player.bighead ? 'You feel very clever.' : 'You feel normal again.', 2600);
+    sound.play('goldheart');
+  }
   if (/^Digit\d$/.test(e.code)) choose((+e.code[5] + 9) % 10);
   if (e.code === 'KeyX') swapOff();
   if (e.code === 'KeyC' && indoor) {
@@ -1811,6 +1837,21 @@ function mendSong(k, wrong = false) {
     ],
   );
 }
+// Odd things. See secrets.js, if you must.
+function oddOffers() {
+  const list = [],
+    m = mossNear(player),
+    near = (o, word, up, act) => list.push({ d: Math.hypot(o.x - player.x, o.z - player.z) - 3, word, x: o.x, y: o.y + up, z: o.z, act });
+  if (starNear(player)) near(star, 'Catch the star', 1.6, () => catchStar(player));
+  if (bottleNear(player))
+    near(bottle, 'A bottle, with a letter in it', 0.8, () => {
+      const l = readBottle(player);
+      ask(`"${l.text}"`, [{ label: 'Put it back in the bottle', text: `Letter ${l.n} of 12`, act: () => {} }]);
+    });
+  if (m?.kind === 'rock') near(m, 'Lift the odd rock', 1.1, () => find(player, m));
+  if (m?.kind === 'ring') near(m, 'Put a stone in the gap', 0.9, () => fillGap(player, m));
+  return list;
+}
 // Blossom Isle: a gate to open, or water to ride.
 function flowOffer() {
   const u = gateNear(player);
@@ -1886,6 +1927,26 @@ function speech() {
 function offer() {
   // Swimming off the edge of the chart, with something in his belly that keeps him going.
   if (indoor) return player.mode === 'ground' ? roomOffer() : null;
+  if (!mine && buoyNear(player))
+    return {
+      word: 'Knock on the buoy',
+      x: BUOY.x,
+      y: 2,
+      z: BUOY.z,
+      act: () => {
+        const first = !player.secrets.includes('home:buoy');
+        if (first) {
+          player.secrets.push('home:buoy');
+          add(player.pack, 'stew', 1);
+          ui.got('stew', player);
+        }
+        say(
+          first ? 'You swam all this way. There is nothing here. The buoy feels bad about it, and gives you some soup.' : 'Nobody is in.',
+          5200,
+        );
+        sound.play('clink');
+      },
+    };
   if (!mine && player.mode === 'swim' && player.buoyant === 0 && Math.max(Math.abs(player.x), Math.abs(player.z)) > HALF - 7)
     return { word: 'Swim on to another island', x: player.x, y: 1.6, z: player.z, act: () => charts('Swimming to', 'Swim to where?') };
   if (player.mode === 'dive') {
@@ -2022,6 +2083,7 @@ function offer() {
   if (plot >= 0) list.push(bedOffer(plot));
   if (COLD) list.push(...wildOffers());
   if (HERE) list.push(...villageOffers());
+  list.push(...oddOffers());
   const bird = beggar(player);
   if (bird)
     list.push({
@@ -2122,6 +2184,13 @@ const LOUD = new Set([
   'goldheart',
   'gone',
   'mounted',
+  'flowerhops',
+  'gapstone',
+  'starfalls',
+  'stargone',
+  'starcaught',
+  'gullmob',
+  'gullsdone',
   'gateopen',
   'poolfull',
   'allbloom',
@@ -2198,6 +2267,13 @@ const SAY = {
   triallanded: 'You landed too soon. Touch the stone to try again.',
   triallate: 'Out of time! Touch the stone to try again.',
   gaveup: 'Another time, then.',
+  flowerhops: 'It was here a moment ago...',
+  gapstone: 'There is a gap in the ring, about as big as a stone.',
+  starfalls: 'Something bright is falling out of the sky!',
+  stargone: 'The light has gone out. Perhaps another night.',
+  starcaught: 'You caught a star! It is warm, and it hums.',
+  gullmob: 'The seagulls have had ENOUGH of you!',
+  gullsdone: 'They have made their point.',
   gateopen: 'Here it comes!',
   poolfull: 'The pool is full, and the trees wake up. Look for its gates.',
   allbloom: 'Every pool is full. The whole hill is in flower!',
@@ -2583,6 +2659,7 @@ function update(dt) {
       step(player, input, 1 / 60);
       if (!busy()) stepTrial(player, 1 / 60);
       if (WET && !busy()) stepFlow(1 / 60, player);
+      if (!busy()) stepSecrets(1 / 60, player, hours.night);
       if (!busy()) stepVillage(1 / 60, player);
       if (DEEP && !busy()) stepHush(1 / 60, player);
       hooves(1 / 60);
@@ -2637,6 +2714,23 @@ function update(dt) {
     if (e === 'lionmoved') {
       say(HUSHED[Math.min(HUSHED.length, rumble.catches) - 1], 2400);
       sound.play('stone');
+      continue;
+    }
+    if (e.startsWith('moss:')) {
+      const n = +e.slice(5);
+      sound.play('mossling');
+      due = Math.min(due, 0.5);
+      say(
+        n === 1
+          ? 'Somebody small jumps out, dances, and gives you something! There may be more of them.'
+          : {
+              6: 'That is six. They have left you a bigger present.',
+              12: 'That is twelve. One of them wants to live with you! Put it in your hut.',
+              24: 'That is ALL of them. They give you their greatest treasure...',
+            }[n] || `You found another one! That makes ${n}.`,
+        3600,
+      );
+      quiet = 4;
       continue;
     }
     if (WATCHED[e]) say(WATCHED[e], 2600);
@@ -2961,6 +3055,7 @@ function draw(dt) {
     gates?.(dt, time, player);
     below_?.(dt, time, player);
     tracks();
+    hidden.update(dt, time, player);
     waters?.(dt, time, player);
     village?.update(dt, time, player, hero.root.position, U.uNight.value);
     plants(time, player);
@@ -3134,6 +3229,7 @@ function lamps() {
   put(FIRE.x, height(FIRE.x, FIRE.z) + 0.6, FIRE.z, 9);
   for (const o of reef?.lights || []) put(...o);
   for (const o of village?.lamps || []) put(...o);
+  for (const o of hidden.lamps) put(...o);
   for (const t of TRIALS) put(t.x, height(t.x, t.z) + 1.2, t.z, 4);
   for (const s of SITES)
     if (finished(player, s.key) && s.key !== 'lift')
@@ -3242,6 +3338,10 @@ window.__isles = {
   },
   player,
   music,
+  moss,
+  star,
+  bottle,
+  mob,
   pad,
   rumble,
   people,

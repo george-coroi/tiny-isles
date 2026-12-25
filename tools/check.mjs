@@ -61,6 +61,8 @@ import * as MINE from '../src/mine.js';
 import * as V from '../src/village.js';
 import * as D from '../src/hush.js';
 import * as MU from '../src/music.js';
+import * as X from '../src/secrets.js';
+import { gulls } from '../src/critters.js';
 import { makePad, nextThing } from '../src/pad.js';
 import { existsSync } from 'node:fs';
 import { backUp, backups, thin, SPARES } from '../src/save.js';
@@ -802,6 +804,8 @@ const tests = {
       gain('moonflower', true);
       gain('stash', true); // comes with the hut
       gain('fountain', true); // in the chest behind the waterfall
+      gain('mosspot', true); // secrets
+      gain('goldacorn', true);
       gain('coral', have.has('raft'));
       gain('wheel', have.has('raft'));
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
@@ -3046,6 +3050,108 @@ const tests = {
     assert.equal(nextThing(box(0, 0), [box(0, 0), box(20, 0), box(20, 40), box(60, 0)], 1, 0), 1);
     assert.equal(nextThing(box(0, 0), [box(0, 0), box(20, 0)], -1, 0), null);
     return made.length + ' tunes in two and a half hours';
+  },
+  'the secrets can all be found'() {
+    const p = spot(0, 0);
+    Object.assign(p, { days: 3, time: 0.2, rain: 0, events: [], cries: [], secrets: [], stamina: 100 });
+    X.resetSecrets(p);
+    assert.equal(X.moss.length, 4, 'only ' + X.moss.map((m) => m.kind));
+    assert.equal(X.ALL_MOSS.length, 24);
+    const tick = (secs, night = 0) => {
+        for (let t = 0; t < secs; t += DT) X.stepSecrets(DT, p, night, r);
+      },
+      stand = (x, z) => Object.assign(p, { x, z, y: W.height(x, z), mode: 'ground' }),
+      r = W.rng(3),
+      by = Object.fromEntries(X.moss.map((m) => [m.kind, m]));
+    // Each can be walked to, or swum to, from the camp side of it.
+    stand(by.rock.x + 0.8, by.rock.z);
+    assert(X.mossNear(p) === by.rock && X.find(p, by.rock) && !X.find(p, by.rock));
+    for (const h of by.flower.hops) {
+      assert(by.flower.hops[by.flower.at] === h && !X.has(p, by.flower.id));
+      stand(h.x + 0.5, h.z);
+      tick(0.05);
+    }
+    assert(X.has(p, by.flower.id), 'the flower never stopped');
+    stand(by.ring.x + 1, by.ring.z);
+    p.pack = makePack();
+    assert(X.mossNear(p) === by.ring && !X.fillGap(p, by.ring), 'filled it with nothing');
+    add(p.pack, 'stone', 2);
+    assert(X.fillGap(p, by.ring) && count(p.pack, 'stone') === 1);
+    assert(W.waterAt(by.lily.x, by.lily.z) - W.height(by.lily.x, by.lily.z) > 1.1);
+    Object.assign(p, { x: by.lily.x + 0.3, z: by.lily.z, mode: 'swim' });
+    tick(0.05);
+    assert.equal(X.mossCount(p), 4);
+    // The presents, even with a full bag.
+    p.secrets = X.ALL_MOSS.filter((k) => k !== by.rock.id);
+    p.pack = makePack()
+      .fill(null)
+      .map(() => ({ kind: 'axe', n: 1, wear: 5 }));
+    loose.length = 0;
+    X.find(p, by.rock);
+    assert(
+      loose.some((o) => o.kind === 'goldacorn'),
+      'the last present was lost',
+    );
+    loose.length = 0;
+    // One letter a day, and it is on the beach.
+    p.pack = makePack();
+    p.secrets = [];
+    assert(X.bottle.out && W.height(X.bottle.x, X.bottle.z) < 0.5);
+    stand(X.bottle.x + 0.5, X.bottle.z);
+    assert(X.bottleNear(p) && X.readBottle(p).n === 1);
+    tick(1);
+    assert(!X.bottle.out);
+    p.days = 4;
+    tick(1);
+    assert(X.bottle.out && X.readBottle(p).text === X.LETTERS[1]);
+    // A star: one a night, only at night, close enough to run to.
+    stand(...(HOME ? [15, 24] : [by.ring.x, by.ring.z]));
+    tick(40, 0);
+    assert(!X.star.on);
+    tick(200, 1);
+    assert(
+      p.events.includes('starfalls') &&
+        p.events.includes('starlands') &&
+        p.events.includes('stargone') &&
+        p.events.filter((e) => e === 'starfalls').length === 1,
+    );
+    p.days = 5;
+    p.events.length = 0;
+    for (let k = 0; k < 60 * 200 && !p.events.includes('starlands'); k++) X.stepSecrets(DT, p, 1, r);
+    const far = Math.hypot(X.star.x - p.x, X.star.z - p.z);
+    assert(far < 36 && far / 4.6 < X.STAYS * 0.5);
+    stand(X.star.x + 1, X.star.z);
+    assert(X.starNear(p));
+    X.catchStar(p);
+    assert(!X.star.on && p.extra === 20);
+    // The gulls put up with four, and it never kills him.
+    p.health = 60;
+    p.max = 60;
+    for (let n = 0; n < X.PATIENCE; n++) {
+      p.clock = 100 + n * 4;
+      assert(X.mob.left <= 0, 'too touchy');
+      p.cries = [{ x: 0, z: 0, kind: 'gull' }];
+      X.stepSecrets(DT, p, 0, r);
+      p.cries = [];
+    }
+    assert(X.mob.left > 0 && p.events.includes('gullmob'));
+    p.health = 24;
+    for (let k = 0; k < 60 * 14; k++) {
+      p.clock += DT;
+      X.stepSecrets(DT, p, 0, r);
+    }
+    assert(X.mob.left <= 0 && p.health > 0 && p.events.includes('gullsdone') && gulls.every((g) => g.state === 'up'));
+    // The old code, and saving.
+    const keys = ['ArrowUp', 'KeyW', 'KeyS', 'ArrowDown', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'];
+    assert(keys.map((k) => X.typed(k)).join() === 'false,false,false,false,false,false,false,true' && !X.typed('KeyD'));
+    p.secrets = ['home:rock', 'pine:lily'];
+    Object.assign(p, { x: W.SPAWN.x - 2, z: W.SPAWN.z - 2 });
+    p.y = W.height(p.x, p.z);
+    const q = spot(0, 0);
+    assert(unpack(saveText(p), q));
+    assert.deepEqual([q.secrets, q.letters, q.lastBottle], [p.secrets, 2, 4]);
+    assert(unpack(JSON.stringify({ v: 1, secrets: [5, '<b>', 'home:rock', 'home:rock'] }), q) && q.secrets.length === 1);
+    p.events.length = p.gains.length = 0;
   },
   'the ground knows what it is made of'() {
     const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z),

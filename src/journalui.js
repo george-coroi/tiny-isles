@@ -5,6 +5,7 @@ import { plan, DONE } from './sites.js';
 import { REEF_LIFE } from './reeflook.js';
 import { COLD } from './isles.js';
 import { ALL_TRIALS, timeText } from './trials.js';
+import { mossCount, ALL_MOSS } from './secrets.js';
 import { summary } from './wild.js';
 
 // How the living part of Pine Isle is getting on, in words.
@@ -143,6 +144,16 @@ export function buildJournal(pictures) {
             );
           }),
         ),
+        ...(mossCount(p)
+          ? [
+              make(
+                'section',
+                {},
+                make('h3', { textContent: `Somebody small: ${mossCount(p)} of ${ALL_MOSS.length}` }),
+                make('p', { textContent: 'They hide where something looks a little odd. Nobody knows what they want.' }),
+              ),
+            ]
+          : []),
         group('Things', n(THINGS), THINGS.length, ...some(THINGS, () => 'Keep exploring.')),
         ...(p.bags.length
           ? [

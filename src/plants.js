@@ -38,6 +38,18 @@ import {
 } from './world.js';
 import { trees, fruit, solidAt } from './trees.js';
 import { RUNS } from './flume.js';
+import { moss } from './secrets.js';
+// Small things that would be lost in long grass.
+const odd = moss.flatMap((m) =>
+    m.kind === 'ring'
+      ? [[m.x, m.z, 1.7]]
+      : m.kind === 'rock'
+        ? [[m.x, m.z, 0.9]]
+        : m.kind === 'flower'
+          ? m.hops.map((h) => [h.x, h.z, 0.6])
+          : [],
+  ),
+  byOdd = (x, z, d = 0) => odd.some((o) => Math.hypot(o[0] - x, o[1] - z) < o[2] + d);
 import { cardMaterial, frondMaterial, woodMaterial, ROW, col } from './look.js';
 import { ART, sheet, DOTS, TIERS } from './sprites.js';
 
@@ -611,6 +623,7 @@ export function buildPlants(scene) {
       RUNS.some((u) => u.pts.some((q, i) => i % 2 === 0 && Math.abs(q.x - x) < 0.6 + d && Math.abs(q.z - z) < 0.6 + d)),
     busy = (x, z, d) =>
       onWater(x, z, d) ||
+      byOdd(x, z, d) ||
       Math.hypot(x - DEN.x, z - DEN.z) < 4.5 ||
       (inTown(x, z) && (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 9.5 || onHouse(x, z))) ||
       SITES.some((s) => s.key !== 'gate' && Math.hypot(s.x - x, s.z - z) < 3.6) ||
@@ -665,6 +678,7 @@ export function buildPlants(scene) {
             onHouse(x, z) ||
             trodden(x, z) > 0.35 + r() * 0.5 ||
             onWater(x, z, 0.35) ||
+            byOdd(x, z) ||
             PLINTHS.some((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5) ||
             boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)
           )
