@@ -88,6 +88,11 @@ import { buildTaiga } from './taigalook.js';
 import { buildTrials } from './trialook.js';
 import { buildVillage } from './villageshow.js';
 import { buildHush } from './hushlook.js';
+import { buildFlow } from './flowlook.js';
+import { makeMusic } from './music.js';
+import { makePad, nextThing, NAMES } from './pad.js';
+import { WET } from './flume.js';
+import { resetFlow, stepFlow, gateNear, openGate, hopIn, lacks } from './flow.js';
 import { DEEP, LINES, lanternNear, hushNear, lightUp, meetHush, stepHush, LANTERNS, HUSH, deep } from './hush.js';
 import {
   HERE,
@@ -153,7 +158,7 @@ import {
 import { buildSites } from './sitelook.js';
 import { buildItems } from './itemlook.js';
 import { buildPackUi, buildBar } from './packui.js';
-import { store, restore, forget, unpack, pack as saveText, KEY, SPARE } from './save.js';
+import { store, restore, forget, unpack, pack as saveText, KEY, SPARE, backUp, backups } from './save.js';
 import { makeCam, steer, swing, heading, follow, indoors } from './camera.js';
 
 // Some browsers refuse storage altogether: then the game simply is not saved.
@@ -257,6 +262,8 @@ const cabin = buildRoom(items.model),
   likes = readSettings(localStorageOr());
 sun.castShadow = likes.shadows;
 sound.levels(likes.volume, likes.nature);
+const music = makeMusic();
+music.volume((likes.music * likes.volume) / 100);
 player.gentle = likes.gentle;
 lookThrough(player);
 for (const k of ['hall', 'shack', 'forge']) if (stageOf(player, k) >= DONE && !player.perks.includes(k)) player.perks.push(k); // rewards added since he finished them
@@ -265,8 +272,10 @@ const drizzle = buildRain(scene, bits),
   taiga = buildTaiga(scene),
   gates = buildTrials(scene, bits),
   village = buildVillage(scene, bits),
+  waters = buildFlow(scene, bits),
   below_ = buildHush(scene, bits);
 resetVillage(player);
+resetFlow(player);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
 const RANGE = 220,
@@ -377,6 +386,13 @@ addEventListener('keydown', (e) => {
     else ui.turnTo('journal');
     return;
   }
+  if (e.code === 'KeyT' && !e.repeat) {
+    e.preventDefault();
+    if (!ui.open) bag(true, null, 'map');
+    else if (ui.page === 'map') bag(false);
+    else ui.turnTo('map');
+    return;
+  }
   if ((e.code === 'KeyR' && !e.repeat) || (e.code === 'Escape' && !e.repeat)) {
     e.preventDefault();
     if (carry) {
@@ -484,12 +500,65 @@ for (const k of ['pointerup', 'pointercancel'])
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const down = (...k) => (k.some((c) => keys.has(c)) ? 1 : 0);
 
+// ---- A controller, if there is one. It presses the same keys. ----
+const typed = (code, on) => dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }));
+const windowNow = () => (bench.open ? $('craft') : $('pack')),
+  things = () => [...windowNow().querySelectorAll('button, input')].filter((e) => !e.disabled && e.offsetParent);
+const pad = makePad({
+  key: typed,
+  use(on) {
+    mouse.down = on;
+    if (on) pressed.add('Use');
+  },
+  off: () => pressed.add('Off'),
+  turn: (x, y) => steer(cam, (-x * likes.turn) / 100, (y * likes.turn) / 100),
+  hold: (by) => choose((player.hand + by + HOT) % HOT),
+  ahead: () => swing(cam, 0, player.face + Math.PI),
+  windowOpen: () => busy(),
+  inWindow(what, x, y) {
+    const all = things(),
+      at = document.activeElement,
+      e = all.includes(at) ? at : null;
+    if (what === 'move') {
+      if (!e) return all[0]?.focus();
+      if (e.type === 'range' && x) {
+        e.value = +e.value + x * +e.step;
+        e.dispatchEvent(new Event('input'));
+        return;
+      }
+      const i = nextThing(
+        e.getBoundingClientRect(),
+        all.map((q) => q.getBoundingClientRect()),
+        x,
+        y,
+      );
+      if (i !== null) {
+        all[i].focus();
+        all[i].scrollIntoView({ block: 'nearest' });
+      }
+    } else if (what === 'press' || what === 'send') {
+      if (!e) return;
+      if (e.bag)
+        e.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', shiftKey: what === 'send', bubbles: true, cancelable: true }));
+      else if (what === 'press') e.click();
+    } else if (what === 'scroll') windowNow().scrollTop += x;
+    else if (what === 'tab') {
+      if (ui.open) ui.turnBy(x);
+    } else if (bench.open) shutBench();
+    else bag(false);
+  },
+});
+addEventListener('keydown', (e) => e.isTrusted && pad.forget());
+addEventListener('pointerdown', () => pad.forget());
 function readInput() {
   const f = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'),
     s = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
+  const [px, py] = pad.move,
+    pushed = Math.hypot(px, py),
+    way = pushed ? heading(cam, -py, px) : heading(cam, f, s);
   const input = {
-    ...heading(cam, f, s),
-    run: down('ShiftLeft', 'ShiftRight') > 0,
+    ...(pushed ? { x: way.x * pushed, z: way.z * pushed } : way),
+    run: down('ShiftLeft', 'ShiftRight') > 0 || (pushed > 0 && pad.run),
     jumpHeld: down('Space') > 0,
     jump: pressed.has('Space'),
     drop: pressed.has('KeyC'),
@@ -538,7 +607,7 @@ function hud(dt) {
       [, fy] = place(view.x, view.y, view.z);
     if (Math.abs(spot[0] - hx) < 30 + f.word.length * 4.5 && spot[1] > hy - 6 && spot[1] < fy + 6) spot[1] = hy - 16;
   }
-  ui.tag(f ? f.word : '', ...spot, f?.key);
+  ui.tag(f ? f.word : '', ...spot, pad.used ? NAMES[f?.key || 'F'] : f?.key);
   if (!taught && !f && !under()) {
     const b = rocks.find((b) => b.on && b.fall <= 0 && Math.hypot(b.x - player.x, b.z - player.z) < 2.6 && Math.abs(b.y - player.y) < 2);
     if (b) ui.tag('Hit it', ...place(b.x, b.y + 1.9, b.z), 'Click');
@@ -601,6 +670,7 @@ const ui = buildPackUi(pictures, {
   },
   toFile,
   fromFile,
+  goBack,
   settings: settingsList(),
   quit:
     location.protocol === 'isles:'
@@ -676,12 +746,16 @@ function settingsList() {
       keepSettings(localStorageOr(), likes);
       after?.(v);
     },
-    loud = () => sound.levels(likes.volume, likes.nature),
+    loud = () => {
+      sound.levels(likes.volume, likes.nature);
+      music.volume((likes.music * likes.volume) / 100);
+    },
     pct = (v) => v + '%';
   return [
     { title: 'Sound' },
     { label: 'Everything', min: 0, max: 100, step: 5, get: () => likes.volume, set: set('volume', loud), show: pct },
     { label: 'Sea, wind and animals', min: 0, max: 100, step: 5, get: () => likes.nature, set: set('nature', loud), show: pct },
+    { label: 'Music', min: 0, max: 100, step: 5, get: () => likes.music, set: set('music', loud), show: pct },
     { label: 'Mute (M)', get: () => !sound.on, set: () => sound.toggle() },
     { title: 'Controls' },
     {
@@ -757,6 +831,47 @@ function toFile() {
   a.download = 'tiny-isles-save.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+// Back to one of the spare copies. What he has now is put aside.
+function goBack() {
+  const list = backups(localStorageOr()),
+    today = new Date().toDateString();
+  bag(false);
+  if (!list.length) return say('There are no spare copies yet. One is made every ten minutes.', 2600);
+  const about = (text) => {
+    try {
+      const s = JSON.parse(text);
+      return `${ISLES[s.isle]?.name || 'Home Isle'}, day ${(s.days || 0) + 1}, ${Math.round((s.max || 60) / 20)} hearts`;
+    } catch {
+      return '';
+    }
+  };
+  ask(
+    'Go back to which copy? What you have now is put aside, not deleted.',
+    list.map((o) => {
+      const d = new Date(o.at),
+        clock_ = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      return {
+        label:
+          d.toDateString() === today
+            ? `Today, ${clock_}`
+            : `${d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${clock_}`,
+        text: about(o.text),
+        act: () => {
+          const box = localStorageOr(),
+            now = saveText(player);
+          try {
+            box.setItem(SPARE, now);
+            box.setItem(KEY, o.text);
+            wiped = true;
+            location.reload();
+          } catch {
+            say('This browser will not let me save.', 3000);
+          }
+        },
+      };
+    }),
+  );
 }
 function fromFile() {
   const f = document.createElement('input');
@@ -967,6 +1082,7 @@ function teach(dt) {
       sound.play('got');
     }
   }
+  if (performance.now() < bannered) return;
   if (tip) {
     tipFor += 0.25;
     if (tipFor < (tip.id === 'move' ? 9 : 5)) return;
@@ -995,7 +1111,7 @@ function teach(dt) {
   if (tip) {
     player.tips.push(tip.id);
     tipFor = 0;
-    $('tip').textContent = tip.text;
+    $('tip').textContent = (pad.used && tip.pad) || tip.text;
     $('tip').style.opacity = 1;
   }
 }
@@ -1095,7 +1211,14 @@ const restPic = (() => {
 
 // ---- Sailing ----
 let left = false;
+let bannered = 0; // when the big words in the middle will have gone
 function banner(text, ms = 2600) {
+  bannered = performance.now() + ms + 900;
+  $('tip').style.opacity = 0;
+  if (tip) {
+    player.tips.splice(player.tips.indexOf(tip.id), 1); // it was not read: say it again afterwards
+    tip = null;
+  }
   const b = $('banner');
   b.textContent = text;
   b.style.opacity = 1;
@@ -1139,7 +1262,13 @@ function charts(how, title) {
       }))
       .concat(
         how === 'Sailing to' && player.boat === 1
-          ? [{ label: 'Make the raft stronger', text: 'A copper hull, for Fire Isle.', act: () => openBench('raft') }]
+          ? [
+              {
+                label: 'Make the raft stronger',
+                text: 'A copper hull, to reach Fire, Pine and Blossom Isle.',
+                act: () => openBench('raft'),
+              },
+            ]
           : [],
       ),
   );
@@ -1682,13 +1811,35 @@ function mendSong(k, wrong = false) {
     ],
   );
 }
+// Blossom Isle: a gate to open, or water to ride.
+function flowOffer() {
+  const u = gateNear(player);
+  if (!u || (u.open && u.front < 1)) return null;
+  const q = u.pts[0],
+    short = lacks(player, u);
+  return {
+    word: u.open
+      ? 'Ride the water'
+      : short.length
+        ? `Broken: needs ${Object.entries(u.mend)
+            .map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()}`)
+            .join(' and ')}`
+        : u.mend
+          ? 'Mend it, and open the gate'
+          : 'Open the gate',
+    x: q.x,
+    y: q.y + 2.2,
+    z: q.z,
+    act: () => (u.open ? hopIn(player, u) : openGate(player, u)),
+  };
+}
 // Castle Isle: the stone lion, and the people to talk to.
 function villageOffers() {
   const list = [],
     who = personNear(player);
   if (who)
     list.push({
-      d: Math.hypot(who.x - player.x, who.z - player.z) - 0.6,
+      d: Math.hypot(who.x - player.x, who.z - player.z) - 5, // somebody who might answer comes before anything lying about
       word: `Talk to ${who.name === 'Gran' ? '' : 'the '}${who.name === 'Gran' ? 'Gran' : who.name.toLowerCase()}`,
       x: who.x,
       y: who.y + 2.1,
@@ -1703,7 +1854,7 @@ function villageOffers() {
     (friend(player) && !rumble.stone && ['Ride Rumble', () => mountUp(player, rumble)]);
   if (does && lionNear(player))
     list.push({
-      d: Math.hypot(rumble.x - player.x, rumble.z - player.z) - 1.2,
+      d: Math.hypot(rumble.x - player.x, rumble.z - player.z) - 4,
       word: does[0],
       x: rumble.x,
       y: rumble.y + 3,
@@ -1758,6 +1909,8 @@ function offer() {
     return n ? { word: ITEMS[n.thing.kind].name, x: n.thing.x, y: n.thing.y + 0.75, z: n.thing.z } : null;
   }
   if (player.mode !== 'ground') return null;
+  const flood = WET && flowOffer();
+  if (flood) return flood;
   const stone = !mine && trialNear(player);
   if (stone) return stoneOffer(stone);
   if (player.trial) return null;
@@ -1969,6 +2122,11 @@ const LOUD = new Set([
   'goldheart',
   'gone',
   'mounted',
+  'gateopen',
+  'poolfull',
+  'allbloom',
+  'flumebroken',
+  'hopin',
   'lionlook',
   'lionwake',
   'lionplay',
@@ -1978,6 +2136,7 @@ const LOUD = new Set([
   'granhome',
   'marketcomes',
   'needmount',
+  'needdive',
   'trialfell',
   'triallanded',
   'triallate',
@@ -2033,11 +2192,17 @@ const SAY = {
   fed: 'It likes that. Give it some more another time.',
   befriended: 'It trusts you now! Hold lichen to lead it, or put the lichen away and ride it.',
   mounted: 'Shift to gallop, Space to jump, F to get off.',
+  needdive: 'You do not know how to dive yet. Rebuild the fishing shack on Ring Isle first.',
   needmount: 'You need to be riding a reindeer. Feed one lichen, twice, until it trusts you.',
   trialfell: 'You came off! Touch the stone to try again.',
   triallanded: 'You landed too soon. Touch the stone to try again.',
   triallate: 'Out of time! Touch the stone to try again.',
   gaveup: 'Another time, then.',
+  gateopen: 'Here it comes!',
+  poolfull: 'The pool is full, and the trees wake up. Look for its gates.',
+  allbloom: 'Every pool is full. The whole hill is in flower!',
+  flumebroken: 'Part of it has fallen down. It needs 4 wood and 2 fibre.',
+  hopin: 'Lean left and right. Space jumps out.',
   lionlook: 'Its nose is rubbed smooth, as if somebody stroked it every day. It seems to be waiting for you to turn round.',
   lionwake: 'Caught you! The stone cracks a grin.',
   lionplay: 'He wants to play. Catch him if you can!',
@@ -2058,12 +2223,18 @@ function bag(on, chest = null, page = 'bag') {
 }
 let quiet = 0;
 function keep() {
-  if (!wiped && !left) ui.saved(store(localStorageOr(), player));
+  if (wiped || left) return;
+  ui.saved(store(localStorageOr(), player));
+  if ((copied -= 1) < 0) {
+    copied = 7; // about once a minute: backUp itself keeps them ten minutes apart
+    backUp(localStorageOr(), saveText(player));
+  }
 }
 addEventListener('pagehide', keep);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) keep();
 });
+let copied = 0;
 let hush = 0;
 function say(text, ms = 1600) {
   const n = $('note');
@@ -2305,6 +2476,16 @@ let before = { x: player.x, y: player.y, z: player.z },
   queued = null,
   lag = 0;
 function update(dt) {
+  pad.step(
+    [...(navigator.getGamepads?.() || [])].find((g) => g?.connected && g.buttons.length > 9),
+    dt,
+  );
+  music.step(dt, {
+    deep: !!mine,
+    night: hours.night > 0.5,
+    heard: sound.on && navigator.userActivation?.hasBeenActive !== false && !document.hidden,
+    hush: !!player.trial,
+  });
   time += dt;
   spare += dt;
   const input = readInput();
@@ -2401,6 +2582,7 @@ function update(dt) {
       if (player.trial?.ready > 0) input.x = input.z = input.jump = 0; // on your marks
       step(player, input, 1 / 60);
       if (!busy()) stepTrial(player, 1 / 60);
+      if (WET && !busy()) stepFlow(1 / 60, player);
       if (!busy()) stepVillage(1 / 60, player);
       if (DEEP && !busy()) stepHush(1 / 60, player);
       hooves(1 / 60);
@@ -2437,6 +2619,21 @@ function update(dt) {
       note(player, e.slice(4));
       continue;
     }
+    if (e === 'allbloom') {
+      banner('In full flower', 3600);
+      growHearts(player);
+    }
+    if (/^(gateopen|poolfull|allbloom)$/.test(e)) due = Math.min(due, 0.5);
+    if (e === 'poolfull' || e === 'allbloom')
+      for (let k = 0; k < 60; k++)
+        bits.add(player.x + (Math.random() - 0.5) * 18, player.y + 2 + Math.random() * 5, player.z + (Math.random() - 0.5) * 18, {
+          hues: ['#ffd0dc', '#ffffff', '#f8a6b4'],
+          out: 0.8,
+          up: -0.4,
+          pull: 0.1,
+          life: 5,
+          size: 3.4,
+        });
     if (e === 'lionmoved') {
       say(HUSHED[Math.min(HUSHED.length, rumble.catches) - 1], 2400);
       sound.play('stone');
@@ -2764,6 +2961,7 @@ function draw(dt) {
     gates?.(dt, time, player);
     below_?.(dt, time, player);
     tracks();
+    waters?.(dt, time, player);
     village?.update(dt, time, player, hero.root.position, U.uNight.value);
     plants(time, player);
     life(time, dt, player, dark, hero.root.position);
@@ -3031,6 +3229,7 @@ requestAnimationFrame((t) => {
 });
 if (returned === 'back' && HOME) say('Welcome back');
 if (!HOME || Object.keys(player.others).length) banner(ISLES[ID].name);
+if (returned === 'spare') say('Your last save was damaged, so this is your newest spare copy.', 5000);
 if (returned === 'broken') say('I could not read your last save, so this is a fresh start.');
 // Handle for tests: tick(n) runs n frames by hand at exactly 60 a second.
 window.__isles = {
@@ -3042,6 +3241,8 @@ window.__isles = {
     return effects;
   },
   player,
+  music,
+  pad,
   rumble,
   people,
   words,

@@ -55,8 +55,8 @@ function gate(kind) {
   const s = new Shape(),
     W = col('#ffffff'),
     n = 22,
-    air = kind === 'glide',
-    r = air ? 2.1 : WIDE[kind] * 0.66,
+    air = kind === 'glide' || kind === 'dive',
+    r = kind === 'dive' ? 1.7 : air ? 2.1 : kind === 'run' ? 1.45 : WIDE[kind] * 0.66,
     arc = Array.from({ length: n + 1 }, (_, i) => {
       const a = air ? (i / n) * TAU : (i / n) * Math.PI;
       return [Math.cos(a) * r, Math.sin(a) * r * (air ? 1 : 1.35), 0];
@@ -118,7 +118,7 @@ export function buildTrials(scene, bits) {
       const from = t.gates[n - 1] || t,
         to = t.gates[n + 1] || g;
       m.visible = true;
-      m.position.set(g.x, t.kind === 'glide' ? g.y : height(g.x, g.z) - 0.05, g.z);
+      m.position.set(g.x, t.kind === 'glide' || t.kind === 'dive' ? g.y : t.kind === 'swim' ? g.y - 0.1 : height(g.x, g.z) - 0.05, g.z);
       m.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       m.scale.setScalar(i ? 0.82 : 1 + Math.sin(time * 4) * 0.025);
     });

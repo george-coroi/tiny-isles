@@ -5,6 +5,7 @@ import {
   CHESTS,
   HOUSES,
   inTown,
+  POOLS,
   DEN,
   hillDist,
   TERRACES,
@@ -31,10 +32,15 @@ import {
   ICE,
   tundra,
 } from './world.js';
+import { RUNS } from './flume.js';
 // kind, x, z, y, s: size, r: trunk radius, h: trunk height, lean: which way the top leans (angle), bend: how far it leans
 export const trees = [];
 export const fruit = []; // { kind, x, z, y }
-const r = rng({ home: 11, castle: 21, ring: 31, fire: 41, pine: 51 }[ID]);
+// Room for the pools and the flumes.
+const onFlume = (x, z, room) =>
+  POOLS.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + 1 + room * 0.7) ||
+  RUNS.some((u) => u.pts.some((q, i) => i % 3 === 0 && Math.hypot(q.x - x, q.z - z) < 0.9 + room * 0.62));
+const r = rng({ home: 11, castle: 21, ring: 31, fire: 41, pine: 51, blossom: 61 }[ID]);
 const weight = (x, z, k) => splat[(Math.round((z + HALF) * RES) * GN + Math.round((x + HALF) * RES)) * 4 + k] / 255;
 
 // Trunk radius, trunk height [least, most], and how much room the crown wants.
@@ -73,6 +79,7 @@ export function open(x, z, room = 1) {
         return e > -3 && e < 1.2;
       })) ||
     inTown(x, z) ||
+    onFlume(x, z, room) ||
     Math.hypot(DEN.x - 0.5 - x, DEN.z - z) < 4.5 + room * 0.5 ||
     HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 5 + room * 0.5) ||
     (ID === 'ring' && Math.hypot(x, z) < 11)
@@ -114,7 +121,7 @@ function add(kind, x, z, s = 0.85 + r() * 0.4) {
 }
 
 if (HOME) add('gold', MOUNTAIN.x, MOUNTAIN.z, 1.7); // the landmark on the summit
-const MOST = { home: 330, castle: 260, ring: 170, fire: 190, pine: 250 }[ID];
+const MOST = { home: 330, castle: 260, ring: 170, fire: 190, pine: 250, blossom: 330 }[ID];
 for (let n = 0; n < 7000 && trees.length < MOST; n++) {
   const x = (r() - 0.5) * 128,
     z = (r() - 0.5) * 128;
@@ -134,6 +141,7 @@ for (let n = 0; n < 7000 && trees.length < MOST; n++) {
   // A tall crown hides the ground about 1.3 times its height behind it: keep the paths in view.
   if (TALL.has(kind) && pathDist(x - 4.2, z - 4.2) < 2.4) kind = r() < 0.5 ? 'banana' : 'fern';
   if (LAVA && kind === 'gold') kind = 'fern';
+  if (ID === 'blossom') kind = sand ? 'palm' : r() < 0.66 ? 'broad' : r() < 0.85 ? 'gold' : 'fern';
   if (COLD) {
     // Tall pines, then small bent ones where the forest gives up, then open ground.
     const t = tundra(x, z);

@@ -1,8 +1,27 @@
 // Fishing: face some water and cast, wait for the float to go under, pull. Pure rules, no graphics.
 import { height, waterAt, POND, SEA } from './world.js';
-import { ITEMS, add, gain, wearOut, room } from './items.js';
+import { ID } from './isles.js';
+import { ITEMS, add, gain, wearOut, room, hours } from './items.js';
 
 export const BITE = 0.95; // seconds you have to pull
+// Each island has fish of its own. night and rain: only then. Shares are weighed against each other.
+export const LOCAL = {
+  home: [['squid', 0.5, 'night']],
+  castle: [
+    ['snapper', 0.6],
+    ['lanternfish', 0.6, 'night'],
+  ],
+  ring: [
+    ['flyingfish', 0.6],
+    ['ray', 0.9, 'rain'],
+  ],
+  fire: [
+    ['emberperch', 0.7],
+    ['grouper', 0.6, 'night'],
+  ],
+  pine: [['char', 1.6]],
+  blossom: [['petalfish', 0.7]],
+};
 const TABLE = {
     sea: [
       ['bream', 0.62],
@@ -12,9 +31,12 @@ const TABLE = {
       ['carp', 0.6],
       ['catfish', 0.34],
       ['goldcarp', 0.06],
+      ['eel', 0.5, 'night'],
     ],
   },
   hyp = Math.hypot;
+export const biting = (lake, night, rain) =>
+  [...TABLE[lake ? 'lake' : 'sea'], ...(lake ? [] : LOCAL[ID] || [])].filter(([, , when]) => !when || (when === 'night' ? night : rain));
 const deep = (x, z) => waterAt(x, z) - height(x, z) > 0.28;
 // The nearest good water in front, or null.
 export function waterAhead(p) {
@@ -60,8 +82,8 @@ export function pull(p, r = Math.random) {
     p.events.push(f.state === 'nibble' ? 'early' : 'reel');
     return;
   }
-  let roll = r();
-  const table = TABLE[f.y > SEA + 0.5 ? 'lake' : 'sea'];
+  const table = biting(f.y > SEA + 0.5, hours.night > 0.5, p.rain > 0.5);
+  let roll = r() * table.reduce((s, q) => s + q[1], 0);
   let kind = table[0][0];
   for (const [k, share] of table) {
     if (roll < share) {

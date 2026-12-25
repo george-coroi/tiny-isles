@@ -1303,7 +1303,7 @@ function animals(scene, r) {
 }
 
 export function buildLife(scene) {
-  const r = rng({ home: 29, castle: 39, ring: 49, fire: 59, pine: 69 }[ISLE]);
+  const r = rng({ home: 29, castle: 39, ring: 49, fire: 59, pine: 69, blossom: 79 }[ISLE]);
   const { at, raft } = camp(r),
     { bow } = beach(r);
   reef(r);

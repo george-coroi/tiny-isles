@@ -53,6 +53,16 @@ export const ITEMS = {
   parrotfish: { name: 'Parrotfish', text: 'Brighter than the parrots. Nicer cooked.', food: 10, fish: true },
   carp: { name: 'Lake carp', text: 'Slow, round and a little grumpy. Nicer cooked.', food: 10, fish: true },
   catfish: { name: 'Catfish', text: 'All whiskers. Nicer cooked.', food: 10, fish: true },
+  squid: { name: 'Squid', text: 'It comes up at night, and it is not pleased. Nicer cooked.', food: 10, fish: true },
+  eel: { name: 'Moon eel', text: 'It glows a little, as if it had swallowed the moon. Nicer cooked.', food: 10, fish: true },
+  snapper: { name: 'Red snapper', text: 'As red as the roofs. Nicer cooked.', food: 10, fish: true },
+  lanternfish: { name: 'Lantern fish', text: 'It brought its own light. Nicer cooked.', food: 10, fish: true },
+  flyingfish: { name: 'Flying fish', text: 'It nearly got away over your head. Nicer cooked.', food: 10, fish: true },
+  ray: { name: 'Little ray', text: 'Flat, spotted and surprised. It likes the rain. Nicer cooked.', food: 10, fish: true },
+  emberperch: { name: 'Ember perch', text: 'Still warm. Nicer cooked, or cooked more.', food: 10, fish: true },
+  grouper: { name: 'Black grouper', text: 'It looks as if you owe it money. Nicer cooked.', food: 10, fish: true },
+  char: { name: 'Snow char', text: 'Cold hands, cold fish. Nicer cooked.', food: 10, fish: true },
+  petalfish: { name: 'Petal bream', text: 'Pink all through. Nicer cooked, if you have the heart.', food: 10, fish: true },
   goldcarp: { name: 'Golden carp', text: 'Hardly anybody has ever seen one of these.', food: 15, fish: true },
   grilled: { name: 'Grilled fish', text: 'Crisp on the outside, and it smells wonderful.', food: 60 },
   shell: { name: 'Shell', text: 'You can hear the sea in it. Or your own ear.' },
@@ -296,6 +306,33 @@ export function take(pack, slot, n = 1) {
   if (!o.n) pack[slot] = null;
   return { kind: o.kind, n: k, wear: o.wear };
 }
+// Tidies slots from..to: piles of the same thing join up, then tools, lights and charms, things to place, food, and materials, each by name.
+const SHELF_ = (k) => {
+  const i = ITEMS[k];
+  return i.tool ? 0 : i.light ? 1 : i.charm ? 2 : i.place ? 3 : i.food ? (i.fish ? 5 : 4) : 6;
+};
+export function tidyUp(pack, from = 0, to = pack.length) {
+  const all = pack.slice(from, to).filter(Boolean),
+    out = [];
+  for (const o of all) {
+    const most = stackOf(o.kind);
+    let n = o.n;
+    if (most > 1)
+      for (const q of out)
+        if (q.kind === o.kind && q.n < most && n) {
+          const k = Math.min(n, most - q.n);
+          q.n += k;
+          n -= k;
+        }
+    if (n) out.push({ ...o, n });
+  }
+  out.sort(
+    (a, b) =>
+      SHELF_(a.kind) - SHELF_(b.kind) ||
+      (ITEMS[a.kind].name < ITEMS[b.kind].name ? -1 : ITEMS[a.kind].name > ITEMS[b.kind].name ? 1 : b.n - a.n),
+  );
+  for (let i = from; i < to; i++) pack[i] = out[i - from] || null;
+}
 // Takes n of a kind from wherever they are, last slots first. All or nothing.
 export function spend(pack, kind, n) {
   if (count(pack, kind) < n) return false;
@@ -490,6 +527,12 @@ export const finds = [],
     if (ID === 'pine') {
       near('metal', MOUNTAIN.x, MOUNTAIN.z, 8, 22, 5);
       near('crystal', MOUNTAIN.x, MOUNTAIN.z, 0, 13, 4, (x, z) => height(x, z) > 8);
+    }
+    if (ID === 'blossom') {
+      near('yam', 0, 0, 20, 56, 8, inn(9));
+      near('clay', 0, 0, 10, 50, 6, inn(9));
+      near('metal', 0, 0, 20, 56, 4, inn(8));
+      near('shell', 0, 0, 0, 64, 6, (x, z) => inland(x, z) < 8);
     }
     if (ID === 'fire') {
       near('obsidian', MOUNTAIN.x, MOUNTAIN.z, 10, 40, 16, (x, z) => height(x, z) > 5);

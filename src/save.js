@@ -88,6 +88,7 @@ export function pack(p, now = Date.now()) {
     perks: p.perks,
     best: p.best || {},
     tale: p.tale || 0,
+    flow: p.flow || 0,
     gifts: p.gifts || {},
     heard: p.heard || 0,
     asked: p.asked || 0,
@@ -169,7 +170,7 @@ export function unpack(text, p, now = Date.now()) {
   p.guide = Math.round(num(s.guide, 0, TASKS.length, TASKS.length));
   p.tips = Array.isArray(s.tips)
     ? TIPS.map((t) => t.id).filter((k) => s.tips.includes(k))
-    : TIPS.map((t) => t.id).filter((k) => k !== 'journal' && k !== 'dive'); // a save from before the guide knows its way about
+    : TIPS.map((t) => t.id).filter((k) => k !== 'journal' && k !== 'dive' && k !== 'map'); // a save from before the guide knows its way about
   p.bags = [];
   for (const b of list(s.bags).slice(0, MOST_BAGS))
     if (Array.isArray(b) && typeof b[0] === 'string' && Object.hasOwn(ISLES, b[0]) && plain(b[4])) {
@@ -196,6 +197,7 @@ export function unpack(text, p, now = Date.now()) {
   p.tale = Math.round(num(s.tale, 0, 15, 0)); // the stone lion's story
   p.heard = Math.round(num(s.heard, 0, 7, 0));
   p.asked = s.asked === 1 ? 1 : 0;
+  p.flow = Math.round(num(s.flow, 0, 255, 0)); // Blossom Isle's gates, one bit each
   p.gifts = {};
   if (plain(s.gifts)) for (const k of ['cook', 'builder']) if (Number.isInteger(s.gifts[k])) p.gifts[k] = s.gifts[k];
   p.sites = {};
@@ -321,6 +323,40 @@ export const store = (box, p) => {
     return false;
   }
 };
+// ---- Spare copies, made as he plays: the last three (ten minutes or more apart), and the last one of each of the three days before. ----
+export const SPARES = 'isles-backups',
+  APART = 600000;
+export function backups(box) {
+  try {
+    const l = JSON.parse(box.getItem(SPARES));
+    return Array.isArray(l) ? l.filter((o) => o && Number.isFinite(o.at) && typeof o.text === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+const dayOf = (at) => new Date(at).toDateString();
+export function thin(list) {
+  const out = list.slice(0, 3),
+    days = new Set(out.map((o) => dayOf(o.at)));
+  for (const o of list.slice(3))
+    if (!days.has(dayOf(o.at)) && out.length < 6) {
+      days.add(dayOf(o.at));
+      out.push(o);
+    }
+  return out;
+}
+export function backUp(box, text, now = Date.now()) {
+  const list = backups(box);
+  if (list[0] && (now - list[0].at < APART || list[0].text === text)) return false;
+  let next = thin([{ at: now, text }, ...list]);
+  // If there is no room for them all, fewer is better than none.
+  for (; next.length; next = next.slice(0, -1))
+    try {
+      box.setItem(SPARES, JSON.stringify(next));
+      return true;
+    } catch {}
+  return false;
+}
 export function restore(box, p) {
   let text = null;
   try {
@@ -333,6 +369,7 @@ export function restore(box, p) {
   try {
     box.setItem(SPARE, text);
   } catch {}
+  for (const o of backups(box)) if (unpack(o.text, p)) return 'spare';
   return 'broken'; // a save we cannot read is put aside, not thrown away
 }
 export function forget(box) {

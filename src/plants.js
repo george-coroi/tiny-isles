@@ -14,6 +14,7 @@ import {
   height,
   bare,
   VILLAGE,
+  POOLS,
   inTown,
   DEN,
   PLINTHS,
@@ -36,6 +37,7 @@ import {
   SKYLIGHT,
 } from './world.js';
 import { trees, fruit, solidAt } from './trees.js';
+import { RUNS } from './flume.js';
 import { cardMaterial, frondMaterial, woodMaterial, ROW, col } from './look.js';
 import { ART, sheet, DOTS, TIERS } from './sprites.js';
 
@@ -603,7 +605,12 @@ export function buildPlants(scene) {
       }
   };
   const BLOOM = ['red', 'pink', 'white', 'gold'],
+    // Nothing grows up through a flume, or in a pool.
+    onWater = (x, z, d) =>
+      POOLS.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + d) ||
+      RUNS.some((u) => u.pts.some((q, i) => i % 2 === 0 && Math.abs(q.x - x) < 0.6 + d && Math.abs(q.z - z) < 0.6 + d)),
     busy = (x, z, d) =>
+      onWater(x, z, d) ||
       Math.hypot(x - DEN.x, z - DEN.z) < 4.5 ||
       (inTown(x, z) && (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 9.5 || onHouse(x, z))) ||
       SITES.some((s) => s.key !== 'gate' && Math.hypot(s.x - x, s.z - z) < 3.6) ||
@@ -657,6 +664,7 @@ export function buildPlants(scene) {
             slope(x, z) > 1.1 ||
             onHouse(x, z) ||
             trodden(x, z) > 0.35 + r() * 0.5 ||
+            onWater(x, z, 0.35) ||
             PLINTHS.some((q) => Math.hypot(q[0] - x, q[1] - z) < 1.5) ||
             boulders.some((b) => Math.hypot(b.x - x, b.z - z) < b.r)
           )

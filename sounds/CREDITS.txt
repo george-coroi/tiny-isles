@@ -11,3 +11,20 @@ wave                 jasinski, Alki Beach            opengameart.org/content/bea
 falls                "nhfea sound"                   opengameart.org/content/nhfea-sound
 wind                 "Wind whoosh loop"              opengameart.org/content/wind-whoosh-loop
 rain                 "AMB Rain Loop 1"               opengameart.org/content/amb-rain-loop-1
+
+Music (sounds/music), all CC0 from opengameart.org, checked on 24 December 2026, loudness evened out:
+home1      Tropoix                         opengameart.org/content/tropoix
+home2      Feel good island                opengameart.org/content/feel-good-island
+castle1    Kingdom of a million elephants  opengameart.org/content/kingdom-of-a-million-elephants-under-a-white-parasol
+castle2    Rising moon                     opengameart.org/content/fantasy-rising-moon
+ring1      Summers                         opengameart.org/content/summers
+ring2      Seaside village                 opengameart.org/content/seaside-village
+fire1      Krakatoa                        opengameart.org/content/krakatoa
+fire2      Enchanted tiki                  opengameart.org/content/enchanted-tiki-86
+mine1      Crystal cave                    opengameart.org/content/crystal-cave-song18
+mine2      Deep humidity                   opengameart.org/content/deep-humidity
+night1     The field of dreams             opengameart.org/content/the-field-of-dreams
+night2     Happy lullaby                   opengameart.org/content/happy-lullaby-song17
+pine2      Lost in the meadows             opengameart.org/content/lost-in-the-meadows
+blossom2   Where was I?                    opengameart.org/content/where-was-i
+blossom1 (Petals) and pine1 (First snow) were written for this game.

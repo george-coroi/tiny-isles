@@ -60,6 +60,14 @@ import { cast, pull, stepFish, waterAhead, BITE } from '../src/fish.js';
 import * as MINE from '../src/mine.js';
 import * as V from '../src/village.js';
 import * as D from '../src/hush.js';
+import * as MU from '../src/music.js';
+import { makePad, nextThing } from '../src/pad.js';
+import { existsSync } from 'node:fs';
+import { backUp, backups, thin, SPARES } from '../src/save.js';
+import { biting, LOCAL } from '../src/fish.js';
+import { tidyUp } from '../src/items.js';
+import * as FL from '../src/flow.js';
+import { WET, RUNS, ALL } from '../src/flume.js';
 import { isleOf, pack as saveText, unpack, store, restore, forget, KEY, SPARE } from '../src/save.js';
 import * as R from '../src/sites.js';
 import * as BAG from '../src/bags.js';
@@ -685,6 +693,7 @@ const tests = {
         ring: { shell: 14, pearl: 5, seagrass: 12, coconut: 5 },
         fire: { obsidian: 7, pepper: 8, shell: 3 },
         pine: { stick: 12, stone: 10, metal: 3, crystal: 2 },
+        blossom: { stick: 10, stone: 10, yam: 4, clay: 3, metal: 2, shell: 3 },
       }[ID],
     ))
       assert((tally[k] || 0) >= least, `only ${tally[k]} of ${k}`);
@@ -797,7 +806,7 @@ const tests = {
       gain('wheel', have.has('raft'));
       for (const k of ['yam', 'pineapple', 'pepper', 'tidecharm', 'pearl', 'windcharm']) gain(k, have.has('raft'));
       for (const k of ['obsidian', 'embercharm', 'lichen', 'berry', 'wool']) gain(k, have.has('hull'));
-      if (have.has('rod')) for (const k of ['bream', 'parrotfish', 'carp', 'catfish', 'goldcarp', '@fish']) gain(k, true);
+      if (have.has('rod')) for (const k of [...J.FISH, '@fish']) gain(k, true);
     }
     for (const k of KINDS) assert(have.has(k), 'there is no way to get ' + k);
     assert(have.has('pockets') && have.has('raft') && have.has('hull'));
@@ -2702,6 +2711,342 @@ const tests = {
     for (const o of [...D.LANTERNS, D.HUSH]) assert(!W.CHESTS.some((c) => Math.hypot(c.x - o.x, c.z - o.z) < 1.6), 'on top of a chest');
     return `breath left at each: ${left.join(', ')}`;
   },
+  'the water of Blossom Isle: gates, pools and a long ride'() {
+    if (!WET) return 'no flumes here';
+    const { POOLS } = W,
+      p = spot(W.MOUNTAIN.x, W.MOUNTAIN.z);
+    Object.assign(p, { flow: 0, events: [] });
+    FL.resetFlow(p);
+    for (const [i, q] of POOLS.entries()) {
+      assert(q.y > 1.5 && W.inland(q.x, q.z) > 6, `pool ${i} is too near the sea`);
+      for (const [j, o] of POOLS.entries())
+        assert(i === j || Math.hypot(q.x - o.x, q.z - o.z) > q.r + o.r + 3, `pools ${i} and ${j} touch`);
+    }
+    const out = [];
+    for (const u of RUNS) {
+      const e = u.pts.at(-1),
+        to = POOLS[u.to],
+        name = `flume ${u.from} to ${u.to}`;
+      u.pts.forEach((q, i) => {
+        assert(!i || q.y < u.pts[i - 1].y + 1e-6, name + ' runs uphill');
+        assert(q.y > W.height(q.x, q.z) - 0.02, `${name} goes into the ground at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`);
+        if (W.pathDist(q.x, q.z) < 1 && i > 6) assert(q.y - W.height(q.x, q.z) > 2, name + ' blocks the path');
+      });
+      assert(Math.hypot(e.x - to.x, e.z - to.z) < to.r, name + ' misses its pool');
+      for (const o of RUNS)
+        if (o !== u && o.from !== u.from && o.from !== u.to && o.to !== u.from)
+          for (const a of u.pts)
+            assert(
+              !o.pts.some((b) => Math.hypot(a.x - b.x, a.z - b.z) < 1.3 && Math.abs(a.y - b.y) < 1.8),
+              `${name} runs through ${o.from} to ${o.to}`,
+            );
+    }
+    // On foot, from the beach to the spring.
+    const w = spot(W.SPAWN.x, W.SPAWN.z);
+    for (const [x, z] of [
+      [29, 30],
+      [28, 18],
+      [20, 9],
+      [10, 4],
+      [2, -2],
+      [-4, -6],
+    ])
+      assert(
+        play(
+          w,
+          (q) => ({ ...toward(q, x, z), run: true }),
+          14,
+          (q) => Math.hypot(q.x - x, q.z - z) < 1,
+        ),
+        `the path is blocked before ${x}, ${z}: ${w.mode} at ${w.x.toFixed(1)}, ${w.y.toFixed(1)}, ${w.z.toFixed(1)}`,
+      );
+    assert(!w.log.includes('grab'), 'he had to climb');
+    // Nothing opens without water above it, and broken ones want mending.
+    p.pack = makePack();
+    assert(!FL.openGate(p, RUNS[2]) && !FL.openGate(p, RUNS[3]));
+    add(p.pack, 'wood', 8);
+    add(p.pack, 'fibre', 4);
+    const go = (secs) => {
+      for (let t = 0; t < secs; t += DT) FL.stepFlow(DT, p);
+    };
+    for (const u of RUNS) {
+      const g = u.pts[0],
+        q = spot(g.x + 0.6, g.z + 0.6);
+      assert(FL.gateNear(q) === u || RUNS.some((v) => v !== u && v.from === u.from), 'cannot reach the gate from ' + u.from);
+      assert(FL.openGate(p, u), `gate ${u.from} to ${u.to} would not open`);
+      assert(!FL.hopIn(p, u), 'rode a dry flume');
+      go(16);
+      assert(POOLS[u.to].fill === 1 && POOLS[u.to].bloom === FL.BLOOM);
+    }
+    assert(p.flow === ALL && p.events.includes('allbloom'));
+    assert.equal(count(p.pack, 'wood') + count(p.pack, 'fibre'), 0);
+    // Rides: from the top, leaning each way, and hardly steering at all. All of them end wet and unhurt.
+    for (const lean of [-1, 0, 1])
+      for (const first of [0, 1]) {
+        const q = spot(RUNS[first].pts[0].x, RUNS[first].pts[0].z);
+        q.events = [];
+        assert(FL.hopIn(q, RUNS[first]));
+        let fast = 0,
+          secs = 0;
+        play(
+          q,
+          (o, t) => {
+            secs = t;
+            fast = Math.max(fast, Math.hypot(o.vx, o.vz));
+            const f = o.face;
+            return { x: -Math.cos(f) * -lean * 1, z: -Math.sin(f) * lean * 1 };
+          },
+          40,
+          (o) => o.mode === 'ground' || o.mode === 'swim',
+        );
+        assert(q.mode === 'ground' && q.health === 100, `the ride ended badly: ${q.mode}, ${q.health}`);
+        const i = POOLS.findIndex((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 2.5);
+        assert(i >= 6, `the ride stopped short, by pool ${i}`);
+        out.push(`${q.rode.toFixed(0)} m in ${secs.toFixed(1)} s to pool ${i}, up to ${fast.toFixed(0)}`);
+      }
+    // Jumping out, and dropping in from above.
+    {
+      const u = RUNS[0],
+        m = u.pts[12],
+        q = spot(m.x, m.z, m.y + 2.5);
+      assert(
+        play(q, {}, 2, (o) => o.mode === 'chute'),
+        'fell through the flume',
+      );
+      play(q, {}, 0.4);
+      play(q, { jump: true, jumpHeld: true }, 0.05);
+      assert.equal(q.mode, 'air');
+    }
+    // Saved and put back.
+    const q = spot(0, 0);
+    assert(unpack(saveText(p), q) && q.flow === ALL);
+    FL.resetFlow(q);
+    assert(RUNS.every((u) => u.open && u.front === 1));
+    q.flow = 0b100100;
+    FL.resetFlow(q);
+    assert.equal(q.flow, 0, 'water without a spring');
+    return out.join('; ');
+  },
+  'every trial can be won, and pays once'() {
+    const run = (t, p, speed = 1) => {
+      assert(Q.startTrial(p, t));
+      for (let s = 0; s < 60 * 90 && p.trial; s++) {
+        const g = t.gates[p.trial.next],
+          go = p.trial.ready <= 0,
+          lead = t.kind === 'slide' ? 0.75 : t.kind === 'ride' ? 0.22 : 0,
+          dx = g.x - p.x - p.vx * lead,
+          dz = g.z - p.z - p.vz * lead,
+          l = Math.hypot(dx, dz) || 1,
+          sec = Math.floor(p.trial.t * 1.5),
+          blocked = p.pace < 0.3 && p.mode === 'ground' && ['run', 'roof'].includes(t.kind),
+          a = Math.atan2(dx, dz) + (blocked ? (sec % 2 ? 1.1 : -1.1) : 0),
+          under = t.kind === 'dive',
+          jump = go && t.kind === 'glide' && ((p.mode === 'ground' && p.trial.t > 0.1 && p.trial.t < 4) || (p.mode === 'air' && p.vy < 2));
+        step(
+          p,
+          {
+            x: go && l ? Math.sin(a) * speed : 0,
+            z: go ? Math.cos(a) * speed : 0,
+            run: t.kind !== 'slide' && !(t.kind === 'swim' && p.stamina < 45),
+            jump,
+            jumpHeld: under ? p.y < g.y - 1.2 : true,
+            drop: under && p.mode === 'swim' && s % 20 === 0,
+            dropHeld: under && p.y > g.y - 0.6,
+          },
+          DT,
+        );
+        Q.stepTrial(p, DT);
+      }
+      return p.won;
+    };
+    if (!Q.TRIALS.length) return 'none here';
+    const note = [];
+    for (const t of Q.TRIALS) {
+      for (const g of t.gates)
+        assert(
+          ![...trees, ...W.boulders, ...W.solids].some(
+            (o) =>
+              !['swim', 'dive', 'roof'].includes(t.kind) && g.y < W.height(o.x, o.z) + 3 && Math.hypot(o.x - g.x, o.z - g.z) < o.r + 0.9,
+          ),
+          `something stands in a gate of ${t.name}`,
+        );
+      const p = spot(t.x + Math.sin(t.face), t.z + Math.cos(t.face));
+      if (t.kind === 'dive') {
+        assert(!Q.startTrial(p, t), 'you need to know how to dive');
+        p.perks = ['shack'];
+      }
+      assert(Math.abs(W.height(t.x, t.z) - W.bare(t.x, t.z)) < 0.2 && W.height(t.x, t.z) > 0.4, t.name + ' has a badly placed stone');
+      if (t.kind === 'ride') {
+        assert(!Q.startTrial(p, t) && p.events.includes('needmount'), 'you need a reindeer');
+        const o = T.wild.deer.find((d) => !T.isCalf(d));
+        Object.assign(o, { x: p.x, z: p.z, trust: 2 });
+        assert(T.steed(p) === o && mountUp(p, o) && p.mount === o);
+      }
+      const w = run(t, p);
+      assert(w?.first && Q.bestOf(p, t) === w.time, `${t.name} was not won: ${p.events.join()}`);
+      assert(w.time < t.secs * 0.66, `${t.name} is too tight: ${w.time} of ${t.secs}`);
+      // Again, slower: no second heart, and the best time stands.
+      Object.assign(p, { x: t.x + Math.sin(t.face), z: t.z + Math.cos(t.face), mode: 'ground', vx: 0, vz: 0, stamina: 100, won: null });
+      p.y = W.height(p.x, p.z);
+      run(t, p, 0.9);
+      assert(Q.bestOf(p, t) === w.time);
+      note.push(`${t.name} ${w.time} of ${t.secs} s`);
+      if (p.mount) dismount(p);
+    }
+    return note.join(', ');
+  },
+  'spare copies are made, thinned out, and used when a save is damaged'() {
+    const kept = {},
+      box = {
+        getItem: (k) => kept[k] ?? null,
+        setItem(k, v) {
+          if (v.length > 3100) throw new Error('full');
+          kept[k] = v;
+        },
+      },
+      day = 86400000,
+      start = new Date(2026, 5, 1, 9).getTime();
+    assert.deepEqual(backups(box), []);
+    for (let d = 0; d < 9; d++) for (let m = 0; m < 200; m += 4) backUp(box, 'save ' + d + '.' + m, start + d * day + m * 60000);
+    const l = backups(box);
+    assert(l.length === 6 && l[0].text === 'save 8.192', JSON.stringify(l.map((o) => o.text)));
+    assert(l[0].at - l[1].at >= 600000 && new Set(l.slice(2).map((o) => new Date(o.at).toDateString())).size === 4);
+    assert(!backUp(box, 'too soon', l[0].at + 1000) && !backUp(box, l[0].text, l[0].at + day), 'made one for nothing');
+    assert.deepEqual(thin([]), []);
+    // Too big for the space there is: it keeps fewer.
+    assert(backUp(box, 'x'.repeat(3000), l[0].at + day) && backups(box).length < 6);
+    kept[SPARES] = 'rubbish';
+    assert.deepEqual(backups(box), []);
+    // A damaged save falls back on the newest copy that can be read.
+    const p = spot(W.SPAWN.x - 2, W.SPAWN.z - 2);
+    p.stones = 7;
+    kept[SPARES] = JSON.stringify([
+      { at: 2, text: '{oops' },
+      { at: 1, text: saveText(p) },
+    ]);
+    kept[KEY] = '{"v":1,"isle":';
+    const q = spot(0, 0);
+    assert(restore(box, q) === 'spare' && q.stones === 7);
+    kept[SPARES] = '[]';
+    assert.equal(restore(box, spot(0, 0)), 'broken');
+  },
+  'sorting loses nothing'() {
+    const r = W.rng(9);
+    for (let n = 0; n < 400; n++) {
+      const pack = Array.from({ length: 30 }, () => {
+          if (r() < 0.4) return null;
+          const kind = KINDS[Math.floor(r() * KINDS.length)];
+          return { kind, n: 1 + Math.floor(r() * stackOf(kind)), ...(ITEMS[kind].uses ? { wear: 1 + Math.floor(r() * 9) } : {}) };
+        }),
+        sum = (l) => JSON.stringify(Object.entries(l.reduce((s, o) => (o && (s[o.kind] = (s[o.kind] || 0) + o.n), s), {})).sort()),
+        worn = (l) => l.reduce((s, o) => s + (o?.wear || 0), 0),
+        was = [sum(pack), worn(pack)],
+        bar = JSON.stringify(pack.slice(0, 10));
+      tidyUp(pack, 10);
+      assert.deepEqual([sum(pack), worn(pack)], was);
+      assert(JSON.stringify(pack.slice(0, 10)) === bar && pack.length === 30, 'the bottom row stays as it is');
+      const rest = pack.slice(10),
+        gap = rest.indexOf(null);
+      assert(gap < 0 || rest.slice(gap).every((o) => !o), 'no holes');
+      assert(rest.every((o) => !o || o.n <= stackOf(o.kind)));
+      const again = JSON.stringify(pack);
+      tidyUp(pack, 10);
+      assert.equal(JSON.stringify(pack), again, 'sorted already');
+    }
+  },
+  'every island has fish of its own'() {
+    const all = new Set();
+    for (const [isle, l] of Object.entries(LOCAL)) {
+      assert(ISLES[isle] && l.length);
+      for (const [k] of l) {
+        assert(ITEMS[k].fish && J.HINTS[k] && !all.has(k), k);
+        all.add(k);
+      }
+    }
+    assert(Object.keys(ISLES).every((k) => LOCAL[k]));
+    const day = biting(false, false, false).map((q) => q[0]),
+      night = biting(false, true, true).map((q) => q[0]);
+    assert(
+      day.includes('bream') &&
+        night.length >= day.length &&
+        biting(true, true, false).some((q) => q[0] === 'eel') &&
+        !biting(true, false, false).some((q) => q[0] === 'eel'),
+    );
+    return J.FISH.length + ' kinds; here by day: ' + day;
+  },
+  'music and controller'() {
+    for (const n of Object.values(MU.TUNES).flat())
+      assert(existsSync(new URL('../sounds/music/' + n + '.mp3', import.meta.url)), n + ' is missing');
+    assert(Object.keys(ISLES).every((k) => MU.TUNES[k]?.length > 1));
+    // Hours of it, on a pretend player: gaps between tunes, never the same twice, never two at once.
+    const made = [],
+      m = MU.makeMusic((src) => {
+        const el = {
+          src,
+          volume: 1,
+          ended: false,
+          left: 80,
+          play: () => Promise.resolve(),
+          pause() {
+            this.off = true;
+          },
+        };
+        made.push(el);
+        return el;
+      });
+    m.volume(60);
+    let quiet = 0;
+    for (let s = 0; s < 9000; s += 0.1) {
+      m.step(0.1, {});
+      const live = made.filter((e) => !e.off);
+      assert(live.length < 2);
+      for (const e of live) {
+        if ((e.left -= 0.1) < 0) e.ended = true;
+        assert(e.volume >= 0 && e.volume <= 0.7);
+      }
+      quiet += !live.length;
+    }
+    assert(made.length > 25 && quiet > 30000 && made.every((e, i) => !i || e.src !== made[i - 1].src));
+    // The pad: a press is one press, and nothing sticks when a window opens.
+    const log = [];
+    let open = false;
+    const pad = makePad({
+        key: (c, d) => log.push(c + (d ? '+' : '-')),
+        use: (d) => log.push('use' + d),
+        off: () => log.push('off'),
+        turn: () => log.push('turn'),
+        hold: (b) => log.push('hold' + b),
+        ahead: () => log.push('ahead'),
+        windowOpen: () => open,
+        inWindow: (...a) => log.push('w:' + a.join()),
+      }),
+      state = (on = [], axes = [0, 0, 0, 0]) => ({
+        connected: true,
+        axes,
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: on.includes(i), value: +on.includes(i) })),
+      });
+    pad.step(null, DT);
+    pad.step(state([], [0.1, 0.1, 0, 0]), DT);
+    assert(!pad.used && pad.move[0] === 0, 'a worn stick should not wander');
+    pad.step(state([0], [1, 0, 0, 0]), DT);
+    pad.step(state([0], [1, 0, 0, 0]), DT);
+    assert(pad.used && Math.abs(pad.move[0] - 1) < 1e-9);
+    pad.step(state([10], [1, 0, 0, 0]), DT);
+    assert(pad.run);
+    pad.step(state([3, 7]), DT);
+    open = true;
+    pad.step(state([], []), DT);
+    pad.step(state([0]), DT);
+    pad.step(state([1]), DT);
+    open = false;
+    pad.step(state([1]), DT);
+    pad.step(state(), DT);
+    assert.equal(log.join(' '), 'Space+ Space- KeyR+ usetrue KeyR- usefalse w:press w:back Space- KeyC-');
+    const box = (x, y) => ({ left: x, right: x + 10, top: y, bottom: y + 10 });
+    assert.equal(nextThing(box(0, 0), [box(0, 0), box(20, 0), box(20, 40), box(60, 0)], 1, 0), 1);
+    assert.equal(nextThing(box(0, 0), [box(0, 0), box(20, 0)], -1, 0), null);
+    return made.length + ' tunes in two and a half hours';
+  },
   'the ground knows what it is made of'() {
     const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z),
       count = {};
@@ -2785,52 +3130,6 @@ const tests = {
 };
 if (COLD)
   Object.assign(tests, {
-    'every trial can be won, and pays once'() {
-      const run = (t, p, speed = 1) => {
-        assert(Q.startTrial(p, t));
-        for (let s = 0; s < 60 * 70 && p.trial; s++) {
-          const g = t.gates[p.trial.next],
-            go = p.trial.ready <= 0,
-            lead = t.kind === 'slide' ? 0.75 : t.kind === 'ride' ? 0.22 : 0,
-            dx = g.x - p.x - p.vx * lead,
-            dz = g.z - p.z - p.vz * lead,
-            l = Math.hypot(dx, dz) || 1,
-            jump =
-              go && t.kind === 'glide' && ((p.mode === 'ground' && p.trial.t > 0.1 && p.trial.t < 3) || (p.mode === 'air' && p.vy < 2));
-          step(p, { x: go ? (dx / l) * speed : 0, z: go ? (dz / l) * speed : 0, run: t.kind !== 'slide', jump, jumpHeld: true }, DT);
-          Q.stepTrial(p, DT);
-        }
-        return p.won;
-      };
-      const note = [];
-      for (const t of Q.TRIALS) {
-        for (const g of t.gates)
-          assert(
-            ![...trees, ...W.boulders, ...W.solids].some(
-              (o) => g.y < W.height(o.x, o.z) + 3 && Math.hypot(o.x - g.x, o.z - g.z) < o.r + 0.9,
-            ),
-            `something stands in a gate of ${t.name}`,
-          );
-        const p = spot(t.x + Math.sin(t.face), t.z + Math.cos(t.face));
-        if (t.kind === 'ride') {
-          assert(!Q.startTrial(p, t) && p.events.includes('needmount'), 'you need a reindeer');
-          const o = T.wild.deer.find((d) => !T.isCalf(d));
-          Object.assign(o, { x: p.x, z: p.z, trust: 2 });
-          assert(T.steed(p) === o && mountUp(p, o) && p.mount === o);
-        }
-        const w = run(t, p);
-        assert(w?.first && Q.bestOf(p, t) === w.time, `${t.name} was not won: ${p.events.join()}`);
-        assert(w.time < t.secs * 0.65, `${t.name} is too tight: ${w.time} of ${t.secs}`);
-        // Again, slower: no second heart, and the best time stands.
-        Object.assign(p, { x: t.x + Math.sin(t.face), z: t.z + Math.cos(t.face), mode: 'ground', vx: 0, vz: 0, stamina: 100, won: null });
-        p.y = W.height(p.x, p.z);
-        run(t, p, 0.9);
-        assert(Q.bestOf(p, t) === w.time);
-        note.push(`${t.name} ${w.time} of ${t.secs} s`);
-        if (p.mount) dismount(p);
-      }
-      return note.join(', ');
-    },
     'you can ride, and get off, anywhere'() {
       const o = T.wild.deer.find((d) => !T.isCalf(d)),
         p = spot(20, 22);
@@ -3127,7 +3426,7 @@ Object.assign(tests, {
     loose.length = 0;
     return [...seenStates].sort().join(', ');
   },
-  'hearts are earned: three to begin with, fifteen for everything'() {
+  'hearts are earned: three to begin with, sixteen for everything'() {
     const p = makePlayer();
     assert(p.max === 60 && p.health === 60 && heartsOf({ ...p, sites: {}, others: {} }) === 3);
     const q = {

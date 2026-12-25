@@ -30,7 +30,7 @@ Your browser or Windows may warn you about the file. That is because the game is
 
 It needs 64-bit Windows. Your game saves itself on your own computer. Installing a newer version keeps your save, and so does removing the game.
 
-## Five islands
+## Six islands
 
 <p align="center">
   <img src="docs/isles.png" alt="Home Isle's beach hut and campfire, Castle Isle's red roofs in the jungle, Ring Isle's stones in a lagoon, and Fire Isle's lava crater" width="100%">
@@ -43,6 +43,7 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Ring Isle** | Thin strips of sand round a bright lagoon, with a coral reef below |
 | **Fire Isle** | Black sand, obsidian and a crater full of lava |
 | **Pine Isle** | Snow, pines, a frozen lake, and a reindeer herd that never stays put |
+| **Blossom Isle** | Pink woods, a stepped hill, and dry flumes waiting for water |
 
 ## What you can do
 
@@ -51,7 +52,7 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Explore** | Climb any cliff, glide off the top, swim, and sail between islands |
 | **Gather and craft** | Trees, rocks, shells and ore become tools, charms, chests and furniture |
 | **Cook** | Ten dishes, some with effects: swim for ever, run faster, glow in the dark |
-| **Fish** | Five fish, and one of them is very rare |
+| **Fish** | Fifteen fish. Every island has its own, and some only bite at night or in the rain |
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
 
@@ -81,13 +82,21 @@ On Castle Isle a stone lion sits at the edge of an empty village. It is not wher
 
 Rumble is our own character, inspired by the shisa of Okinawa: the lion-dogs that guard its houses and villages.
 
+## Bring back the water
+
+<p align="center">
+  <img src="docs/blossom.png" alt="Sliding down a wooden flume of bright water between pink trees" width="100%">
+</p>
+
+The hill on Blossom Isle has gone dry. Open the gates one by one, and wherever the water arrives the trees come into flower. Then ride it all the way down.
+
 ## Ride a reindeer
 
 <p align="center">
   <img src="docs/ride.png" alt="Riding a reindeer through snowy pines, just after winning the reindeer race in 24.9 seconds" width="100%">
 </p>
 
-Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win all three on an island for a new heart, then go back and beat your times. There are three on Pine Isle so far.
+Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win all three on an island for a new heart, then go back and beat your times. There are three each on Home, Castle, Ring, Fire and Pine Isle.
 
 And on Home Isle, have a good look at the waterfall.
 

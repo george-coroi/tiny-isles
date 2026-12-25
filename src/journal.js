@@ -10,7 +10,7 @@ import { STATIONS, stationIn, upgradeNeed, levelOf } from './base.js';
 export { whereIs };
 
 export const WHERE = { hut: 'home', garden: 'home', gate: 'home', lift: 'home', hall: 'castle', shack: 'ring', forge: 'fire' };
-const ISLE = { home: 'Home Isle', castle: 'Castle Isle', ring: 'Ring Isle', fire: 'Fire Isle', pine: 'Pine Isle' };
+const ISLE = { home: 'Home Isle', castle: 'Castle Isle', ring: 'Ring Isle', fire: 'Fire Isle', pine: 'Pine Isle', blossom: 'Blossom Isle' };
 export const PLACES = {
   summit: { name: 'The summit', hint: 'The highest point of Home Isle.', isle: 'home', x: MOUNTAIN.x, z: MOUNTAIN.z, r: 6, high: true },
   lake: { name: 'The jungle lake', hint: 'Follow the water on Home Isle.', isle: 'home', x: POND.x, z: POND.z, r: 15 },
@@ -56,6 +56,14 @@ export const PLACES = {
     r: 13,
   },
   ice: { name: 'The frozen lake', hint: 'On Pine Isle. Mind your feet.', isle: 'pine', x: ICE.x, z: ICE.z, r: 8 },
+  spring: {
+    name: 'The warm spring',
+    hint: 'At the top of the steps on Blossom Isle.',
+    isle: 'blossom',
+    x: MOUNTAIN.x,
+    z: MOUNTAIN.z,
+    r: 6,
+  },
   peak: {
     name: 'The white peak',
     hint: 'The top of Pine Isle. Take something warm.',
@@ -72,6 +80,16 @@ export const HINTS = {
   carp: 'In the jungle lake.',
   catfish: 'In the jungle lake.',
   goldcarp: 'In the jungle lake, if you are very patient.',
+  squid: 'In the sea at Home Isle, at night.',
+  eel: 'In the jungle lake, at night.',
+  snapper: 'In the sea at Castle Isle.',
+  lanternfish: 'In the sea at Castle Isle, at night.',
+  flyingfish: 'In the sea at Ring Isle.',
+  ray: 'In the sea at Ring Isle, when it rains.',
+  emberperch: 'In the sea at Fire Isle.',
+  grouper: 'In the sea at Fire Isle, at night.',
+  char: 'In the sea at Pine Isle.',
+  petalfish: 'In the sea at Blossom Isle.',
 };
 export const FISH = KINDS.filter((k) => ITEMS[k].fish),
   DISHES = ['grilled', 'bakedyam', 'salad', 'skewer', 'soup', 'glowsoup', 'moonsoup', 'curry', 'stew', 'berrytea'],
@@ -149,15 +167,33 @@ export function goals(p) {
   if (p.boat === 1)
     add('Put a copper hull on the raft', `Then it can reach Fire Isle. ${lacking(p, { copperbar: 6, wood: 8, shell: 4 })}`, 'copperbar');
   if (p.boat > 1) ruin('forge');
-  if (seen('at:lichen')) {
-    const t = ALL_TRIALS.find((q) => !p.best?.[q.id]);
+  {
+    // One he can get to: Home first, then wherever the raft goes.
+    const far = { castle: 1, ring: 1, fire: 2, pine: 2 },
+      t =
+        p.guide > 4 &&
+        ALL_TRIALS.find(
+          (q) =>
+            !p.best?.[q.id] &&
+            p.boat >= (far[q.isle] || 0) &&
+            (q.isle !== 'pine' || seen('at:lichen')) &&
+            (q.kind !== 'dive' || p.perks?.includes('shack')),
+        );
     if (t)
       add(
         'Win a trial stone',
         `${ISLE[t.isle]}: ${t.name.toLowerCase()}. ${t.kind === 'ride' ? 'First, feed a reindeer until it lets you ride. ' : ''}Look for a tall carved stone.`,
-        'lichen',
+        t.isle === 'pine' ? 'lichen' : 'stone',
       );
   }
+  if (p.boat > 1 && !p.flow)
+    add('Sail to Blossom Isle', 'The hill there has gone dry. Climb to the spring at the top, and open a gate.', 'fibre');
+  else if (p.flow && p.flow !== 255)
+    add(
+      'Bring Blossom Isle into flower',
+      `Every pool needs its water back. ${[...p.flow.toString(2)].filter((k) => k === '1').length} of 8 gates are open. Two flumes need mending: 4 wood and 2 fibre each.`,
+      'fibre',
+    );
   if (p.boat > 1 && !seen('at:lichen'))
     add('Sail to Pine Isle', 'It is cold there. Take a torch, or berry tea. Look for the reindeer on the open ground.', 'lichen');
   else if (seen('at:lichen') && !seen('coat'))
@@ -192,7 +228,7 @@ export function goals(p) {
   const dish = DISHES.find((k) => !seen(k)),
     fish = FISH.find((k) => !seen(k)),
     place = Object.entries(PLACES).find(
-      ([k, q]) => !seen('at:' + k) && (q.isle === 'home' || p.boat > (['fire', 'pine'].includes(q.isle) ? 1 : 0)),
+      ([k, q]) => !seen('at:' + k) && (q.isle === 'home' || p.boat > (['fire', 'pine', 'blossom'].includes(q.isle) ? 1 : 0)),
     );
   if (dish) add('Try a new dish', 'Look at what a campfire can make. Food is how you heal.', dish);
   if (fish) add('Catch a new fish', HINTS[fish], 'rod');

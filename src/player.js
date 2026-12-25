@@ -1,5 +1,6 @@
 // How the castaway moves: walking, climbing, gliding, swimming, stamina and health. Pure rules, no graphics.
 import { HOME, LAVA } from './isles.js';
+import { catchRun, slide } from './flow.js';
 import {
   onIce,
   POND,
@@ -22,6 +23,8 @@ import {
   solids,
   inFalls,
   SITES,
+  POOLS,
+  poolAt,
 } from './world.js';
 import { mendSlowly, chilled } from './health.js';
 import { trees } from './trees.js';
@@ -824,7 +827,8 @@ export function step(p, input, dt) {
   if (input.jump) p.buffer = 0.15;
   if (p.mode !== 'dive') p.breath = Math.min(100, (p.breath ?? 100) + 60 * dt);
 
-  ({ ground: walk, climb, air: fly, glide: fly, swim, dive })[p.mode](p, w, input, dt);
+  if ((p.mode === 'air' || p.mode === 'glide') && catchRun(p)) input.jump = false;
+  ({ ground: walk, climb, air: fly, glide: fly, swim, dive, chute: slide })[p.mode](p, w, input, dt);
   if (p.mount && p.mode !== 'ground' && p.mode !== 'air') dismount(p); // it will not swim or climb
   const floor = surf(p.x, p.y, p.z);
   if (p.y < floor) p.y = floor;
@@ -832,13 +836,15 @@ export function step(p, input, dt) {
 
   // Facing and lean
   const goal =
-    p.mode === 'climb'
-      ? Math.atan2(p.wall[0], p.wall[1])
-      : p.mode === 'glide' && hyp(p.vx, p.vz) > 1
-        ? Math.atan2(p.vx, p.vz)
-        : w.len
-          ? Math.atan2(w.x, w.z)
-          : p.face;
+    p.mode === 'chute'
+      ? p.face
+      : p.mode === 'climb'
+        ? Math.atan2(p.wall[0], p.wall[1])
+        : p.mode === 'glide' && hyp(p.vx, p.vz) > 1
+          ? Math.atan2(p.vx, p.vz)
+          : w.len
+            ? Math.atan2(w.x, w.z)
+            : p.face;
   p.face += Math.atan2(Math.sin(goal - p.face), Math.cos(goal - p.face)) * ease(p.mount ? 6 : 14, dt);
   p.wallFace = Math.atan2(p.wall[0], p.wall[1]);
   const g = p.mode === 'ground' || p.mode === 'climb' ? grade(p.x, p.y, p.z, 0.45) : [0, 0],
@@ -887,7 +893,10 @@ export function step(p, input, dt) {
   for (const f of p.eaten) f.gone -= dt;
   if (p.eaten.length && p.eaten[0].gone <= 0) p.eaten.shift().gone = 0;
   p.chilly = chilled(p, fd < 3.8);
-  if (HOME && p.mode === 'ground' && p.y < SPA_TOP && hyp(p.x - SPA.x, p.z - SPA.z) < SPA.r + 0.3) {
+  if (
+    (HOME && p.mode === 'ground' && p.y < SPA_TOP && hyp(p.x - SPA.x, p.z - SPA.z) < SPA.r + 0.3) ||
+    (POOLS.length && p.mode === 'ground' && poolAt(p.x, p.z)?.fill >= 1 && p.y < poolAt(p.x, p.z).y - 0.3)
+  ) {
     // the warm pool in the secret room
     if (!p.soak) p.events.push('soak');
     p.soak = true;

@@ -1,14 +1,15 @@
 // Everything about how it looks: colours, light, ground, water, leaves, and the final pixel-art pass.
 // Steady-picture rule: every texture and dot pattern is tied to the world, never to the screen, and things sway by whole pixels.
 import * as THREE from 'three';
-import { SPAWN, ICE, GN, HALF, RES, at, hollow, caveCeil, splat, CAVE, POND, stream } from './world.js';
+import { MOUNTAIN, SPAWN, ICE, GN, HALF, RES, at, hollow, caveCeil, splat, CAVE, POND, stream } from './world.js';
 import { ID, LAVA, COLD, TINTS, LEAF_TINTS } from './isles.js';
+import { HILL } from './flume.js';
 
 THREE.ColorManagement.enabled = false; // before any colour is made: the hex codes here are exactly what reaches the screen
 export const col = (hex) => new THREE.Color(hex);
 
 // Ground and water, dark to light, six tones each. Shade leans teal and light leans yellow.
-const GROUND = {
+export const GROUND = {
   sand: ['#7f5c44', '#a87e55', '#c49b65', '#d5b179', '#e0c28d', '#ebd3a3'],
   grass: ['#174a3c', '#1f5a41', '#35793f', '#5b983e', '#86b043', '#b4c952'],
   jungle: ['#0f3531', '#164338', '#22603f', '#387a3f', '#578f3f', '#82a744'],
@@ -158,6 +159,7 @@ export const U = {
   uNight: { value: 0 },
   uWarm: { value: 0 },
   uLamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -99, 0, 0)) }, // uLamps: where light falls at night, and how far
+  uPools: { value: Array.from({ length: 9 }, () => new THREE.Vector4(0, 0, 0, 0)) }, // Blossom Isle: x, z, and how far round it the trees are in flower
   uCut: { value: 99 },
   uFx: { value: 1 }, // the extra light and shade, on or off
   uCave: { value: 0 },
@@ -173,7 +175,7 @@ export const U = {
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uFx, uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uFx, uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec4 uPools[9]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -434,6 +436,12 @@ const LEAF_CUT = 'vec4 art = texture2D(uArt, vArt); if (art.a < .5 || vTint.w < 
 const LEAF_COLOUR =
   'diffuseColor.rgb = texelFetch(uLeaves, ivec2(int(clamp(floor(art.r * 7. + vTint.z + .5), 0., 7.)), int((art.g > .5 ? vTint.y : vTint.x) + .5)), 0).rgb;';
 // Flat pictures that always face the camera. One quad, drawn once per plant part.
+// Blossom Isle: up on the hill the trees are only in bud until the water has come near them.
+const BUDS =
+  ID === 'blossom'
+    ? `if (abs(tint.x - ${ROW.broad}.) < .5 || abs(tint.x - ${ROW.gold}.) < .5) { float out_ = step(${HILL}., distance(spot.xz, vec2(${MOUNTAIN.x}., ${MOUNTAIN.z}.))), jag = (vn(spot.xz * .9 + spot.y) - .5) * 3.;
+        for (int i = 0; i < 9; i++) out_ = max(out_, step(distance(spot.xz, uPools[i].xy) + jag, uPools[i].z)); vTint.x = mix(${ROW.bud}., vTint.x, out_); }`
+    : '';
 export const cardMaterial = (art) => {
   const m = material(
     { side: THREE.DoubleSide },
@@ -448,7 +456,7 @@ export const cardMaterial = (art) => {
       transformed = spot + (uRight * shift.x + uUp * shift.y) * px * step(.5, uSize.x) + uRight * (position.x * size.x + floor(move + .5) * px * k) + uUp * ((position.y - size.z) * size.y) + cross(uRight, uUp) * lean.z;
       if (lean.y > .5) { vec3 b = brushed(spot, 1.25); float r = b.x * uRight.x + b.y * uRight.z;
         transformed += uRight * floor((r < 0. ? -1. : 1.) * b.z * 8. + .5) * px * position.y - uUp * floor(max(0., b.z) * 5. + .5) * px * position.y; }
-      /*part*/ vTint = vec4(tint.xyz, step(spot.y, uCut + .3)); vArt = mix(where.xy, where.zw, vec2(position.x + .5, 1. - position.y)); }`,
+      /*part*/ vTint = vec4(tint.xyz, step(spot.y, uCut + .3)); ${BUDS} vArt = mix(where.xy, where.zw, vec2(position.x + .5, 1. - position.y)); }`,
       after: '#if defined(USE_SHADOWMAP) || defined(DISTANCE)\nworldPosition = vec4(spot + vec3(0., .25, 0.), 1.);\n#endif',
       head: LEAF_HEAD,
       cut: LEAF_CUT,

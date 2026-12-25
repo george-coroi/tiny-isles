@@ -472,8 +472,8 @@ export function buildHero(scene) {
     goal = new Float32Array(LEN),
     one = new Float32Array(LEN),
     tmp3 = [0, 0, 0];
-  const weight = { ride: 0, ground: 1, air: 0, glide: 0, climb: 0, swim: 0 },
-    SPEED = { ride: 12, ground: 13, air: 11, glide: 8, climb: 10, swim: 7 };
+  const weight = { chute: 0, ride: 0, ground: 1, air: 0, glide: 0, climb: 0, swim: 0 },
+    SPEED = { chute: 12, ride: 12, ground: 13, air: 11, glide: 8, climb: 10, swim: 7 };
   let tip = 0;
   const slow = V(),
     last = V(),
@@ -730,7 +730,23 @@ export function buildHero(scene) {
     put(o, KNEE, 0.75, 0, 1);
     put(o, BASE, 0, 0, 0);
   }
-  const POSES = { ride: onBack, ground: onGround, air: inAir, glide: onSail, climb: onWall, swim: inWater };
+  // Sitting in the water, feet first, hands up, leaning into the bends.
+  function onSlide(o, t) {
+    const wob = Math.sin(t * 9) * 0.02;
+    put(o, HIP, 0, 0.17 + wob * 0.4, -0.1);
+    put(o, HIPR, -0.42, 0, bank * 0.3);
+    put(o, CHEST, 0.12, 0, 0);
+    put(o, HEAD, 0.16, gaze * 0.3, 0);
+    SIDE.forEach((side, i) => {
+      put(o, FOOT[i], side * 0.12, 0.2 + wob * side, 0.52);
+      o[TOE + i] = -0.35;
+      put(o, HAND[i], side * 0.3, 0.3 + wob * 2 * side, 0.12);
+    });
+    put(o, ELBOW, 1, -0.5, -0.4);
+    put(o, KNEE, 0.1, 1, 0.4);
+    put(o, BASE, 0, 0, 0);
+  }
+  const POSES = { chute: onSlide, ride: onBack, ground: onGround, air: inAir, glide: onSail, climb: onWall, swim: inWater };
 
   // Bend a two-part limb so its end reaches "to", with the joint pointing towards "pole".
   const dir = V(),

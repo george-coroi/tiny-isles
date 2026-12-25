@@ -1,8 +1,9 @@
 // The inventory: what is in his hands and bag, a chest's contents beside it, and things to make by hand. Also the pop-ups and the label over things in reach.
 // It works like Minecraft's: click to pick a pile up and put it down, right-click for half or one, shift-click to send it across.
-import { ITEMS, MORE, HOT, count, called, clickSlot, sendSlot, swap } from './items.js';
+import { ITEMS, MORE, HOT, count, called, clickSlot, sendSlot, swap, tidyUp } from './items.js';
 import { RECIPES, ready, has } from './craft.js';
 import { buildJournal } from './journalui.js';
+import { buildMap } from './mapui.js';
 
 const make = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -203,6 +204,7 @@ export function buildPackUi(pictures, act) {
       ...[
         ['Save to a file', act.toFile],
         ['Load from a file', act.fromFile],
+        ['Go back to an earlier save', act.goBack],
       ].map(([textContent, f]) => {
         const b = make('button', { type: 'button', textContent });
         b.addEventListener('click', () => f());
@@ -237,24 +239,45 @@ export function buildPackUi(pictures, act) {
     ['C', 'Let go of a cliff. Dive, when you know how. In your hut, turn furniture'],
     ['R', 'Inventory'],
     ['J', 'Journal: what to do next'],
+    ['T', 'Map'],
     ['Esc', 'Settings'],
     ['H', 'Show or hide the help'],
     ['M', 'Sound on or off'],
     ...(act.quit ? [['F11', 'Full screen']] : []),
   ];
+  const PAD = [
+    ['Left stick', 'Move. Press it to sprint'],
+    ['Right stick', 'Look round. Press it to look ahead'],
+    ['A', 'Jump, and again in the air to glide. In a window, choose'],
+    ['B', 'Let go of a cliff, or dive. In a window, close it'],
+    ['X', 'Pick up, open, talk. In a window, send across'],
+    ['Y', 'Inventory'],
+    ['Right trigger', 'Use what is in your hand'],
+    ['Left trigger', 'Use your other hand'],
+    ['Shoulder buttons', 'Change what you are holding. In a window, change page'],
+    ['Up, down', 'Journal, and swap hands'],
+    ['Left, right', 'Turn the view an eighth'],
+    ['View, menu', 'Map, and settings'],
+  ];
   const book = buildJournal(pictures),
+    map = buildMap(),
     panes = {
       journal: book.el,
+      map: map.el,
       settings: make('div', { className: 'pane' }, ...act.settings.map(line), make('h3', { textContent: 'Your game' }), files),
       controls: make(
         'div',
         { className: 'pane' },
+        make('h3', { textContent: 'Keyboard and mouse' }),
         make('dl', {}, ...KEYS.flatMap(([k, t]) => [make('dt', { textContent: k }), make('dd', { textContent: t })])),
+        make('h3', { textContent: 'Controller' }),
+        make('dl', {}, ...PAD.flatMap(([k, t]) => [make('dt', { textContent: k }), make('dd', { textContent: t })])),
       ),
     };
   const tabs = [
       ['bag', 'Inventory'],
       ['journal', 'Journal'],
+      ['map', 'Map'],
       ['settings', 'Settings'],
       ['controls', 'Controls'],
     ].map(([k, textContent]) => {
@@ -287,6 +310,7 @@ export function buildPackUi(pictures, act) {
     top = make('div', { className: 'top' }, who, makes),
     hold = make('div', { className: 'slots store' }, ...store),
     away = make('button', { type: 'button', textContent: 'Pack up the chest' }),
+    sort = make('button', { type: 'button', textContent: 'Sort', title: 'Tidies everything but the bottom row' }),
     rows = make('div', { className: 'slots' }, ...rest),
     barRow = make('div', { className: 'slots bar' }, ...hot),
     tellRow = make('p', { className: 'tell' }, name, text);
@@ -307,6 +331,11 @@ export function buildPackUi(pictures, act) {
         return b;
       }),
     );
+  sort.addEventListener('click', () => {
+    if (chest) tidyUp(chest.store);
+    tidyUp(player.pack, HOT);
+    done();
+  });
   away.addEventListener('click', () => {
     act.packUp(chest);
     act.close();
@@ -320,9 +349,10 @@ export function buildPackUi(pictures, act) {
     barRow,
     tellRow,
     panes.journal,
+    panes.map,
     panes.settings,
     panes.controls,
-    make('div', { className: 'row foot' }, note, extra, away, shut),
+    make('div', { className: 'row foot' }, note, extra, away, sort, shut),
   );
   shut.addEventListener('click', () => act.close());
   button.addEventListener('click', () => {
@@ -371,7 +401,7 @@ export function buildPackUi(pictures, act) {
     const mine = page === 'bag';
     title.textContent = chest
       ? act.nameOf(chest)
-      : { bag: 'Inventory', journal: 'Journal', settings: 'Settings', controls: 'Controls' }[page];
+      : { bag: 'Inventory', journal: 'Journal', map: 'Map', settings: 'Settings', controls: 'Controls' }[page];
     title.className = chest ? '' : 'quiet';
     tabRow.hidden = !!chest;
     for (const b of tabs) {
@@ -382,12 +412,14 @@ export function buildPackUi(pictures, act) {
     rows.hidden = barRow.hidden = tellRow.hidden = !mine;
     for (const f of redo) f();
     if (page === 'journal') book.draw(player);
+    if (page === 'map') map.draw(player);
     again.textContent = sure ? 'Yes, wipe everything' : 'Start again';
     again.classList.toggle('danger', sure);
     top.hidden = !!chest || !mine;
     hold.hidden = !chest;
     away.hidden = !chest || !act.canPack(chest);
     extra.hidden = !chest;
+    sort.hidden = !mine;
     if (chest) away.disabled = chest.store.some(Boolean);
     for (const b of [...hot, ...rest, off, ...store]) {
       const all = b.bag === bag || b === off || chest ? b.bag() : null;
@@ -442,6 +474,13 @@ export function buildPackUi(pictures, act) {
       page = k;
       sure = false;
       draw();
+    },
+    // For a controller: the next page along.
+    turnBy(by) {
+      if (chest) return;
+      const i = tabs.findIndex((b) => b.k === page);
+      this.turnTo(tabs[(i + by + tabs.length) % tabs.length].k);
+      tabs.find((b) => b.k === page).focus();
     },
     cursor,
     show(on, p, box_ = null, tab_ = 'bag') {

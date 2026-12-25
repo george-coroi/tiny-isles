@@ -55,15 +55,16 @@ export function stepGuide(p) {
 }
 // Never more than eight words. when: what the game sees round him.
 export const TIPS = [
-  { id: 'move', text: 'WASD to walk. Shift to run', when: (w) => w.age > 1 && w.moved < 2 },
-  { id: 'pick', text: 'F picks things up', when: (w) => w.found },
+  { id: 'move', text: 'WASD to walk. Shift to run', pad: 'Left stick walks. Press it to run', when: (w) => w.age > 1 && w.moved < 2 },
+  { id: 'pick', text: 'F picks things up', pad: 'X picks things up', when: (w) => w.found },
   { id: 'climb', text: 'Walk into a cliff to climb it', when: (w) => w.cliff },
   { id: 'tired', text: 'Tired? Stand still for a moment', when: (w) => w.tired },
-  { id: 'glide', text: 'Space, then Space again, to glide', when: (w) => w.ledge },
-  { id: 'turn', text: 'Q and E turn the view', when: (w) => w.age > 40 },
-  { id: 'torch', text: 'X puts a torch in your other hand', when: (w) => w.torch },
+  { id: 'glide', text: 'Space, then Space again, to glide', pad: 'A, then A again, to glide', when: (w) => w.ledge },
+  { id: 'turn', text: 'Q and E turn the view', pad: 'The right stick turns the view', when: (w) => w.age > 40 },
+  { id: 'torch', text: 'X puts a torch in your other hand', pad: 'Down puts a torch in your other hand', when: (w) => w.torch },
   { id: 'hurt', text: 'Eat to get your hearts back', when: (w) => w.weak && w.food },
-  { id: 'dive', text: 'C dives. Space comes back up', when: (w) => w.divable },
-  { id: 'journal', text: 'J shows what to do next', when: (w) => w.guided },
+  { id: 'dive', text: 'C dives. Space comes back up', pad: 'B dives. A comes back up', when: (w) => w.divable },
+  { id: 'journal', text: 'J shows what to do next', pad: 'Up shows what to do next', when: (w) => w.guided },
+  { id: 'map', text: 'T opens the map', pad: 'The view button opens the map', when: (w) => w.guided && w.age > 30 },
 ];
 export const nextTip = (p, w) => TIPS.find((t) => !p.tips.includes(t.id) && t.when(w)) || null;

@@ -355,6 +355,18 @@ export function makeKit(ctx, out, clips = {}) {
     hushline: () => note({ f: 196, dur: 1.4, gain: 0.07, attack: 0.1 }),
     hushmet: () => pluck([5, 4, 2, 1, 0], 0.4, 0.09),
     lionstep: () => shot('rubble', { gain: 0.3, rate: 0.6, low: 900, long: 0.3 }),
+    gateopen: () => {
+      shot('hit', { gain: 0.4, rate: 0.6, low: 1800 });
+      shot('water', { gain: 0.5, rate: 0.8, wait: 0.25 });
+      shot('splash', { gain: 0.4, rate: 0.8, wait: 0.35 });
+    },
+    flumebroken: () => play.full(),
+    poolfills: () => shot('splash', { gain: 0.5, rate: 0.75 }),
+    poolfull: () => pluck([0, 2, 4, 5], 0.16, 0.08),
+    allbloom: () => pluck([0, 1, 2, 4, 5, 4, 5], 0.2, 0.1),
+    hopin: () => shot('splash', { gain: 0.5, rate: 1.1 }),
+    skim: () => shot('splash', { gain: 0.6, rate: 1.2 }),
+    flungout: () => shot('splash', { gain: 0.6, rate: 0.9 }),
     lionlook: () => chime(FIVE[0], 0.1, 0.05, 0.9),
     lionwake: () => {
       shot('rubble', { gain: 0.6, rate: 0.8, low: 3000 });
