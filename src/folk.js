@@ -205,6 +205,100 @@ const cap =
         C.wood[0],
       );
 export const FOLK = {
+  kid: (o = {}) =>
+    body({
+      skin: 1,
+      robe: C.yel,
+      trim: C.org,
+      sash: C.teal,
+      legs: C.red,
+      small: 0.68,
+      tall: -2,
+      arm: [2, 0],
+      hairdo: (p, c, hy) => {
+        cap(C.hair)(p, c, hy);
+        for (const [x, y] of [
+          [-3, -8.6],
+          [0, -9.8],
+          [3.4, -8.8],
+        ])
+          p.on(
+            (q) =>
+              q.line(
+                [
+                  [c + x, hy - 5],
+                  [c + x * 1.5, hy + y],
+                ],
+                [3, 1],
+                C.hair,
+              ),
+            C.hair[0],
+          );
+      },
+      front: (p, c, hy, y0) => {
+        p.on((q) =>
+          q.line(
+            [
+              [c - 13, y0 - 8],
+              [c - 14, y0 - 17],
+            ],
+            1.2,
+            C.wood,
+          ),
+        );
+        for (let i = 0; i < 4; i++)
+          p.on(
+            (q) => q.ell(c - 14 + Math.cos(i * 1.57 + 0.4) * 3.4, y0 - 18 + Math.sin(i * 1.57 + 0.4) * 3.4, 2.4, 2, i % 2 ? C.red : C.wht),
+            INK,
+          );
+      },
+      ...o,
+    }),
+  musician: (o = {}) =>
+    body({
+      skin: 0,
+      robe: C.red,
+      trim: C.yel,
+      sash: C.navy,
+      legs: C.navy,
+      long: 3,
+      arm: [1, 1],
+      eyes: 0,
+      hairdo: (p, c, hy) => {
+        p.on((q) => q.ell(c + 1, hy - 8.4, 3.2, 2.8, C.hair), C.hair[0]);
+        cap(C.hair)(p, c, hy);
+      },
+      front: (p, c, hy, y0) => {
+        p.on(
+          (q) =>
+            q.line(
+              [
+                [c - 15, y0 - 5],
+                [c + 4, y0 + 8],
+              ],
+              2,
+              C.brown,
+            ),
+          C.brown[0],
+        )
+          .on((q) => q.ell(c + 6, y0 + 9, 5, 4.6, C.crm, 0, 0.05), C.brown[0])
+          .dots(C.brown[1], [c + 4, y0 + 7], [c + 7, y0 + 10], [c + 8, y0 + 7], [c + 5, y0 + 11]);
+        p.line(
+          [
+            [c - 13, y0 - 4],
+            [c + 7, y0 + 9.4],
+          ],
+          0.7,
+          C.wht,
+        );
+        for (const [x, y] of [
+          [c - 8, y0 + 1],
+          [c + 8.4, y0 + 8],
+        ])
+          p.on((q) => q.ell(x, y, 2, 2, SK[0]), SK[0][0]);
+      },
+      ...o,
+    }),
   gran: (o = {}) =>
     body({
       hair: C.grey,

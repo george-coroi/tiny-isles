@@ -15,6 +15,7 @@ import {
   bare,
   VILLAGE,
   inTown,
+  DEN,
   PLINTHS,
   onHouse,
   gradient,
@@ -602,6 +603,7 @@ export function buildPlants(scene) {
   };
   const BLOOM = ['red', 'pink', 'white', 'gold'],
     busy = (x, z, d) =>
+      Math.hypot(x - DEN.x, z - DEN.z) < 4.5 ||
       (inTown(x, z) && (Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 9.5 || onHouse(x, z))) ||
       SITES.some((s) => s.key !== 'gate' && Math.hypot(s.x - x, s.z - z) < 3.6) ||
       solidAt(x, z, d) ||
@@ -633,7 +635,13 @@ export function buildPlants(scene) {
         continue;
       if (slope(X, Z) > 1 || (Y < 8 && caveS(X, Z) < 0.4 && bare(X, Z) < 3.4 && Math.hypot(X - SKYLIGHT.x, Z - SKYLIGHT.z) > 2)) continue;
       const town = Math.hypot(X - VILLAGE.x, Z - VILLAGE.z);
-      if (town < VILLAGE.r + 1.5 || (town < 11.5 && r() < 0.6) || height(X, Z) - bare(X, Z) > 1.5) continue; // trodden ground, and roofs
+      if (
+        Math.hypot(X - DEN.x + 1, Z - DEN.z + 0.6) < 2.9 ||
+        town < VILLAGE.r + 1.5 ||
+        (town < 11.5 && r() < 0.6) ||
+        height(X, Z) - bare(X, Z) > 1.5
+      )
+        continue; // trodden ground, and roofs
       const row = wild ? 'wild' : 'grass';
       if (sand < 0.5)
         for (let k = 0; k < 7; k++) {

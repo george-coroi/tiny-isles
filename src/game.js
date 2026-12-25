@@ -87,6 +87,8 @@ import { buildReef, REEF_LIFE } from './reeflook.js';
 import { buildTaiga } from './taigalook.js';
 import { buildTrials } from './trialook.js';
 import { buildVillage } from './villageshow.js';
+import { buildHush } from './hushlook.js';
+import { DEEP, LINES, lanternNear, hushNear, lightUp, meetHush, stepHush, LANTERNS, HUSH, deep } from './hush.js';
 import {
   HERE,
   TALE,
@@ -103,6 +105,11 @@ import {
   talkTo,
   friend,
   HUSHED,
+  keepWatch,
+  heardAll,
+  songDone,
+  VERSES,
+  WATCHED,
 } from './village.js';
 import { trialNear, startTrial, stepTrial, stopTrial, bestOf, timeText, TRIALS } from './trials.js';
 import {
@@ -257,7 +264,8 @@ const drizzle = buildRain(scene, bits),
   reef = buildReef(scene, bits),
   taiga = buildTaiga(scene),
   gates = buildTrials(scene, bits),
-  village = buildVillage(scene);
+  village = buildVillage(scene),
+  below_ = buildHush(scene, bits);
 resetVillage(player);
 
 // ---- Camera: tilted view with no perspective, drawn small and enlarged so pixels stay crisp ----
@@ -1564,6 +1572,29 @@ function begin(t) {
   Object.assign(player, { x, z, y: height(x, z), vx: 0, vz: 0, vy: 0, face: a, mode: 'ground', stamina: 100, tired: false });
   if (player.mount) Object.assign(player.mount, { wind: 100, puffed: false });
 }
+// What the arrow at the edge of the screen points to in the story: the lion he chases, or the thief he follows.
+function trailOf() {
+  if (!HERE || under()) return null;
+  const o = player.tale === TALE.CHASE ? rumble : player.tale === TALE.WATCH ? person('kid') : null;
+  return o && { x: o.x, y: o.y + 1.4, z: o.z };
+}
+// The view comes round to her face, so that she can be seen from under the edge of the drop.
+function greetHush() {
+  meetHush(player);
+  if (!deep.scene) return;
+  swing(cam, 0, HUSH.face + 0.55);
+  cam.tilt += 0.16;
+  if (Math.hypot(player.x - HUSH.x, player.z - HUSH.z) < 3.4)
+    Object.assign(player, { vx: 0, vz: 0, vy: 0, face: Math.atan2(HUSH.x - player.x, HUSH.z - player.z) });
+}
+let lastTrack = 0;
+function tracks() {
+  const k = HERE && player.tale === TALE.WATCH && person('kid'),
+    n = k ? Math.floor(k.walked / 0.55) : 0;
+  if (k && n !== lastTrack && k.v)
+    prints.add(k.x + Math.cos(k.face) * 0.12 * (n % 2 ? 1 : -1), k.z - Math.sin(k.face) * 0.12 * (n % 2 ? 1 : -1), k.face, n % 2 ? 1 : -1);
+  lastTrack = n;
+}
 let hoof = 0;
 function hooves(dt) {
   const v = Math.hypot(player.vx, player.vz);
@@ -1582,7 +1613,7 @@ function clockUp() {
   if (n.textContent !== text) n.textContent = text;
   n.className = r && (r.ready > 0 || r.t < 0.7) ? 'big' : '';
   // An arrow at the edge of the screen when the next gate is out of sight.
-  const g = t?.gates[r.next] || (HERE && player.tale === TALE.CHASE && !under() ? { x: rumble.x, y: rumble.y + 1.4, z: rumble.z } : null),
+  const g = t?.gates[r.next] || trailOf(),
     w = $('way');
   if (g) {
     const [x, y] = place(g.x, g.y, g.z),
@@ -1609,6 +1640,48 @@ function wildOffers() {
   else if (q && thick(q)) push(q, 'Gather lichen', () => gather(player, q));
   return list;
 }
+// Most people just talk. The cook will wait up with you, and the musician needs help with a song.
+function chat(who) {
+  if (who.id === 'cook' && player.tale === TALE.THEFT)
+    ask('Cook: "Every night something goes missing, and there are little footprints. Wait here with me until dark?"', [
+      {
+        label: 'Wait until dark',
+        text: 'Then follow whoever it is. When they look back, stand still. Do not get too close.',
+        act: () => {
+          if (player.mount) dismount(player);
+          blackout();
+          keepWatch(player);
+        },
+      },
+    ]);
+  else if (who.id === 'musician' && player.tale === TALE.SONG && heardAll(player)) mendSong(0);
+  else talkTo(player, who);
+}
+function mendSong(k, wrong = false) {
+  const v = VERSES[k];
+  ask(
+    `${wrong ? 'Musician: "Ow. No, not that bit." ' : k ? 'Musician: "Yes!" ' : 'Musician: "You found them! Which goes where?" '}"${v.line}"`,
+    [
+      ...[
+        ['The sound of the well', 'It falls.', 0],
+        ['The sound of the wind', 'It climbs.', 1],
+        ['The sound of the waves', 'It rocks to and fro.', 2],
+      ].map(([label, text, n]) => ({
+        label,
+        text,
+        act: () => {
+          sound.play(n === v.want ? ['humwell', 'humwind', 'humwaves'][n] : 'full');
+          if (n !== v.want) mendSong(k, true);
+          else if (k + 1 < VERSES.length) mendSong(k + 1);
+          else {
+            songDone(player);
+            player.events.push('songwhole');
+          }
+        },
+      })),
+    ],
+  );
+}
 // Castle Isle: the stone lion, and the people to talk to.
 function villageOffers() {
   const list = [],
@@ -1620,7 +1693,7 @@ function villageOffers() {
       x: who.x,
       y: who.y + 2.1,
       z: who.z,
-      act: () => talkTo(player, who),
+      act: () => chat(who),
     });
   const does =
     {
@@ -1648,7 +1721,7 @@ function speech() {
   if (spoken !== w) {
     spoken = w;
     if (w) {
-      b.firstElementChild.textContent = q?.name || '';
+      b.firstElementChild.textContent = q?.sneak && player.tale === TALE.WATCH ? '' : q?.name || '';
       b.lastElementChild.textContent = w.text;
     }
   }
@@ -1665,6 +1738,10 @@ function offer() {
   if (!mine && player.mode === 'swim' && player.buoyant === 0 && Math.max(Math.abs(player.x), Math.abs(player.z)) > HALF - 7)
     return { word: 'Swim on to another island', x: player.x, y: 1.6, z: player.z, act: () => charts('Swimming to', 'Swim to where?') };
   if (player.mode === 'dive') {
+    const lamp = lanternNear(player);
+    if (lamp >= 0)
+      return { word: 'Light it', x: LANTERNS[lamp].x, y: LANTERNS[lamp].y + 2.4, z: LANTERNS[lamp].z, act: () => lightUp(player, lamp) };
+    if (hushNear(player)) return { word: 'Touch her nose', x: HUSH.x, y: HUSH.y + 2.8, z: HUSH.z, act: greetHush };
     const n = nearest(player),
       i = CHESTS.findIndex(
         (c, k) =>
@@ -2325,6 +2402,7 @@ function update(dt) {
       step(player, input, 1 / 60);
       if (!busy()) stepTrial(player, 1 / 60);
       if (!busy()) stepVillage(1 / 60, player);
+      if (DEEP && !busy()) stepHush(1 / 60, player);
       hooves(1 / 60);
       if (!busy()) stepCritters(1 / 60, player);
       stepBuilt(player);
@@ -2364,6 +2442,59 @@ function update(dt) {
       sound.play('stone');
       continue;
     }
+    if (WATCHED[e]) say(WATCHED[e], 2600);
+    if (/^(hum|heard|sealamp|hushline):/.test(e)) {
+      const n = +e.at(-1);
+      if (e.startsWith('hum:') || e.startsWith('heard:')) {
+        sound.play(['humwell', 'humwind', 'humwaves'][n]);
+        for (let k = 0; k < 12; k++)
+          bits.add(player.x + Math.cos(k * 0.52) * 1.3, player.y + 0.4 + (k % 4) * 0.4, player.z + Math.sin(k * 0.52) * 1.3, {
+            hues: [
+              ['#7ed0f0', '#d6f4ff'],
+              ['#d8f49c', '#ffffff'],
+              ['#8ce0c8', '#f0fff8'],
+            ][n],
+            out: 0.2,
+            up: 1.1,
+            pull: 0,
+            life: 1.6,
+            size: 3,
+          });
+        if (e.startsWith('heard:')) {
+          say(
+            heardAll(player)
+              ? 'You have all three. Back to the musician!'
+              : `You will remember that. ${['The well', 'The wind', 'The sea'][n]} knows a bit of the song.`,
+            2800,
+          );
+          due = Math.min(due, 0.5);
+        } else say('Shh. Stand still. There is a tune in it...', 1800);
+      } else if (e.startsWith('sealamp:')) {
+        sound.play('sealamp');
+        const left = deep.lit.filter((v) => !v).length;
+        say(
+          left
+            ? `It wakes up, and gives you your breath back. ${left} to go: listen for the bell.`
+            : 'All three are lit. Something down here has a face.',
+          2800,
+        );
+        bits.spray(40, LANTERNS[n].x, LANTERNS[n].y + 1.4, LANTERNS[n].z, {
+          hues: ['#e8fbff', '#ffe690', '#a8e8f0'],
+          out: 1.6,
+          up: 2.6,
+          pull: -0.4,
+          life: 1.8,
+          size: 3.6,
+        });
+      } else {
+        say(LINES[n], 3000);
+        sound.play('hushline');
+      }
+      continue;
+    }
+    if (e === 'hushmet') banner('Hush');
+    if (e === 'cubhome') banner('Welcome home');
+    if (/^(theft|watch|denfound|cubhome|songdone|hushmet|toldgran)$/.test(e)) due = Math.min(due, 0.5);
     if (e.startsWith('gift:')) {
       note(player, e.slice(5));
       ui.got(e.slice(5), player);
@@ -2631,6 +2762,8 @@ function draw(dt) {
       due = Math.min(due, 1);
     }
     gates?.(dt, time, player);
+    below_?.(dt, time, player);
+    tracks();
     village?.update(dt, time, player, hero.root.position, U.uNight.value);
     plants(time, player);
     life(time, dt, player, dark, hero.root.position);
@@ -2912,6 +3045,7 @@ window.__isles = {
   rumble,
   people,
   words,
+  deep,
   view,
   cam,
   bits,

@@ -59,6 +59,7 @@ import {
 import { cast, pull, stepFish, waterAhead, BITE } from '../src/fish.js';
 import * as MINE from '../src/mine.js';
 import * as V from '../src/village.js';
+import * as D from '../src/hush.js';
 import { isleOf, pack as saveText, unpack, store, restore, forget, KEY, SPARE } from '../src/save.js';
 import * as R from '../src/sites.js';
 import * as BAG from '../src/bags.js';
@@ -2493,6 +2494,7 @@ const tests = {
         moved = {};
       for (let i = 0; i < 60 * 1200; i += 3) {
         p.time = (0.2 + (i / 60 / 1200) * 1) % 1;
+        L.wait = 99; // the thief can wait
         const was = people.map((q) => [q.x, q.z]);
         V.stepVillage(3 * DT, p);
         people.forEach((q, k) => {
@@ -2526,6 +2528,174 @@ const tests = {
       out.push(`walked ${Object.values(moved).map((v) => v.toFixed(0))} in a day, never further than ${far.toFixed(0)} from the well`);
     }
     return out.join(', ');
+  },
+  'the village, part two: a thief, a cub and a song'() {
+    if (!V.HERE) return 'no village here';
+    const { TALE, rumble: L, cub } = V,
+      out = [],
+      fresh = (tale, x = W.VILLAGE.x, z = W.VILLAGE.z + 1) => {
+        const p = spot(x, z);
+        Object.assign(p, { tale, time: 0.2, days: 1, gifts: {}, events: [], heard: 0, asked: 0 });
+        V.resetVillage(p);
+        return p;
+      },
+      go = (p, secs, each) => {
+        for (let t = 0; t < secs; t += DT) {
+          each?.(t);
+          V.stepVillage(DT, p);
+        }
+      };
+    const p = fresh(TALE.MARKET);
+    go(p, 25);
+    assert.equal(p.tale, TALE.THEFT);
+    p.time = 0.8;
+    go(p, 30);
+    assert(!V.person('cook').inside, 'nobody to talk to');
+    // Followed by somebody who stops when it looks, and by somebody who does not.
+    for (const careful of [true, false]) {
+      p.tale = TALE.THEFT;
+      V.keepWatch(p);
+      const k = V.person('kid');
+      assert(k.path.length && V.bedtime(p.time));
+      Object.assign(p, { x: k.x + 6, z: k.z, events: [] });
+      let heard = 0,
+        t = 0;
+      const trail = [];
+      for (; t < 200 && p.tale === TALE.WATCH; t += DT) {
+        trail.push([k.x, k.z]);
+        const d = Math.hypot(k.x - p.x, k.z - p.z),
+          stop = careful && (k.sneak !== 'go' || d < 7),
+          q = trail.find(([x, z]) => Math.hypot(x - k.x, z - k.z) < 7) || trail[0];
+        while (trail[0] !== q) trail.shift();
+        const e = Math.hypot(q[0] - p.x, q[1] - p.z);
+        const v = stop || e < 0.2 ? 0 : Math.min(4.6, e / DT);
+        p.vx = v ? ((q[0] - p.x) / e) * v : 0;
+        p.vz = v ? ((q[1] - p.z) / e) * v : 0;
+        p.x += p.vx * DT;
+        p.z += p.vz * DT;
+        p.y = W.height(p.x, p.z);
+        V.stepVillage(DT, p);
+        assert(W.height(k.x, k.z) - W.bare(k.x, k.z) < 0.6, 'the thief went through a wall');
+        heard += p.events.filter((e) => e === 'thiefheard').length;
+        p.events.length = 0;
+        if (!careful && t > 60) break;
+      }
+      if (careful) {
+        assert.equal(heard, 0, 'heard, though he kept still');
+        assert.equal(p.tale, TALE.DEN, `never got to the den: ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
+        out.push(`followed for ${t.toFixed(0)} s`);
+      } else assert(heard > 0, 'never heard him blundering about');
+    }
+    // Daylight ends it, and it can be tried again.
+    p.time = 0.99;
+    go(p, 0.1);
+    assert.equal(p.tale, TALE.THEFT);
+    // The kid comes home, with the cub, and meets Rumble.
+    Object.assign(p, { x: V.DEN_AT.x + 1, z: V.DEN_AT.z + 1, y: W.height(V.DEN_AT.x, V.DEN_AT.z), tale: TALE.DEN, time: 0.2 });
+    V.resetVillage(p);
+    V.talkTo(p, V.person('kid'));
+    go(p, 40);
+    assert.equal(p.tale, TALE.CUB);
+    Object.assign(p, { x: W.VILLAGE.x, z: W.VILLAGE.z, y: 2.7 });
+    go(p, 100);
+    assert(cub.on && Math.hypot(cub.x - W.VILLAGE.x, cub.z - W.VILLAGE.z) < 18, 'the cub got lost');
+    assert.equal(p.tale, TALE.SONG);
+    // The song: three places, only when he stands still, and only after he has been asked.
+    go(p, 60);
+    p.x = W.WELL.x + 2;
+    p.z = W.WELL.z + 1;
+    go(p, 5);
+    assert.equal(p.heard, 0);
+    V.talkTo(p, V.person('musician'));
+    p.vx = 4;
+    go(p, 5);
+    assert.equal(p.heard, 0);
+    p.vx = 0;
+    go(p, 4);
+    assert.equal(p.heard, 1);
+    Object.assign(p, { x: W.MOUNTAIN.x + 3, z: W.MOUNTAIN.z + 2 });
+    p.y = W.height(p.x, p.z);
+    go(p, 4);
+    assert.equal(p.heard, 3, 'the castle top is silent');
+    let sea = 0;
+    for (let a = 0; a < 6.28; a += 0.1)
+      for (let r = 40; r < 70; r += 0.5) {
+        const y = W.height(Math.cos(a) * r, Math.sin(a) * r);
+        if (y > 0.2 && y < 0.7) {
+          sea++;
+          Object.assign(p, { x: Math.cos(a) * r, z: Math.sin(a) * r, y });
+        }
+      }
+    assert(sea > 50);
+    go(p, 4);
+    assert(V.heardAll(p), 'the sea is silent');
+    V.songDone(p);
+    const q = spot(W.VILLAGE.x, W.VILLAGE.z);
+    Object.assign(p, { x: W.VILLAGE.x, z: W.VILLAGE.z, y: 2.7 });
+    assert(unpack(saveText(p), q));
+    assert.deepEqual([q.tale, q.heard, q.asked], [TALE.BELL, 7, 1]);
+    // Music in the evening, and all five at home.
+    V.resetVillage(q);
+    q.time = 0.7;
+    q.events = [];
+    go(q, 60);
+    assert(q.events.filter((e) => e === 'song').length >= 2, 'no music');
+    assert.equal(V.people.length, 5);
+    q.tale = TALE.TOLD;
+    V.talkTo(q, V.person('gran'));
+    assert.equal(q.tale, TALE.WAIT);
+    for (let n = 0; n < 16; n++) {
+      const g = V.taleGoal(n, q);
+      assert(n === 15 ? !g : g.length === 2, 'no goal for step ' + n);
+    }
+    void L;
+    return out.join(', ');
+  },
+  'under the sea: three lanterns, and who sits at the bottom'() {
+    if (!D.DEEP) return 'not here';
+    const { TALE } = V,
+      p = spot(W.REEF.x - 1, W.REEF.z + 12, -0.6);
+    Object.assign(p, { perks: ['shack'], tale: TALE.BELL, breath: 100, mode: 'swim', y: -1.05, vx: 0, vz: 0, vy: 0 });
+    // A real dive, holding down where it is too high and Space where it is too low.
+    const swim = (o, near, secs) =>
+      play(
+        p,
+        (q, t) => {
+          D.stepHush(DT, q);
+          const e = Math.hypot(o.x - q.x, o.z - q.z);
+          return {
+            ...(e > 0.8 ? toward(q, o.x, o.z) : { x: 0, z: 0 }),
+            run: false,
+            drop: q.mode === 'swim' && t < 0.1,
+            dropHeld: q.y > o.y + 0.7,
+            jumpHeld: q.y < o.y + 0.2,
+          };
+        },
+        secs,
+        () => near(p),
+      );
+    const left = [];
+    for (const [i, o] of D.LANTERNS.entries()) {
+      assert(
+        swim(o, (q) => D.lanternNear(q) === i, 18),
+        `could not reach lantern ${i} (${o.y.toFixed(1)} deep): ${p.mode} ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`,
+      );
+      left.push(Math.round(p.breath));
+      D.lightUp(p, i);
+    }
+    assert(swim(D.HUSH, D.hushNear, 18), `could not reach her: ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}`);
+    left.push(Math.round(p.breath));
+    D.meetHush(p);
+    play(
+      p,
+      (q) => (D.stepHush(DT, q), { dropHeld: true }),
+      25,
+      (q) => q.tale === TALE.TOLD,
+    );
+    assert.equal(p.tale, TALE.TOLD);
+    assert(Math.min(...left) > 12, 'hardly any breath left: ' + left);
+    for (const o of [...D.LANTERNS, D.HUSH]) assert(!W.CHESTS.some((c) => Math.hypot(c.x - o.x, c.z - o.z) < 1.6), 'on top of a chest');
+    return `breath left at each: ${left.join(', ')}`;
   },
   'the ground knows what it is made of'() {
     const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z),

@@ -182,6 +182,7 @@ export const WELL = { x: VILLAGE.x - 1.2, z: VILLAGE.z - 2.4 },
     [VILLAGE.x - 2.1, VILLAGE.z + 5.6, 0.5],
   ], // where the two stone lions belong: x, z, how high
   EAVE = 2.26; // how high the walls are, up to the roof
+export const DEN = ID === 'castle' ? { x: 8, z: 27.5 } : { x: FAR, z: FAR }; // a clearing somebody hides in
 export const inTown = (x, z, more = 0) => Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < 11.5 + more;
 // The way from a point to one of the houses, in the house's own directions: along its front, and out of its door.
 export const byHouse = ([X, Z, a], x, z) => [(x - X) * Math.cos(a) - (z - Z) * Math.sin(a), (x - X) * Math.sin(a) + (z - Z) * Math.cos(a)];

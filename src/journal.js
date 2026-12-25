@@ -140,7 +140,7 @@ export function goals(p) {
   ruin('garden');
   ruin('gate');
   ruin('lift');
-  const tale = p.boat >= 1 && (p.tale || seen('at:village')) && taleGoal(p.tale || 0);
+  const tale = p.boat >= 1 && (p.tale || seen('at:village')) && taleGoal(p.tale || 0, p);
   if (tale) add(...tale, 'stone');
   if (p.boat >= 1) {
     ruin('hall');

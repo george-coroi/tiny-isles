@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { REEF, CHESTS, WRECKS, bare, gradient, rng, noise, smooth } from './world.js';
 import { finds } from './items.js';
+import { LANTERNS, HUSH } from './hush.js';
+const lidAt = (d) => ({ x: HUSH.x + Math.sin(HUSH.face) * d, z: HUSH.z + Math.cos(HUSH.face) * d }); // kept clear in front of her too
 import { material, col } from './look.js';
 import { Shape, Zoo, ball, tube, lens, M, tones } from './life.js';
 
@@ -239,7 +241,17 @@ export function buildReef(scene, bits) {
   const r = rng(404),
     s = new Shape(),
     homes = { clown: [], seahorse: [] },
-    keep = [...finds.filter((f) => f.deep), ...CHESTS.filter((c) => c.deep), ...WRECKS];
+    keep = [
+      ...finds.filter((f) => f.deep),
+      ...CHESTS.filter((c) => c.deep),
+      ...WRECKS,
+      ...LANTERNS,
+      HUSH,
+      lidAt(-0.6),
+      lidAt(1),
+      lidAt(2.6),
+      lidAt(4),
+    ];
   let made = 0;
   for (let k = 0; k < 5000 && made < 270; k++) {
     const a = r() * TAU,

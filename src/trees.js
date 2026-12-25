@@ -5,6 +5,7 @@ import {
   CHESTS,
   HOUSES,
   inTown,
+  DEN,
   hillDist,
   TERRACES,
   rng,
@@ -72,6 +73,7 @@ export function open(x, z, room = 1) {
         return e > -3 && e < 1.2;
       })) ||
     inTown(x, z) ||
+    Math.hypot(DEN.x - 0.5 - x, DEN.z - z) < 4.5 + room * 0.5 ||
     HOUSES.some(([X, Z]) => Math.hypot(X - x, Z - z) < 5 + room * 0.5) ||
     (ID === 'ring' && Math.hypot(x, z) < 11)
   )

@@ -238,6 +238,13 @@ export function makeKit(ctx, out, clips = {}) {
       note({ f: f * 2.76, dur: dur * 0.4, gain: gain * 0.25, wait, pan });
     };
   let gem = 0;
+  const SCALE = [262, 330, 349, 392, 494, 523],
+    SONG = [2, 3, 5, 4, 3, 0, 1, 2, 4, 5, 5, 4, 2, 1, 0, 2, 4, 2, 4, 1, 0],
+    pluck = (list, step, gain) =>
+      list.forEach((n, i) => {
+        note({ f: SCALE[n], wave: 'triangle', dur: step * 2.6, gain, attack: 0.006, soft: 1800, wait: i * step });
+        note({ f: SCALE[n] * 2, dur: step * 0.7, gain: gain * 0.35, attack: 0.004, wait: i * step });
+      });
   // The lion's purr: slow, low beats that swell and fade.
   const purr = (wait) => {
     for (let i = 0; i < 14; i++)
@@ -322,6 +329,31 @@ export function makeKit(ctx, out, clips = {}) {
       shot('cloth', { gain: 0.5, rate: 0.9 });
       [0, 2, 4].forEach((n, i) => chime(FIVE[n], 0.1 + i * 0.09, 0.06, 0.6));
     },
+    // The old song, in five plucked notes of an island scale, and the three bits of it that the island kept.
+    humwell: () => pluck([5, 4, 2, 1, 0], 0.34, 0.08),
+    humwind: () => pluck([0, 1, 2, 4, 5], 0.3, 0.08),
+    humwaves: () => pluck([2, 4, 2, 4, 1, 2], 0.4, 0.08),
+    songwhole: () => pluck(SONG, 0.3, 0.1),
+    song: () => pluck(SONG, 0.42, 0.07),
+    theft: () => shot('hit', { gain: 0.3, rate: 0.8 }),
+    watch: () => chime(SCALE[0] / 1, 0.3, 0.05, 1.2),
+    thieflook: () => [0, 0.12].forEach((w, i) => note({ f: 520 + i * 160, dur: 0.09, gain: 0.05, attack: 0.01, wait: w })),
+    thiefheard: () => note({ f: 700, to: 420, dur: 0.22, gain: 0.07, attack: 0.01 }),
+    denfound: () => pluck([0, 2, 4, 5], 0.16, 0.08),
+    cubhome: () => pluck([0, 2, 4, 5, 4, 5], 0.18, 0.09),
+    cubmeets: () => purr(0),
+    musiccomes: () => pluck([2, 4, 5], 0.24, 0.07),
+    sealamp: () => {
+      shot('water', { gain: 0.35, rate: 0.7, low: 1600 });
+      pluck([0, 2, 4, 5], 0.12, 0.08);
+    },
+    seabell: () => {
+      note({ f: 392, dur: 1.6, gain: 0.07 });
+      note({ f: 392 * 2.4, dur: 0.7, gain: 0.02 });
+    },
+    seaknock: () => shot('thump', { gain: 0.9, rate: 0.5 }),
+    hushline: () => note({ f: 196, dur: 1.4, gain: 0.07, attack: 0.1 }),
+    hushmet: () => pluck([5, 4, 2, 1, 0], 0.4, 0.09),
     lionstep: () => shot('rubble', { gain: 0.3, rate: 0.6, low: 900, long: 0.3 }),
     lionlook: () => chime(FIVE[0], 0.1, 0.05, 0.9),
     lionwake: () => {

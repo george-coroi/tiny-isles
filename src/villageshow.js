@@ -1,12 +1,12 @@
 // Draws the village: houses whose windows light up when somebody lives there, the square, the stalls, and Rumble the lion.
 import * as THREE from 'three';
 import { material, col } from './look.js';
-import { Shape, ball, M, tones } from './life.js';
+import { Shape, ball, tube, M, tones } from './life.js';
 import { box } from './itemlook.js';
 import { HOUSES, VILLAGE, WELL, STALLS, PLINTHS, height, bare, noise } from './world.js';
 import { house, square, well, stall, washing, wall } from './villagelook.js';
 import { stoneLion } from './stonelion.js';
-import { HERE, TALE, rumble, people, bedtime } from './village.js';
+import { HERE, TALE, rumble, cub, people, bedtime, DEN_AT } from './village.js';
 
 const FRUIT = [
     ['#8f1f22', '#f0503c', '#ffb09a'],
@@ -21,11 +21,11 @@ const placed = (x, y, z, a) => {
   const at = M(x, y, z, 0, a);
   return (X, Y, Z, rx = 0, ry = 0, rz = 0) => at.clone().multiply(M(X, Y, Z, rx, ry, rz));
 };
-function buildLion(scene) {
+function buildLion(scene, kind = 'guardian', size = SIZE) {
   const stone = material({ vertexColors: true }, { smooth: true }),
     blank = material({ color: col('#b4b9ba') }, { smooth: true }),
     make = (pose) => {
-      const L = stoneLion('guardian', { pose }),
+      const L = stoneLion(kind, { pose }),
         all = new THREE.Group(),
         part = (shape, at = [0, 0, 0], into = all) => {
           const g = new THREE.Group(),
@@ -44,7 +44,7 @@ function buildLion(scene) {
         eyes = new THREE.Mesh(L.eyes.geometry(), stone);
       eyes.position.set(-L.neck[0], -L.neck[1], -L.neck[2]);
       head.add(eyes);
-      all.scale.setScalar(SIZE);
+      all.scale.setScalar(size);
       scene.add(all);
       return { all, body, head, tail, legs, eyes, neck: L.neck };
     },
@@ -54,17 +54,16 @@ function buildLion(scene) {
     pace = 0,
     seated = 1,
     look = 0;
-  return (dt, time, p, rider) => {
-    const r = rumble,
-      alive = p.tale >= TALE.AWAKE && !r.stone,
+  return (dt, time, p, rider, r = rumble, show = true) => {
+    const alive = p.tale >= TALE.AWAKE && !r.stone,
       moving = r.ridden || r.hop || r.v > 0.3 || (p.tale === TALE.STIRS && r.crept > 0) || r.stone || p.tale === TALE.CHASE;
     // He gets up at once, and takes a moment before he sits down.
     seated = moving ? 0 : Math.min(1, seated + dt * (seated ? 9 : 1.2));
     const down = seated > 0.9,
       L = down ? sit : go,
       still = p.tale < TALE.AWAKE ? r.v < 0.1 : r.stone;
-    sit.all.visible = down;
-    go.all.visible = !down;
+    sit.all.visible = show && down;
+    go.all.visible = show && !down;
     if (r.ridden && rider) L.all.position.copy(rider);
     else L.all.position.set(r.x, r.y, r.z);
     L.all.rotation.y = r.ridden ? r.face : L.all.rotation.y + wrap(r.face - L.all.rotation.y) * (still ? 1 : ease(16, dt));
@@ -102,6 +101,15 @@ function buildLion(scene) {
       0,
       alive ? Math.sin(time * (p.tale === TALE.CHASE || r.shake ? 11 : 4.2)) * (p.tale === TALE.CHASE ? 0.5 : 0.26) : 0,
     );
+  };
+}
+// The cub: the same bones, much smaller, and never still for long.
+function buildCub(scene) {
+  const draw = buildLion(scene, 'puppy', 0.3),
+    as = { shake: 0, hop: null, ridden: false, stone: false, tale: TALE.WAIT };
+  return (dt, time, p, show) => {
+    Object.assign(as, { x: cub.x, y: cub.y, z: cub.z, face: cub.face, v: show ? cub.v * 1.5 : 0 });
+    draw(dt, time, p, null, as, show);
   };
 }
 export function buildVillage(scene) {
@@ -152,14 +160,55 @@ export function buildVillage(scene) {
       () => col('#ff7a4a'),
     );
   washing(line, pole(38.8, 9.4), pole(43.2, 8.2));
+  // The den in the clearing: a cloth over two sticks, a bed of leaves and a stolen plate.
+  const den = new Shape(),
+    on = placed(DEN_AT.x - 1.6, bare(DEN_AT.x - 1.6, DEN_AT.z - 1.6), DEN_AT.z - 1.6, 0.75),
+    CLOTH = tones('#8a3a2a', '#d8703c', '#f8b060'),
+    WOOD = tones('#40281e', '#7a5034', '#b0804e'),
+    LEAF = tones('#5a7a2c', '#a8b848', '#e0dc80');
+  for (const x of [-1.1, 1.1])
+    den.add(
+      tube(
+        [
+          [x, 0, 0.7],
+          [x, 1.5, 0.5],
+        ],
+        [0.07, 0.06],
+        6,
+      ),
+      on(0, 0, 0),
+      (l, n) => WOOD(0.45 + n.y * 0.3),
+    );
+  den.add(box(2.6, 0.05, 2.1), on(0, 0.85, -0.3, -0.68), (l, n) => CLOTH(0.5 + n.y * 0.25 + (Math.floor(l.x * 3 + 9) % 2) * 0.14));
+  den.add(ball(14, 5), on(0, 0.06, -0.1).multiply(M(0, 0, 0, 0, 0, 0, 1, 0.14, 0.7)), (l, n, p) =>
+    LEAF(0.35 + n.y * 0.25 + noise(p.x * 6, p.z * 6) * 0.35),
+  );
+  den
+    .add(
+      tube(
+        [
+          [0, 0, 0],
+          [0, 0.05, 0],
+        ],
+        [0.2, 0.28],
+        10,
+        0,
+      ),
+      on(1.3, 0.03, 1.1),
+      () => col('#e8e4d4'),
+    )
+    .add(ball(8, 5), on(1.3, 0.12, 1.1).multiply(M(0, 0, 0, 0, 0, 0, 0.14, 0.07, 0.14)), () => col('#c8803c'));
+  const tent = mesh(den);
   const clothes = mesh(line),
     hung = mesh(lanterns, lit);
   mesh(s);
-  const lion = buildLion(scene);
+  const lion = buildLion(scene),
+    puppy = buildCub(scene);
   // rider: where he is drawn. night: 0 to 1. Gives the lamps that are burning.
   const lamps = [];
   const update = (dt, time, p, rider, night) => {
     lion(dt, time, p, rider);
+    puppy(dt, time, p, cub.on && !people.find((q) => q.id === 'kid')?.inside);
     const late = bedtime(p.time ?? 0) && p.time > 0.86; // lights out in the small hours, but for the lanterns
     lit.emissiveIntensity = 0.28 + night * (late ? 0.12 : 0.5);
     lamps.length = 0;
@@ -176,6 +225,7 @@ export function buildVillage(scene) {
     });
     clothes.visible = hung.visible = p.tale >= TALE.HOME;
     if (hung.visible) lamps.push([WELL.x + 0.6, bare(WELL.x, WELL.z) + 1.5, WELL.z + 1.6, 8]);
+    tent.visible = p.tale >= TALE.THEFT;
     for (const w of wares) w.visible = p.tale >= TALE.MARKET;
   };
   return { update, lamps };

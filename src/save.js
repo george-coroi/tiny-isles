@@ -89,6 +89,8 @@ export function pack(p, now = Date.now()) {
     best: p.best || {},
     tale: p.tale || 0,
     gifts: p.gifts || {},
+    heard: p.heard || 0,
+    asked: p.asked || 0,
     buff: p.buff && [p.buff.kind, tidy(p.buff.left)],
     isles: { ...p.others, [ID]: here },
   });
@@ -191,7 +193,9 @@ export function unpack(text, p, now = Date.now()) {
   if (plain(s.best))
     for (const [k, v] of Object.entries(s.best).slice(0, 60))
       if (/^[a-z]{1,12}$/.test(k) && num(v, 1, 600, 0)) p.best[k] = num(v, 1, 600, 0);
-  p.tale = Math.round(num(s.tale, 0, 7, 0)); // the stone lion's story
+  p.tale = Math.round(num(s.tale, 0, 15, 0)); // the stone lion's story
+  p.heard = Math.round(num(s.heard, 0, 7, 0));
+  p.asked = s.asked === 1 ? 1 : 0;
   p.gifts = {};
   if (plain(s.gifts)) for (const k of ['cook', 'builder']) if (Number.isInteger(s.gifts[k])) p.gifts[k] = s.gifts[k];
   p.sites = {};
