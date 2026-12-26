@@ -90,6 +90,24 @@ import { buildVillage } from './villageshow.js';
 import { buildHush } from './hushlook.js';
 import { buildFlow } from './flowlook.js';
 import { makeMusic } from './music.js';
+import {
+  PITCH as SEA_PITCH,
+  BEND,
+  CHART,
+  bearings,
+  boat,
+  sea,
+  castOff,
+  castOffPort,
+  stepSea,
+  seaOffer,
+  search,
+  nearestIsle,
+  known,
+  LAND,
+} from './sea.js';
+import { enterPort, stepPort, byRaft, RAFT, PORT, REACH, harbour as PORT_OPEN } from './port.js';
+import { buildPort } from './portlook.js';
 import { buildSecrets } from './secretlook.js';
 import {
   resetSecrets,
@@ -178,6 +196,7 @@ import { buildSites } from './sitelook.js';
 import { buildItems } from './itemlook.js';
 import { buildPackUi, buildBar } from './packui.js';
 import { store, restore, forget, unpack, pack as saveText, KEY, SPARE, backUp, backups } from './save.js';
+import { deepView } from './deepview.js';
 import { makeCam, steer, swing, heading, follow, indoors } from './camera.js';
 
 // Some browsers refuse storage altogether: then the game simply is not saved.
@@ -272,12 +291,17 @@ let mine = null,
   trip = { seed: 1, levels: new Map() };
 // In the hut: whether he is inside, what he is carrying about, and how far round he has turned it.
 let sheets = 0; // how hard it is raining
+let launching = false;
+let atSea = false, // on the raft, between the islands
+  water_ = null; // the sea's own scene, made the first time he sails
+let atPort = false; // walking about on the floating port
 let indoor = false,
   carry = null,
   about = 0,
   want = null;
 const cabin = buildRoom(items.model),
-  under = () => !!mine || indoor,
+  harbour = buildPort(),
+  under = () => !!mine || indoor || atSea || atPort,
   likes = readSettings(localStorageOr());
 sun.castShadow = likes.shadows;
 sound.levels(likes.volume, likes.nature);
@@ -305,9 +329,11 @@ const calm = calmPass(),
   halo = glowPass(),
   plain = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
 let effects = likes.effects;
+const lowView = deepView(U);
+let deepNow = 0; // how steeply the new look is looking down, or 0 when it is not in use
 let turn = 0,
-  grain = 1,
-  most = 2; // samples across one pixel: more only while the view turns, fewer on a slow computer
+  grain = [1, 1],
+  most = [2, 2]; // samples across and down one pixel: more only while the view turns, fewer on a slow computer
 const post = pixelPass(),
   postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
   EDGE = 2;
@@ -347,7 +373,7 @@ function resize() {
   target.setSize(W, H);
   fine3?.dispose();
   fine3 = null;
-  grain = 1;
+  grain = [1, 1];
   plain.setSize(W, H);
   halo.size(W, H);
   calm.uniforms.size.value.set(W, H);
@@ -606,7 +632,7 @@ const ring = $('ring').getContext('2d');
 let ringKey = '';
 const spot = new THREE.Vector3();
 const place = (x, y, z) => {
-  spot.set(x, y, z).project(camera);
+  spot.set(x, y, z).project(deepNow ? lowView.camera : camera);
   return [(spot.x * 0.5 + 0.5) * innerWidth, (0.5 - spot.y * 0.5) * innerHeight];
 };
 function hud(dt) {
@@ -616,6 +642,7 @@ function hud(dt) {
   below();
   clock();
   clockUp();
+  signs();
   if (HERE) speech();
   teach(dt);
   // What F would do here, or when to pull.
@@ -675,7 +702,12 @@ const ui = buildPackUi(pictures, {
     if (!make(player, r)) sound.play('full');
   },
   throwOut: (o) => {
-    if (under()) return false;
+    if (under()) {
+      // Only when the bag shuts on something with nowhere to go: it waits for him at camp, not overboard or lost in the dark.
+      const { x, z } = player.shelter || SPAWN;
+      for (let i = 0; i < o.n; i++) toss(o.kind, x, height(x, z) + 1, z, 0, 2, 0, o.wear);
+      return;
+    }
     throwDown(player, o);
   },
   canDrop: () => !under(),
@@ -701,6 +733,7 @@ const ui = buildPackUi(pictures, {
   quit:
     location.protocol === 'isles:'
       ? () => {
+          bag(false);
           keep();
           window.close();
         }
@@ -829,6 +862,17 @@ function settingsList() {
       set: set('shadows', (v) => {
         sun.castShadow = v;
       }),
+    },
+    {
+      label: 'New look: low camera, sunbeams and glow',
+      note: () => 'Outdoors on the islands. The sea, the mine and indoors stay as they are.',
+      get: () => likes.deep,
+      set: set('deep', () => {}),
+    },
+    {
+      label: 'Blur near and far, in the new look',
+      get: () => likes.blur,
+      set: set('blur', () => {}),
     },
     {
       label: 'Extra light and shade',
@@ -1266,11 +1310,212 @@ function sail(to, how = 'Sailing to') {
   left = true;
   sound.play('sail');
   const f = $('fade').style;
-  f.transition = 'opacity .7s';
+  if (how === 'Landing on') f.background = hours.night > 0.5 ? '#26344a' : '#cfe0e6';
+  f.transition = 'opacity .35s'; // as quick as putting out to sea
   f.opacity = 1;
   banner(`${how} ${ISLES[to].name}`, 9000);
   $('banner').style.zIndex = 5;
-  setTimeout(() => location.reload(), 1100);
+  setTimeout(() => location.reload(), 380);
+}
+// ---- Out to sea ----
+const SEA_ZOOM = [6, 8, 9, 11, 14, 18],
+  AHEAD = 14; // how far in front of the raft the middle of the picture is
+function setSail() {
+  const been = Object.keys(ISLES).filter((k) => k !== ID && known(player, k));
+  if (launching) return;
+  // With no hull the menu is still the way to get one.
+  if (!been.length && player.boat > 1) return putOut();
+  ask('Where to?', [
+    { label: 'Out to sea', text: 'Steer the raft yourself. There is more out there than islands.', act: putOut },
+    ...(been.length
+      ? [
+          {
+            label: 'Straight to an island you know',
+            text: 'The raft remembers the way.',
+            act: () => setTimeout(() => charts('Sailing to', 'Straight to'), 0),
+          },
+        ]
+      : []),
+    ...(player.boat === 1
+      ? [
+          {
+            label: 'Make the raft stronger',
+            text: 'A copper hull, to reach Fire, Pine and Blossom Isle.',
+            act: () => setTimeout(() => openBench('raft'), 0),
+          },
+        ]
+      : []),
+  ]);
+}
+async function putOut(from) {
+  if (atSea || launching) return;
+  launching = true;
+  sound.play('sail');
+  $('fade').style.transition = 'opacity .35s';
+  $('fade').style.opacity = 1;
+  await new Promise((done) => setTimeout(done, 380));
+  try {
+    water_ ||= (await import('./sealook.js')).buildSea();
+    if (from === 'port') castOffPort(player);
+    else castOff(player);
+    atPort = false;
+    player.port = null;
+    water_.ready(6);
+  } catch (e) {
+    console.error(e);
+    $('fade').style.opacity = 0;
+    say('The sea would not load. Nothing is lost. Close the game and try again.', 4000);
+    return;
+  } finally {
+    launching = false;
+  }
+  if (player.mount) dismount(player);
+  keys.clear();
+  pressed.clear();
+  mouse.down = false;
+  player.fish = null;
+  blackout();
+  sweep();
+  atSea = true;
+  water_.scene.add(bits.mesh, items.root);
+  items.sacks([]); // the bags ashore are not out here
+  cam.goal = cam.aim = null;
+  cam.yaw = cam.base = voyage.was = boat.face + Math.PI;
+  glance = 0;
+  cam.ppu = SEA_ZOOM[cam.zoom];
+  before = { x: player.x, y: player.y, z: player.z };
+  banner('Out to sea', 2200);
+  if (!player.tips.includes('sail')) {
+    player.tips.push('sail');
+    setTimeout(
+      () =>
+        atSea &&
+        say(
+          pad.used
+            ? 'Left stick up to sail, sideways to steer, down to slow down. Press it to go faster.'
+            : 'W to sail, A and D to steer, S to slow down. Shift is faster.',
+          5200,
+        ),
+      2600,
+    );
+  }
+  due = Math.min(due, 0.5);
+}
+function comeAshore(to) {
+  if (to !== ID) {
+    // The mist closes in, and the real island is behind it.
+    sail(to, 'Landing on');
+    return;
+  }
+  atSea = boat.out = false;
+  player.shelter = null;
+  scene.add(bits.mesh, items.root);
+  sacks();
+  blackout();
+  sweep();
+  sound.play('sail');
+  stand(SPAWN.x, SPAWN.z, height(SPAWN.x, SPAWN.z));
+  player.safe = { x: SPAWN.x, z: SPAWN.z };
+  cam.yaw = cam.base = Math.PI / 4;
+  cam.pitch = 0.733;
+  cam.goal = cam.aim = null;
+  due = Math.min(due, 0.5);
+  banner(ISLES[ID].name);
+}
+function seaWord() {
+  const o = seaOffer(player);
+  if (!o) return null;
+  const at = { x: boat.x, y: 5.6, z: boat.z };
+  if (o.port) return { ...at, word: 'Moor at the port', act: moor };
+  return o.land
+    ? { ...at, word: `Land on ${ISLES[o.land].name}`, act: () => comeAshore(o.land) }
+    : { ...at, word: 'Search the sandbank', act: () => search(player, o.islet) };
+}
+// ---- The floating port ----
+// From the raft, or (with a spot) straight from a save.
+function moor(spot) {
+  keys.clear();
+  pressed.clear();
+  mouse.down = false;
+  player.fish = null;
+  if (player.mount) dismount(player);
+  sound.play('sail');
+  blackout();
+  sweep();
+  atSea = boat.out = false;
+  atPort = true;
+  player.shelter = { x: SPAWN.x, z: SPAWN.z }; // the island's part of the save keeps him in camp
+  harbour.scene.add(bits.mesh, items.root);
+  enterPort(player, spot);
+  player.face = Math.PI; // inland, towards the steps
+  before = { x: player.x, y: player.y, z: player.z };
+  cam.focus.set(player.x, player.y + 1, player.z);
+  cam.aim = cam.goal = null;
+  cam.yaw = cam.base = Math.PI / 4;
+  due = Math.min(due, 0.5);
+  banner('The floating port', 2200);
+}
+const portWord = () => (byRaft(player) ? { word: 'Cast off', x: RAFT.x, y: 2.6, z: RAFT.z, act: () => putOut('port') } : null);
+// The view stays behind the raft, and swings back there after he has looked about.
+// It eases, but arrives: a turn that creeps on for seconds keeps every leaf on the far islands shimmering.
+const settle = (v, rate, dt) => Math.sign(v) * Math.max(0, Math.abs(v) - Math.max(Math.abs(v) * (1 - Math.exp(-rate)), dt * 0.06));
+let glance = 0;
+function voyage(dt) {
+  cam.hands += dt;
+  glance += (cam.yaw - (voyage.was ?? cam.yaw)) * 1;
+  if (cam.aim !== null) {
+    // An eighth of a turn, or look ahead.
+    glance = Math.atan2(Math.sin(cam.aim - boat.face - Math.PI), Math.cos(cam.aim - boat.face - Math.PI));
+    cam.hands = 0;
+  }
+  if (cam.hands > 1.2) glance = settle(glance, dt * 1.6, dt);
+  glance = clamp(glance, -2.6, 2.6);
+  const want = boat.face + Math.PI + glance,
+    off = Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw));
+  cam.yaw += off - settle(off, dt * 3.2, dt);
+  cam.base = cam.yaw;
+  voyage.was = cam.yaw;
+  cam.pitch = SEA_PITCH;
+  cam.tilt = cam.turn = cam.tip = cam.open = cam.high = 0;
+  cam.goal = cam.aim = null;
+}
+// Which way an island lies from the raft, in words.
+function whereabouts(id) {
+  const a = Math.atan2(CHART[id][0] - boat.x, CHART[id][1] - boat.z) - boat.face,
+    off = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(off) < 0.4 ? 'dead ahead' : Math.abs(off) > 2.4 ? 'behind you' : off > 0 ? 'on your left' : 'on your right';
+}
+// Names on the water, just under the horizon, so that they never cover a peak.
+const boards = [...Object.keys(CHART), 'port'].map((id) => {
+  const e = Object.assign(document.createElement('div'), { className: 'sign', hidden: true });
+  e.append(document.createElement('b'), document.createElement('small'));
+  document.body.append(e);
+  return { id, e };
+});
+function signs() {
+  const views = atSea && !busy() ? bearings(cam.yaw) : [];
+  const px = (cam.ppu * scale) / (devicePixelRatio || 1),
+    sin = Math.sin(SEA_PITCH),
+    cos = Math.cos(SEA_PITCH),
+    line = (sin * sin) / cos / (4 * BEND) - AHEAD * sin - 1.2 * cos; // the horizon, above the middle of the screen
+  for (const { id, e } of boards) {
+    const q = views.find((v) => v.id === id);
+    if (!q) {
+      e.hidden = true;
+      continue;
+    }
+    const { d } = q,
+      x = innerWidth / 2 + q.side * px,
+      y = Math.max(14, Math.round(innerHeight / 2 - (line - q.side ** 2 * 0.35 * BEND * cos) * px) + 10),
+      side = y > 150 ? 60 : 250; // clear of the hearts and the clock
+    e.hidden = q.covered || q.on < 0.15 || d < (id === 'port' ? 45 : LAND * 1.7) || x < side || x > innerWidth - side;
+    if (e.hidden) continue;
+    const name = id === 'port' ? 'Port' : known(player, id) ? ISLES[id].name : '?',
+      far = `${Math.max(1, Math.round((d - (id === 'port' ? REACH : LAND)) / 10)) * 10} m`;
+    if (e.firstChild.textContent !== name) e.firstChild.textContent = name;
+    if (e.lastChild.textContent !== far) e.lastChild.textContent = far;
+    e.style.transform = `translate(${Math.round(x)}px,${y}px) translate(-50%,0)`;
+  }
 }
 function charts(how, title) {
   keys.clear();
@@ -1279,7 +1524,7 @@ function charts(how, title) {
   bench.choose(
     title,
     Object.entries(ISLES)
-      .filter(([k]) => k !== ID)
+      .filter(([k]) => k !== ID && (how !== 'Sailing to' || known(player, k)))
       .map(([k, i]) => ({
         label: i.name,
         text: i.text,
@@ -1917,7 +2162,7 @@ function speech() {
       b.lastElementChild.textContent = w.text;
     }
   }
-  b.style.opacity = q && !busy() ? 1 : 0;
+  b.style.opacity = q && !busy() && !atSea ? 1 : 0;
   if (!q) return;
   const [x, y] = place(q.x, q.y + 2.25, q.z),
     half = b.offsetWidth / 2 + 14;
@@ -1926,6 +2171,8 @@ function speech() {
 // The nearest thing F would do something with: { word, x, y, z, act }. Things to pick up have no act of their own.
 function offer() {
   // Swimming off the edge of the chart, with something in his belly that keeps him going.
+  if (atSea) return seaWord();
+  if (atPort) return portWord();
   if (indoor) return player.mode === 'ground' ? roomOffer() : null;
   if (!mine && buoyNear(player))
     return {
@@ -2040,7 +2287,7 @@ function offer() {
           openBench('raft');
           return;
         }
-        charts('Sailing to', 'Set sail');
+        setSail();
       },
     });
   } else if (s) {
@@ -2100,7 +2347,7 @@ function offer() {
 function aim() {
   const [x, y] = place(player.x, player.y + 0.8, player.z),
     dx = mouse.x - x,
-    dy = (mouse.y - y) / Math.sin(cam.pitch);
+    dy = (mouse.y - y) / Math.sin(deepNow || cam.pitch);
   if (Math.hypot(dx, dy) > 14) player.face = Math.atan2(right.x * dx + Math.sin(cam.yaw) * dy, right.z * dx + Math.cos(cam.yaw) * dy);
 }
 // A right click does what F does here; otherwise it uses what is in his off-hand, or eats or places what he is holding.
@@ -2126,7 +2373,7 @@ function useOff() {
     if (it?.place) {
       if (indoor) {
         if (want && bag === player.pack) setDown();
-      } else if (mine) player.events.push('noroom');
+      } else if (mine || atPort) player.events.push('noroom');
       else {
         aim();
         putDown(player, bag, i);
@@ -2162,7 +2409,7 @@ function useHand(input) {
   if (it?.place) {
     if (input.use) {
       if (indoor) setDown();
-      else if (mine) player.events.push('noroom');
+      else if (mine || atPort) player.events.push('noroom');
       else {
         aim();
         putDown(player);
@@ -2184,6 +2431,10 @@ const LOUD = new Set([
   'goldheart',
   'gone',
   'mounted',
+  'roughsea',
+  'seaend',
+  'whale',
+  'dolphins',
   'flowerhops',
   'gapstone',
   'starfalls',
@@ -2267,6 +2518,11 @@ const SAY = {
   triallanded: 'You landed too soon. Touch the stone to try again.',
   triallate: 'Out of time! Touch the stone to try again.',
   gaveup: 'Another time, then.',
+  roughsea: 'The waves are too rough for this raft. It needs a copper hull.',
+  seaend: 'There is nothing out here but mist. Better turn round.',
+  hauled: 'You fish it out of the water.',
+  whale: 'A whale! It has come up to look at you.',
+  dolphins: 'Dolphins! They like how fast you are going.',
   flowerhops: 'It was here a moment ago...',
   gapstone: 'There is a gap in the ring, about as big as a stone.',
   starfalls: 'Something bright is falling out of the sky!',
@@ -2306,7 +2562,11 @@ function keep() {
     backUp(localStorageOr(), saveText(player));
   }
 }
-addEventListener('pagehide', keep);
+// Closing with something on the pointer: shut the bag first, or the save would not have it.
+addEventListener('pagehide', () => {
+  if (ui.open) bag(false);
+  keep();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) keep();
 });
@@ -2335,7 +2595,7 @@ const DUST = {
   stone: ['#8d8f98', '#a7a49a', '#6d7080'],
   water: ['#f3fbef', '#b9e6d0', '#7ed0b8'],
 };
-const underfoot = () => (mine ? 'stone' : indoor ? 'path' : surface(player.x, player.y, player.z)),
+const underfoot = () => (mine ? 'stone' : indoor || atSea || atPort ? 'path' : surface(player.x, player.y, player.z)),
   wetAt = (x, z) => (under() ? -99 : waterAt(x, z, player.y));
 function dust(ground, n, x, y, z, k = 1) {
   const wet = ground === 'water';
@@ -2356,7 +2616,7 @@ function footfalls() {
       if (s.kind === 'skid') dust(underfoot(), 9, player.x + player.vx * 0.06, player.y, player.z + player.vz * 0.06, 1.5);
       continue;
     }
-    const ground = mine ? 'stone' : indoor ? 'path' : surface(s.x, player.y, s.z),
+    const ground = mine ? 'stone' : indoor || atSea || atPort ? 'path' : surface(s.x, player.y, s.z),
       fast = s.speed > 5.5;
     sound.step(ground, fast ? 1.3 : clamp(s.speed / 4.6, 0.5, 1));
     if ((ground === 'sand' || ground === 'snow') && !under()) prints.add(s.x, s.z, s.face, s.side);
@@ -2407,6 +2667,35 @@ const lip = stream.reduce((a, p, i) => (i && stream[i - 1].y - p.y > a.d ? { d: 
   ).list,
   FIRE = { x: SPAWN.x + 3, z: SPAWN.z - 2 };
 function surroundings(dt, cave) {
+  if (atSea) {
+    sound.place(
+      {
+        cave: 0,
+        sea: 1,
+        falls: 0,
+        fallsPan: 0,
+        high: clamp(boat.v / 14, 0.1, 0.8),
+        wild: 0,
+        night: 0,
+        rain: sheets,
+        fire: 0,
+        firePan: 0,
+        glide: boat.v > 9,
+        speed: boat.v / 20,
+      },
+      dt,
+    );
+    player.cries.length = 0;
+    return;
+  }
+  if (atPort) {
+    sound.place(
+      { cave: 0, sea: 0.8, falls: 0, fallsPan: 0, high: 0, wild: 0, night: 0, rain: sheets, fire: 0, firePan: 0, glide: false, speed: 0 },
+      dt,
+    );
+    player.cries.length = 0;
+    return;
+  }
   if (indoor) {
     sound.place(
       {
@@ -2558,6 +2847,7 @@ function update(dt) {
   );
   music.step(dt, {
     deep: !!mine,
+    sea: atSea || atPort,
     night: hours.night > 0.5,
     heard: sound.on && navigator.userActivation?.hasBeenActive !== false && !document.hidden,
     hush: !!player.trial,
@@ -2625,7 +2915,7 @@ function update(dt) {
   stepJobs(player, dt);
   stepWorks(player, dt);
   stepUpgrades(player, dt);
-  player.inside = indoor;
+  player.inside = indoor || atSea || atPort;
   player.torch = [player.tool, player.offTool].some((k) => ITEMS[k]?.light);
   player.handKind = held(player)?.kind;
   const wetter = rain(player.days, player.time);
@@ -2635,9 +2925,24 @@ function update(dt) {
   player.rain = COLD || under() || inCave(player.x, player.y + 0.5, player.z) ? 0 : wetter;
   hours.night = light(player.time).night;
   growBeds(player, busy() ? 0 : dt * (1 + sheets));
+  if (atSea && !busy()) {
+    // The whole view rides on the raft, so it moves with every picture, not in steps of its own.
+    const s = Math.sin(cam.base),
+      c = Math.cos(cam.base);
+    stepSea(player, { ahead: -(input.x * s + input.z * c), turn: input.x * c - input.z * s, run: input.run }, dt);
+    before = { x: player.x, y: player.y, z: player.z };
+  }
   while (spare >= 1 / 60) {
     before = { x: player.x, y: player.y, z: player.z };
-    if (mine) {
+    if (atSea) {
+      player.picked = (player.picked ?? 9) + 1 / 60;
+      grow(player, 1 / 60, true);
+    } else if (atPort) {
+      stepPort(player, input, 1 / 60);
+      useHand(input);
+      player.picked = (player.picked ?? 9) + 1 / 60;
+      grow(player, 1 / 60, true);
+    } else if (mine) {
       stepMine(mine, player, input, 1 / 60);
       useHand(input);
       stepDig(mine, player, input, 1 / 60);
@@ -2716,6 +3021,16 @@ function update(dt) {
       sound.play('stone');
       continue;
     }
+    if (e.startsWith('sighted:')) {
+      const id = e.slice(8);
+      say(
+        known(player, id) ? `${ISLES[id].name}, ${whereabouts(id)}.` : `Land, ${whereabouts(id)}! You have never been here before.`,
+        2600,
+      );
+      sound.play('got');
+      continue;
+    }
+    if (e === 'whale' && note(player, 'at:whale')) due = Math.min(due, 0.5);
     if (e.startsWith('moss:')) {
       const n = +e.slice(5);
       sound.play('mossling');
@@ -3031,7 +3346,9 @@ function draw(dt) {
   U.uTime.value = time;
   U.uPlayer.value.set(view.x, view.y, view.z);
   ease(U.uWet, 'value', player.y < wetAt(player.x, player.z) - 0.05 ? 1 : 0, dt, 4);
-  if (mine) {
+  if (atSea) {
+    /* drawn once the camera has moved: see below */
+  } else if (mine) {
     const k = ITEMS[held(player)?.kind]?.tool === 'pick' ? facing(mine, player) : -1;
     pit.update(
       dt,
@@ -3042,7 +3359,8 @@ function draw(dt) {
       bits,
       k >= 0 ? { x: ((k % CELLS) + 0.5) * CELL, z: (Math.floor(k / CELLS) + 0.5) * CELL } : null,
     );
-  } else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time));
+  } else if (atPort) harbour.update(light(player.time).night);
+  else if (indoor) cabin.update(dt, time, player, view, player.room, cam.yaw, want, carry, lit(), bits, light(player.time));
   else {
     if (taiga) taiga(dt, time, player, sheets, player.mode === 'dive', hero.root.position);
     else drizzle(dt, player, sheets, dark > 0.3 || player.mode === 'dive');
@@ -3103,11 +3421,12 @@ function draw(dt) {
     steer(cam, x, y);
   } // a little give, so a drag is smooth
   ease(cam, 'sail', player.mode === 'glide' ? 1 : 0, dt, 5); // seen from lower still while gliding, so the wing never hides him
-  if (under()) indoors(cam, dt);
+  if (atSea) voyage(dt);
+  else if (under()) indoors(cam, dt);
   else follow(cam, player, dt, still || !likes.auto);
   const pitch = cam.pitch;
   U.uOpen.value = cam.open;
-  const close = Math.round(ZOOMS[cam.zoom] * (1 - 0.22 * cam.high));
+  const close = atSea ? SEA_ZOOM[cam.zoom] : Math.round(ZOOMS[cam.zoom] * (1 - 0.22 * cam.high));
   ease(cam, 'ppu', close, dt, 7);
   if (Math.abs(cam.ppu - close) < 0.02) cam.ppu = close;
   const f = cam.focus,
@@ -3115,6 +3434,7 @@ function draw(dt) {
   ease(f, 'x', view.x + player.vx * lead, dt, 8);
   ease(f, 'z', view.z + player.vz * lead, dt, 8);
   ease(f, 'y', view.y + 1, dt, 11);
+  if (atSea) f.set(boat.x - Math.sin(cam.yaw) * AHEAD, 1.2, boat.z - Math.cos(cam.yaw) * AHEAD);
 
   dir.set(Math.sin(cam.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(cam.yaw) * Math.cos(pitch));
   right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -3128,6 +3448,8 @@ function draw(dt) {
   if (slid.length() > 3) slid.set(0, 0, 0);
   scroll.x += slid.dot(right) * u;
   scroll.y += slid.dot(up) * u;
+  // At sea the islands travel with the raft, so sliding the finished picture by the remainder would make them judder.
+  if (atSea) scroll.x = scroll.y = 0;
   const a = scroll.x,
     b = scroll.y,
     sa = Math.round(a),
@@ -3146,8 +3468,9 @@ function draw(dt) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 
+  if (atSea) water_.update(dt, time, player, cam.yaw, u, AHEAD * Math.sin(pitch) + 1.2 * Math.cos(pitch), bits);
   // Shadows cover what is on screen; the light also moves in whole shadow-pixels.
-  const reach = Math.ceil(Math.max((W / close) * 0.62, (H / close) * 1.05) / 6) * 6,
+  const reach = Math.ceil((Math.max((W / close) * 0.62, (H / close) * 1.05) * (likes.deep && !under() ? 1.6 : 1)) / 6) * 6,
     sc = sun.shadow.camera;
   if (sc.right !== reach) {
     sc.left = sc.bottom = -reach;
@@ -3167,7 +3490,18 @@ function draw(dt) {
 
   renderer.info.autoReset = false;
   renderer.info.reset();
-  renderer.shadowMap.needsUpdate = !mine;
+  renderer.shadowMap.needsUpdate = !mine && !atSea && !atPort;
+  deepNow = likes.deep && !under() ? lowView.aim(f, player, cam.yaw, pitch, u, W, H, dt) : 0;
+  if (deepNow) {
+    const fine = coarse ? [1, 1] : most;
+    lowView.size(W, H, fine);
+    U.uFx.value = effects ? 1 : 0;
+    sun.intensity *= 1.25;
+    hero.show(true);
+    lowView.draw(renderer, scene, { fine, blur: likes.blur, hurt: Math.min(1, player.hurt || 0) });
+    hud(dt);
+    return;
+  }
   hero.show(false);
   const moved =
     (Math.abs(cam.yaw - seenAt.yaw) + Math.abs(cam.pitch - seenAt.pitch) + Math.abs(cam.ppu - seenAt.ppu) * 0.02) / Math.max(dt, 0.004);
@@ -3176,18 +3510,18 @@ function draw(dt) {
   seenAt.ppu = cam.ppu;
   turn += (smooth(0.008, 0.09, moved) - turn) * (1 - Math.exp(-dt * (moved > 0.03 ? 24 : 9)));
   if (turn < 0.01) turn = 0;
-  grain = turn && !coarse ? most : 1;
-  if (grain > 1 && (!fine3 || fine3.width !== W * grain)) {
+  grain = turn && !coarse ? most : [1, 1];
+  if (grain[0] > 1 && (!fine3 || fine3.width !== W * grain[0] || fine3.height !== H * grain[1])) {
     fine3?.dispose();
-    fine3 = new THREE.WebGLRenderTarget(W * grain, H * grain, {
+    fine3 = new THREE.WebGLRenderTarget(W * grain[0], H * grain[1], {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
-      depthTexture: new THREE.DepthTexture(W * grain, H * grain, THREE.UnsignedIntType),
+      depthTexture: new THREE.DepthTexture(W * grain[0], H * grain[1], THREE.UnsignedIntType),
     });
   }
-  const shot = grain > 1 ? fine3 : target;
+  const shot = grain[0] > 1 ? fine3 : target;
   renderer.setRenderTarget(shot);
-  renderer.render(mine ? pit.scene : indoor ? cabin.scene : scene, camera);
+  renderer.render(atSea ? water_.scene : atPort ? harbour.scene : mine ? pit.scene : indoor ? cabin.scene : scene, camera);
   const c = calm.uniforms;
   c.tC.value = shot.texture;
   c.tD.value = shot.depthTexture;
@@ -3268,7 +3602,9 @@ function drawHero(u, sa, sb, a, b) {
   heroCam.updateMatrixWorld();
   renderer.setRenderTarget(portrait);
   renderer.clear();
+  scene.matrixWorldAutoUpdate = under(); // ashore everything was put in its place a moment ago, for the main picture
   renderer.render(scene, heroCam);
+  scene.matrixWorldAutoUpdate = true;
   // Feet on screen, in steps of one real screen pixel.
   const x = (feet.dot(right) - cam.focus.dot(right)) * u + a - sa + W / 2,
     y = (feet.dot(up) - cam.focus.dot(up)) * u + b - sb + H / 2,
@@ -3289,8 +3625,36 @@ function drawHero(u, sa, sb, a, b) {
   o.line.value.set(player.mode === 'dive' ? -999 : (wetAt(player.x, player.z) - feet.y) * hu * Math.cos(HPITCH), Math.sin(tilt), 1);
 }
 
-// Slow computers: bigger pixels first, then no shadows, rather than run like treacle.
-// Slow computers lose the extra effects first.
+// Slow computers give things up one at a time, the least missed first: half the samples while the view turns, the extra effects,
+// small pixels, shadows. Kept until the game is closed, so that it is not learned again on every island.
+const LAST = 4;
+let pace = 0,
+  began = 0, // how slow it was before anything was given up
+  turned = 0,
+  turnLag = 0.016,
+  settledPace = false;
+function setPace(n) {
+  pace = n;
+  most = n > 0 ? [2, 1] : [2, 2];
+  effects = likes.effects && n < 2;
+  const c = likes.chunky || n > 2 ? 1 : 0;
+  if (c !== coarse) {
+    coarse = c;
+    resize();
+  }
+  sun.castShadow = n < LAST;
+  try {
+    sessionStorage.setItem('isles-pace', n);
+  } catch {
+    /* then it is learned again */
+  }
+}
+try {
+  const n = Number(sessionStorage.getItem('isles-pace'));
+  if (n > 0 && n <= LAST) setPace(n);
+} catch {
+  /* nothing kept */
+}
 let measured = 0,
   manual = false;
 function frame(now) {
@@ -3299,23 +3663,41 @@ function frame(now) {
   const raw = (now - last) / 1000,
     dt = Math.min(0.1, raw || 0);
   last = now;
-  if (raw < 0.5 && !under() && !busy() && ++measured > 90) {
+  if (raw < 0.5 && !under() && !busy() && (measured += raw) > 1.5) {
     lag = lag * 0.98 + raw * 0.02;
-    if (measured > 300 && lag > 0.03) {
+    // Turning is the dearest thing to draw, and too short to show up in the rest.
+    if (grain[0] > 1 && pace === 0 && !settledPace) {
+      turnLag = turnLag * 0.95 + raw * 0.05;
+      if (++turned > 50 && turnLag > 0.0205) setPace(1);
+    }
+    if (measured > 5 && lag > 0.0225 && !settledPace) {
+      began ||= lag;
       measured = 0;
-      lag = 0;
-      if (effects) effects = false;
-      else if (coarse) sun.castShadow = false;
+      if (pace < LAST) setPace(pace + 1);
       else {
-        coarse = 1;
-        resize();
+        // Nothing helped, as on a screen that only shows 30 pictures a second: then he may as well have it all back.
+        if (lag > began * 0.93) setPace(0);
+        settledPace = true;
       }
+      lag = 0.016;
     }
   }
   update(dt);
   draw(dt);
 }
+renderer.compile(scene, camera); // start every shader at once: the graphics card then builds them side by side, not one after another
 update(1 / 60);
+// Everything is drawn once, all round and as finely as when the view turns, while the fade still hides it. Left until it is
+// first seen, it makes the first turn stop for a moment.
+{
+  const unseen = [];
+  scene.traverse((o) => o.frustumCulled && unseen.push(o));
+  for (const o of unseen) o.frustumCulled = false;
+  turn = 1;
+  draw(1 / 60);
+  for (const o of unseen) o.frustumCulled = true;
+  turn = 0;
+}
 draw(1 / 60);
 $('fade').style.opacity = 0;
 sacks();
@@ -3323,8 +3705,42 @@ requestAnimationFrame((t) => {
   last = t;
   frame(t);
 });
+if (player.port && PORT_OPEN.open) moor(player.port);
 if (returned === 'back' && HOME) say('Welcome back');
 if (!HOME || Object.keys(player.others).length) banner(ISLES[ID].name);
+// Once after an update, for anyone who has played before.
+{
+  const NEWS = '1.25',
+    box = localStorageOr();
+  let read = null;
+  try {
+    read = box.getItem('isles-news');
+    box.setItem('isles-news', NEWS);
+  } catch {
+    read = NEWS;
+  }
+  if (read !== NEWS && returned === 'back')
+    setTimeout(
+      () =>
+        !busy() &&
+        ask('New in version 1.25', [
+          {
+            label: 'Try the new look',
+            text: 'A low camera, sunbeams and glow. Turn it off again in Settings.',
+            act: () => {
+              likes.deep = true;
+              keepSettings(localStorageOr(), likes);
+            },
+          },
+          {
+            label: 'Carry on as before',
+            text: 'Also new: go to your raft and choose Out to sea to sail it yourself. And it all runs smoother.',
+            act() {},
+          },
+        ]),
+      1400,
+    );
+}
 if (returned === 'spare') say('Your last save was damaged, so this is your newest spare copy.', 5000);
 if (returned === 'broken') say('I could not read your last save, so this is a fresh start.');
 // Handle for tests: tick(n) runs n frames by hand at exactly 60 a second.
@@ -3377,6 +3793,17 @@ window.__isles = {
   goIn,
   goOut,
   likes,
+  setSail,
+  putOut,
+  comeAshore,
+  boat,
+  sea,
+  get atPort() {
+    return atPort;
+  },
+  get atSea() {
+    return atSea;
+  },
   get indoor() {
     return indoor;
   },
@@ -3409,6 +3836,7 @@ window.__isles = {
     calls: renderer.info.render.calls,
     tris: renderer.info.render.triangles,
     slow: +lag.toFixed(4),
+    pace,
     scale,
     H,
     shadows: sun.castShadow,

@@ -56,6 +56,22 @@ It needs 64-bit Windows. Your game saves itself on your own computer. Installing
 | **Dig** | Every mine level is different, with better ore the deeper you go |
 | **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
 
+## Sail there yourself
+
+<p align="center">
+  <img src="docs/sea.png" alt="Steering a small raft towards Castle Isle, with its cliffs and palm trees standing up over the horizon" width="100%">
+</p>
+
+Mend your raft and choose **Out to sea**. Steer with `W`, `A`, `S` and `D`, watch the wind, fish crates out of the water, and look out for company. If you would rather not, the raft still knows the way to any island you have been to.
+
+## Two ways to see it
+
+<p align="center">
+  <img src="docs/look.png" alt="The village on Castle Isle in the new look: a low camera, warm evening light and a soft background" width="100%">
+</p>
+
+The usual view looks down from above. The **new look** has a low camera, sunbeams and glow. Turn it on in **Settings**, under Picture. It needs a bit more from your computer.
+
 ## Under the lagoon
 
 <p align="center">

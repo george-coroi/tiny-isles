@@ -21,6 +21,7 @@ import {
   finds,
   loose,
   makePack,
+  putBack,
   count,
   add,
   take,
@@ -62,6 +63,9 @@ import * as V from '../src/village.js';
 import * as D from '../src/hush.js';
 import * as MU from '../src/music.js';
 import * as X from '../src/secrets.js';
+import * as SEA from '../src/sea.js';
+import * as PT from '../src/port.js';
+import { FAR_ISLES, POINTS, WIDE as BAKED } from '../src/seadata.js';
 import { gulls } from '../src/critters.js';
 import { makePad, nextThing } from '../src/pad.js';
 import { existsSync } from 'node:fs';
@@ -204,6 +208,7 @@ if (HOME)
   }
 // These are about things only Home has: its mountain, cave, lake and stream, or lists written for it.
 const AT_HOME = new Set([
+  'the floating port: up the steps, into the water, out again, and saved',
   'walk the paths',
   'climb the first cliff from 40 sides, straight and 45 degrees off',
   'climbing keys',
@@ -3152,6 +3157,292 @@ const tests = {
     assert.deepEqual([q.secrets, q.letters, q.lastBottle], [p.secrets, 2, 4]);
     assert(unpack(JSON.stringify({ v: 1, secrets: [5, '<b>', 'home:rock', 'home:rock'] }), q) && q.secrets.length === 1);
     p.events.length = p.gains.length = 0;
+  },
+  'the sea: every island can be sailed to, and nothing is run through'() {
+    // The copies seen from the raft must match the real islands. If this fails, run: node tools/bake-sea.mjs
+    const high = Buffer.from(FAR_ISLES[ID].high, 'base64');
+    let off = 0;
+    for (let j = 0; j < POINTS; j += 3)
+      for (let i = 0; i < POINTS; i += 3) {
+        const x = (i / (POINTS - 1) - 0.5) * BAKED,
+          z = (j / (POINTS - 1) - 0.5) * BAKED,
+          w = W.waterAt(x, z),
+          b = W.bare(x, z),
+          h = b < w - 0.05 && w > 0.5 ? w : b;
+        off += Math.abs(high[j * POINTS + i] / 7 - 6 - Math.max(-6, Math.min(30.4, h))) > 0.4;
+      }
+    assert(off < 12, off + ' points differ: run tools/bake-sea.mjs');
+    const p = spot(W.SPAWN.x - 2, W.SPAWN.z - 2),
+      { boat, sea, CHART } = SEA,
+      ids = Object.keys(CHART),
+      r = W.rng(8),
+      gap = (a, b) => Math.hypot(CHART[a][0] - CHART[b][0], CHART[a][1] - CHART[b][1]);
+    assert(
+      ids.join() ===
+        Object.keys(ISLES)
+          .filter((k) => CHART[k])
+          .sort((a, b) => ids.indexOf(a) - ids.indexOf(b))
+          .join() && Object.keys(ISLES).length === ids.length,
+    );
+    for (const a of ids) for (const b of ids) assert(a === b || gap(a, b) > 400, a + ' is too near ' + b);
+    for (const o of SEA.ISLETS) assert(SEA.nearestIsle(o.x, o.z).d > 180, o.id + ' is too near an island');
+    Object.assign(p, { boat: 2, others: {}, secrets: [], events: [], stamina: 100 });
+    // Steer at each island in turn, and land.
+    const legs = [];
+    for (const to of ids) {
+      if (to === ID) continue;
+      SEA.castOff(p);
+      assert(SEA.nearestIsle().id === ID && !SEA.seaOffer(p)?.islet);
+      let t = 0,
+        landed = false;
+      for (; t < 150 && !landed; t += DT) {
+        const [x, z] = CHART[to],
+          bank = SEA.ISLETS.find((o) => Math.hypot(o.x - boat.x, o.z - boat.z) < 26),
+          mid = SEA.nearestIsle(),
+          block = mid.id !== to && mid.d < 130 ? mid : bank,
+          want = Math.atan2(x - boat.x, z - boat.z);
+        let turn = Math.atan2(Math.sin(boat.face - want), Math.cos(boat.face - want)) * 2;
+        if (block) {
+          const a = Math.atan2(block.x - boat.x, block.z - boat.z),
+            e = Math.atan2(Math.sin(a - boat.face), Math.cos(a - boat.face));
+          if (Math.abs(e) < 1) turn = e > 0 ? 1 : -1;
+        }
+        SEA.stepSea(p, { ahead: 1, turn: Math.max(-1, Math.min(1, turn)), run: false }, DT, r);
+        for (const id of ids) assert(Math.hypot(CHART[id][0] - boat.x, CHART[id][1] - boat.z) > SEA.SHORE - 0.5, 'sailed on to dry land');
+        assert(Number.isFinite(boat.x + boat.z + boat.v + p.x + p.y) && boat.v < 20);
+        landed = SEA.seaOffer(p)?.land === to;
+      }
+      assert(landed, `never reached ${to}: ${boat.x.toFixed(0)}, ${boat.z.toFixed(0)}`);
+      legs.push(to + ' ' + t.toFixed(0));
+    }
+    // A raft with no hull is turned back from the rough water, but not from the calm.
+    p.boat = 1;
+    const rough = ids.filter((k) => ISLES[k].boat > 1 && k !== ID)[0];
+    Object.assign(boat, { x: CHART[rough][0] + 200, z: CHART[rough][1], face: -Math.PI / 2, v: 10 });
+    p.events.length = 0;
+    for (let t = 0; t < 40; t += DT) SEA.stepSea(p, { ahead: 1, turn: 0, run: true }, DT, r);
+    assert(
+      Math.hypot(CHART[rough][0] - boat.x, CHART[rough][1] - boat.z) > SEA.LAND + 10 && p.events.includes('roughsea') && !SEA.seaOffer(p),
+    );
+    p.boat = 2;
+    // The end of the world, the things that float, and the whale.
+    Object.assign(boat, { x: 700, z: 400, face: 1.05, v: 10 });
+    for (let t = 0; t < 40; t += DT) SEA.stepSea(p, { ahead: 1, turn: 0, run: false }, DT, r);
+    assert(Math.hypot(boat.x, boat.z) <= SEA.EDGE + 1 && p.events.includes('seaend'));
+    p.pack = makePack();
+    p.events.length = 0;
+    Object.assign(boat, { x: 200, z: -120, face: 1, v: 8 });
+    let most = 0;
+    for (let t = 0; t < 400; t += DT) {
+      const c = sea.crates[0],
+        want = c ? Math.atan2(c.x - boat.x, c.z - boat.z) : boat.face - 0.3;
+      SEA.stepSea(
+        p,
+        { ahead: 1, turn: Math.max(-1, Math.min(1, Math.atan2(Math.sin(boat.face - want), Math.cos(boat.face - want)) * 2)), run: false },
+        DT,
+        r,
+      );
+      most = Math.max(most, sea.crates.length);
+    }
+    const hauled = p.events.filter((e) => e === 'hauled').length;
+    assert(
+      hauled > 5 && most <= 8 && p.pack.some(Boolean) && p.events.includes('whale') && p.events.includes('dolphins'),
+      JSON.stringify([hauled, most, p.events.includes('whale')]),
+    );
+    // Each sandbank pays once.
+    const o = SEA.ISLETS[0];
+    assert(SEA.search(p, o) && !SEA.search(p, o));
+    // A game saved at sea wakes up in camp.
+    const q = spot(0, 0);
+    p.events.length = p.gains.length = 0;
+    assert(unpack(saveText(p), q) && Math.hypot(q.x - W.SPAWN.x, q.z - W.SPAWN.z) < 1 && q.secrets.includes(o.id));
+    p.gains.length = 0;
+    // A full bag loses nothing: the sandbank and the crate wait, and each is taken exactly once when there is room.
+    const all = () => p.pack.reduce((s, b) => s + (b?.n || 0), 0),
+      bank = SEA.ISLETS[1], // copper bars and wood
+      float = (loot) => (sea.crates = [{ x: boat.x, z: boat.z, loot, kind: 'crate', turn: 0 }]),
+      still = (secs = DT) => {
+        for (let t = 0; t < secs; t += DT) SEA.stepSea(p, { ahead: 0, turn: 0, run: false }, DT, r);
+      };
+    p.pack = makePack().map(() => ({ kind: 'stone', n: 12 }));
+    p.pack[4] = null; // room for the bars, but not for the wood as well
+    let had = all();
+    p.events.length = 0;
+    assert(
+      !SEA.search(p, bank) && all() === had && !p.secrets.includes(bank.id) && p.events.join() === 'full',
+      'the sandbank gave part of it',
+    );
+    Object.assign(boat, { x: 260, z: -60, v: 0 });
+    p.pack[4] = { kind: 'stone', n: 12 };
+    had = all();
+    float({ wood: 4 });
+    p.events.length = 0;
+    still(2);
+    assert(sea.crates.length === 1 && all() === had && p.events.filter((e) => e === 'full').length === 1, 'a crate was lost, or nagged');
+    p.pack[4] = p.pack[5] = null;
+    still(1);
+    assert(!sea.crates.length && count(p.pack, 'wood') === 4 && p.gains.length === 4, 'a crate is taken once');
+    assert(SEA.search(p, bank) && !SEA.search(p, bank) && count(p.pack, 'wood') === 10 && count(p.pack, 'copperbar') === 3);
+    // Landing saves first: what floats past in the fade stays in the water.
+    float({ fibre: 5 });
+    p.sailing = ids[1];
+    still(1);
+    assert(sea.crates.length === 1 && !count(p.pack, 'fibre'));
+    p.sailing = null;
+    // Nothing out here can hurt him, and nothing can be put down in the water, wherever he is.
+    p.health = 20;
+    still(30);
+    assert(p.health === 20 && !p.woke);
+    p.pack[7] = { kind: 'chest', n: 1 };
+    p.hand = 7;
+    for (const id of ids)
+      for (let a = 0; a < 6.28; a += 0.1)
+        for (const d of [SEA.SHORE, SEA.SHORE + 6, SEA.LAND]) {
+          Object.assign(boat, { x: CHART[id][0] + Math.sin(a) * d, z: CHART[id][1] + Math.cos(a) * d, face: a + Math.PI, v: 0 });
+          still();
+          assert(!build(p) && p.pack[7]?.kind === 'chest', 'a chest went overboard');
+        }
+    // Wherever he is, a save keeps all he has, on this island and the others. So does a save with no boat, or with fields nobody knows.
+    p.others = { [ids.find((k) => k !== ID)]: { at: 5, x: 1, z: 2, built: [['chest', 3, 4, 0, 0, [['pearl', 5]]]] } };
+    p.tips = ['sail'];
+    p.seen = { 'at:whale': 1 };
+    const s = JSON.parse(saveText(p, 9)),
+      back = spot(0, 0);
+    assert(unpack(JSON.stringify({ ...s, sea: { x: 1e9 }, raft: null }), back, 9));
+    assert(
+      JSON.stringify(back.pack) === JSON.stringify(p.pack) &&
+        back.secrets.join() === p.secrets.join() &&
+        JSON.stringify(back.others) === JSON.stringify(p.others) &&
+        back.boat === 2 &&
+        back.health === 20 &&
+        back.tips.includes('sail') &&
+        back.seen['at:whale'] &&
+        dry(back),
+      'something was lost at sea',
+    );
+    delete s.boat;
+    assert(unpack(JSON.stringify(s), back, 9) && back.boat === 0 && back.pack[7].kind === 'chest');
+    // The bag shutting out here with something on the pointer: back where it came from, never overboard.
+    const full = () => makePack().map(() => ({ kind: 'stone', n: 12 })),
+      hand2 = [null],
+      torch = { kind: 'torch', n: 1 };
+    assert(!putBack(torch, full(), hand2) && hand2[0].kind === 'torch', 'the off-hand item was lost');
+    assert(putBack(torch, full(), hand2)?.kind === 'torch', 'what will not fit must be handed back');
+    sea.crates = [];
+    p.gains.length = p.events.length = 0;
+    return 'seconds from here: ' + legs.join(', ') + '; ' + hauled + ' things fished out in 400 s';
+  },
+  'the floating port: up the steps, into the water, out again, and saved'() {
+    PT.harbour.open = true;
+    const p = spot(W.SPAWN.x, W.SPAWN.z);
+    Object.assign(p, { events: [], stamina: 100 });
+    PT.enterPort(p);
+    const none = { x: 0, z: 0, run: false, jump: false },
+      check = () => {
+        const f = PT.floorAt(p.x, p.z);
+        if (p.mode === 'ground') assert(f !== null && Math.abs(p.y - f) < 1e-9, `off the boards at ${p.x}, ${p.z}`);
+        assert(p.y >= -1.06 && (p.mode !== 'swim' || f === null), `through something: ${p.mode} ${p.x}, ${p.y}, ${p.z}`);
+      },
+      walk = (x, z, secs = 8, more = {}) => {
+        for (let t = 0; t < secs && Math.hypot(x - p.x, z - p.z) > 0.2; t += DT) {
+          const l = Math.hypot(x - p.x, z - p.z);
+          PT.stepPort(p, { ...none, ...more, x: (x - p.x) / l, z: (z - p.z) / l }, DT);
+          check();
+        }
+        return Math.hypot(x - p.x, z - p.z) < 0.3;
+      };
+    assert(PT.byRaft(p) && walk(-2, 4) && walk(-2, -1.5) && Math.abs(p.y - 2.2) < 0.01, 'could not climb the steps');
+    assert(walk(-2, 4) && Math.abs(p.y - 0.6) < 0.01, 'could not come down again');
+    // Straight off the quay into the gap, and straight back out.
+    assert(walk(4, 4), 'lost his way');
+    walk(4, 1.5, 2);
+    for (let i = 0; i < 40; i++) PT.stepPort(p, none, DT);
+    assert(p.mode === 'swim' && p.events.includes('splash'), 'no splash');
+    walk(4, 6, 3);
+    assert(p.mode === 'ground' && Math.abs(p.y - 0.6) < 0.01, 'could not climb out');
+    // The high end of the steps is a wall from the quay side, jumping or not.
+    PT.enterPort(p, { x: 1, z: 4 });
+    walk(1, 1, 2);
+    assert(p.mode === 'swim');
+    walk(-2, 0.5, 3);
+    assert(p.y < 1, 'got through the side of the steps');
+    // Off the far side of the upper deck: too high to climb back, but the quay is a swim away.
+    PT.enterPort(p, { x: 6, z: -8 });
+    walk(14, -8, 3);
+    assert(p.mode === 'swim', 'no fall from the upper deck');
+    walk(8, -8, 3);
+    assert(p.mode === 'swim', 'climbed a wall that is too high');
+    walk(12, -8);
+    walk(12, 6);
+    walk(5, 6, 4);
+    assert(p.mode === 'ground', 'could not get round to the quay');
+    // Wandering about at random never leaves him inside anything.
+    let seed = 7;
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let go = none;
+    for (let i = 0; i < 20000; i++) {
+      if (i % 40 === 0) go = { x: r() * 2 - 1, z: r() * 2 - 1, run: r() < 0.3, jump: false };
+      PT.stepPort(p, { ...go, jump: r() < 0.02 }, DT);
+      check();
+      assert(Math.hypot(p.x, p.z) <= PT.BOUND + 0.5, 'drifted away');
+    }
+    // A save made on the boards comes back there; old or odd saves do not.
+    PT.enterPort(p, { x: 1, z: -3 });
+    const q = spot(0, 0);
+    p.shelter = { x: W.SPAWN.x, z: W.SPAWN.z };
+    assert(unpack(saveText(p), q) && q.port.x === 1 && q.port.z === -3 && Math.hypot(q.x - W.SPAWN.x, q.z - W.SPAWN.z) < 1);
+    for (const port of [undefined, 0, [99, 99], ['a', 1], {}]) {
+      const t = { ...JSON.parse(saveText(p)), port };
+      assert(unpack(JSON.stringify(t), q) && q.port === null, 'took ' + JSON.stringify(port));
+    }
+    // The raft: stops short of the port, is offered a mooring, and casts off clear of it.
+    const { boat, sea, PORT } = { ...SEA, PORT: PT.PORT };
+    SEA.castOff(p);
+    Object.assign(boat, { x: PORT.x, z: PORT.z + 60, face: Math.PI, v: 8 });
+    for (let t = 0; t < 12; t += DT) SEA.stepSea(p, { ahead: 1, turn: 0, run: false }, DT, () => 0.5);
+    assert(Math.abs(Math.hypot(boat.x - PORT.x, boat.z - PORT.z) - PT.SOLID) < 1 && SEA.seaOffer(p).port, 'no mooring');
+    SEA.castOffPort(p);
+    assert(!SEA.seaOffer(p) && sea.crates.length === 0);
+    p.port = null;
+    PT.harbour.open = false;
+    p.events.length = p.gains.length = 0;
+  },
+  'the sea says things once, and never loses what will not fit'() {
+    const p = spot(W.SPAWN.x - 2, W.SPAWN.z - 2),
+      { boat, sea, CHART } = SEA,
+      wrong = [];
+    Object.assign(p, { boat: 2, others: {}, secrets: [], events: [], stamina: 100 });
+    // The straight way from Home to Castle passes a place that is near to both.
+    SEA.castOff(p);
+    Object.assign(boat, { x: 150, z: 42, face: Math.atan2(430, 120), v: 13 });
+    for (let t = 0; t < 12; t += DT) SEA.stepSea(p, { ahead: 1, turn: 0, run: false }, DT, () => 0.5);
+    const seen = p.events.filter((e) => e.startsWith('sighted:'));
+    if (seen.length !== new Set(seen).size || !seen.length) wrong.push('sighted ' + seen.length + ' times');
+    // With a full backpack a sandbank keeps its chest, and a crate stays in the water.
+    const o = SEA.ISLETS[0],
+      full = () => makePack().map(() => ({ kind: 'stone', n: 999 }));
+    Object.assign(p, { pack: full(), events: [] });
+    if (SEA.search(p, o) || p.secrets.includes(o.id) || !p.events.includes('full')) wrong.push('a full backpack loses a sandbank');
+    Object.assign(boat, { x: 200, z: -120, face: 1, v: 0 });
+    Object.assign(sea, { crates: [{ x: 200, z: -119, loot: { wood: 4 }, kind: 'crate', turn: 0 }], whale: null });
+    p.events.length = 0;
+    for (let k = 0; k < 60; k++) SEA.stepSea(p, { ahead: 0, turn: 0, run: false }, DT, () => 0.5);
+    if (sea.crates.length !== 1 || p.events.filter((e) => e === 'full').length !== 1) wrong.push('a full backpack loses a crate, or nags');
+    p.pack = makePack();
+    SEA.stepSea(p, { ahead: 0, turn: 0, run: false }, DT, () => 0.5);
+    if (sea.crates.length || !SEA.search(p, o) || !p.secrets.includes(o.id)) wrong.push('cannot take them with room again');
+    // No island's name hangs over a different island in front of it.
+    Object.assign(boat, { x: 150, z: -100 });
+    const names = SEA.bearings?.(Math.atan2(150 + 380, -100 - 260)) || [];
+    if (!names.find((q) => q.id === 'ring')?.covered || names.find((q) => q.id === 'home').covered)
+      wrong.push('Ring is named on top of Home');
+    // The sailing hint is remembered.
+    const q = spot(0, 0);
+    p.tips = ['pick', 'sail'];
+    if (!unpack(saveText(p), q) || q.tips.join() !== 'pick,sail') wrong.push('the sailing hint is forgotten');
+    boat.out = false;
+    p.gains.length = 0;
+    assert.deepEqual(wrong, []);
   },
   'the ground knows what it is made of'() {
     const at = (x, z, y = W.ground(x, 9, z)) => W.surface(x, y, z),

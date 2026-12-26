@@ -63,12 +63,12 @@ function shaded(x, y, z) {
   return 0;
 }
 
-const chunksOf = () => {
+const chunksOf = (size = CHUNK) => {
   const m = new Map();
   return {
     m,
     at(x, z, make) {
-      const k = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
+      const k = Math.floor(x / size) + ',' + Math.floor(z / size);
       if (!m.has(k)) m.set(k, make());
       return m.get(k);
     },
@@ -77,8 +77,8 @@ const chunksOf = () => {
 
 // Flat pictures facing the camera, one instance each.
 export class Cards {
-  constructor() {
-    this.c = chunksOf();
+  constructor(size) {
+    this.c = chunksOf(size);
     this.n = 0;
   }
   // o: scale, base (0 stands, .5 centred, 1 hangs), sway (px; 2 = grass), row, alt, tone, phase, bend, near, pick
@@ -149,10 +149,10 @@ export class Cards {
   }
 }
 // Real surfaces: fronds (sprites on drooping strips) and trunks.
-class Mesh {
-  constructor(extras) {
+export class Mesh {
+  constructor(extras, size) {
     this.extras = extras;
-    this.c = chunksOf();
+    this.c = chunksOf(size);
     this.tris = 0;
   }
   at(x, z) {
@@ -178,22 +178,8 @@ class Mesh {
   }
 }
 
-export function buildPlants(scene) {
-  const t0 = performance.now(),
-    r = rng(7);
-  const crown = new Cards(),
-    low = new Cards(),
-    frond = new Mesh([
-      ['arts', 2],
-      ['tint', 4],
-      ['rock', 2],
-    ]),
-    wood = new Mesh([
-      ['color', 3],
-      ['bark', 2],
-      ['rock', 2],
-    ]);
-
+// How every tree is put together. The sea uses it too, for the islands seen from the raft.
+export function painter({ crown, low, frond, wood, r, ground }) {
   // A drooping leaf: two strips folded along the rib. o: L length, W half width, rise, drop, fold, art, row, tone, sway
   function blade(x, y, z, a, o) {
     const c = frond.at(x, z),
@@ -416,7 +402,7 @@ export function buildPlants(scene) {
       for (let k = 0; k < 7; k++) {
         const a = r() * TAU,
           d = r() * 2.6;
-        low.add('litter', r, t.x + Math.cos(a) * d, height(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d) + 0.02, t.z + Math.sin(a) * d, {
+        low.add('litter', r, t.x + Math.cos(a) * d, ground(t.x + Math.cos(a) * d, t.z + Math.sin(a) * d) + 0.02, t.z + Math.sin(a) * d, {
           base: 0.3,
           row: 'gold',
           tone: 1,
@@ -446,7 +432,7 @@ export function buildPlants(scene) {
           c = Math.cos(a),
           q = Math.sin(a),
           R = 1.25;
-        const g = height(t.x + c * R, t.z + q * R);
+        const g = ground(t.x + c * R, t.z + q * R);
         tube(
           [
             [t.x + c * 0.3, t.y + 2.7, t.z + q * 0.3],
@@ -561,6 +547,35 @@ export function buildPlants(scene) {
         });
     },
   };
+  return { blade, tube, lobe, draw };
+}
+export const FROND = [
+    ['arts', 2],
+    ['tint', 4],
+    ['rock', 2],
+  ],
+  TRUNK = [
+    ['color', 3],
+    ['bark', 2],
+    ['rock', 2],
+  ];
+export function buildPlants(scene) {
+  const t0 = performance.now(),
+    r = rng(7);
+  const crown = new Cards(),
+    low = new Cards(),
+    frond = new Mesh([
+      ['arts', 2],
+      ['tint', 4],
+      ['rock', 2],
+    ]),
+    wood = new Mesh([
+      ['color', 3],
+      ['bark', 2],
+      ['rock', 2],
+    ]);
+
+  const { blade, tube, lobe, draw } = painter({ crown, low, frond, wood, r, ground: height });
   for (const t of trees) draw[t.kind](t, shaded(t.x, t.y + t.h, t.z) ? -1 : 0, r() * TAU);
 
   // ---- Undergrowth. It takes the shadows of whatever stands over it, so it is never brighter than the ground it grows on. ----

@@ -1,6 +1,6 @@
 // The inventory: what is in his hands and bag, a chest's contents beside it, and things to make by hand. Also the pop-ups and the label over things in reach.
 // It works like Minecraft's: click to pick a pile up and put it down, right-click for half or one, shift-click to send it across.
-import { ITEMS, MORE, HOT, count, called, clickSlot, sendSlot, swap, tidyUp } from './items.js';
+import { ITEMS, MORE, HOT, count, called, clickSlot, sendSlot, putBack, swap, tidyUp } from './items.js';
 import { RECIPES, ready, has } from './craft.js';
 import { buildJournal } from './journalui.js';
 import { buildMap } from './mapui.js';
@@ -226,11 +226,11 @@ export function buildPackUi(pictures, act) {
     files.append(b);
   }
   const KEYS = [
-    ['W A S D', 'Move'],
-    ['Shift', 'Sprint'],
+    ['W A S D', 'Move. On the raft: W sails, A and D steer, S slows down'],
+    ['Shift', 'Sprint, or sail faster'],
     ['Space', 'Jump. Press again in the air to glide'],
     ['Left click', 'Use what is in your hand'],
-    ['F or right click', 'Pick up, open, use'],
+    ['F or right click', 'Pick up, open, use, land the raft'],
     ['1 to 0, or mouse wheel', 'Change what you are holding'],
     ['X', 'Swap it with your off-hand'],
     ['Q and E, or right-drag', 'Turn the view'],
@@ -239,18 +239,18 @@ export function buildPackUi(pictures, act) {
     ['C', 'Let go of a cliff. Dive, when you know how. In your hut, turn furniture'],
     ['R', 'Inventory'],
     ['J', 'Journal: what to do next'],
-    ['T', 'Map'],
+    ['T', 'Map. On the raft, the map of the sea'],
     ['Esc', 'Settings'],
     ['H', 'Show or hide the help'],
     ['M', 'Sound on or off'],
     ...(act.quit ? [['F11', 'Full screen']] : []),
   ];
   const PAD = [
-    ['Left stick', 'Move. Press it to sprint'],
+    ['Left stick', 'Move, or sail and steer the raft. Press it to sprint'],
     ['Right stick', 'Look round. Press it to look ahead'],
     ['A', 'Jump, and again in the air to glide. In a window, choose'],
     ['B', 'Let go of a cliff, or dive. In a window, close it'],
-    ['X', 'Pick up, open, talk. In a window, send across'],
+    ['X', 'Pick up, open, talk, land the raft. In a window, send across'],
     ['Y', 'Inventory'],
     ['Right trigger', 'Use what is in your hand'],
     ['Left trigger', 'Use your other hand'],
@@ -458,9 +458,8 @@ export function buildPackUi(pictures, act) {
     if (!cursor.o) return;
     const o = cursor.o;
     cursor.o = null;
-    const bags = [o];
-    sendSlot(bags, 0, [[player.pack, 0, player.pack.length]]);
-    if (bags[0]) act.throwOut(bags[0]);
+    const rest_ = putBack(o, player.pack, player.off);
+    if (rest_) act.throwOut(rest_);
   }
   return {
     get open() {

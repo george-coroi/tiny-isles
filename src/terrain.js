@@ -17,6 +17,15 @@ const geometry = (attributes, index) => {
 // For each grid point: how high the cliff top above it is (its own height on gentle ground), and how open to the sky it is.
 const rim = new Float32Array(GN * GN),
   sky = new Float32Array(GN * GN);
+// Where to look for something that shuts the sky out: across, along, how far, how much it counts.
+const ROUND = [];
+for (let a = 0; a < 8; a++)
+  for (const [d, w] of [
+    [1, 1],
+    [2, 0.7],
+    [3.4, 0.4],
+  ])
+    ROUND.push([Math.cos(a * 0.785) * d, Math.sin(a * 0.785) * d, d, w]);
 for (let j = 0; j < GN; j++)
   for (let i = 0; i < GN; i++) {
     const k = j * GN + i,
@@ -47,15 +56,11 @@ for (let j = 0; j < GN; j++)
       sky[k] = 0.55 + 0.45 * smooth(0, 1.8, h - march(-1));
     } else {
       let shut = 0;
-      for (let a = 0; a < 8; a++)
-        for (const [d, w] of [
-          [1, 1],
-          [2, 0.7],
-          [3.4, 0.4],
-        ]) {
-          const up = bare(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d) - h;
-          if (up > 0.7) shut += w * Math.min(1, up / d / 1.5);
-        }
+      for (let n = 0; n < ROUND.length; n++) {
+        const o = ROUND[n],
+          up = bare(x + o[0], z + o[1]) - h;
+        if (up > 0.7) shut += o[3] * Math.min(1, up / o[2] / 1.5);
+      }
       sky[k] = 1 - clamp(shut / 7, 0, 0.75);
     }
   }
@@ -154,6 +159,7 @@ export function buildTerrain(scene) {
     for (let i = 0; i < GN - 1; i += STEP) {
       const m = new THREE.Mesh(sheet(i, i + STEP, j, j + STEP, at, true), mat);
       m.castShadow = m.receiveShadow = true;
+      m.renderOrder = 1; // after everything that stands on it, so that hidden ground is never painted
       scene.add(m);
     }
   rocks(scene);

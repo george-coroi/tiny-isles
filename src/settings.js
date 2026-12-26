@@ -10,6 +10,8 @@ const KEY = 'isles-settings',
     shadows: true,
     effects: true,
     chunky: false,
+    deep: false,
+    blur: true,
     gentle: false,
   };
 export function readSettings(box) {

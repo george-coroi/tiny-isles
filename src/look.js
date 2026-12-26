@@ -9,7 +9,7 @@ THREE.ColorManagement.enabled = false; // before any colour is made: the hex cod
 export const col = (hex) => new THREE.Color(hex);
 
 // Ground and water, dark to light, six tones each. Shade leans teal and light leans yellow.
-export const GROUND = {
+const PLAIN = {
   sand: ['#7f5c44', '#a87e55', '#c49b65', '#d5b179', '#e0c28d', '#ebd3a3'],
   grass: ['#174a3c', '#1f5a41', '#35793f', '#5b983e', '#86b043', '#b4c952'],
   jungle: ['#0f3531', '#164338', '#22603f', '#387a3f', '#578f3f', '#82a744'],
@@ -18,10 +18,11 @@ export const GROUND = {
   cave: ['#1d2036', '#2a2d45', '#3c405a', '#535a74', '#727c90', '#97a5ac'],
   sea: ['#123f5a', '#155a74', '#18788c', '#249fa6', '#45c5b6', '#92e8cf'],
   lake: ['#14474f', '#19585e', '#1f6c6f', '#2b8984', '#45a999', '#7ed0b8'],
-  ...TINTS[ID],
 };
+export const groundOf = (id) => ({ ...PLAIN, ...TINTS[id] }),
+  GROUND = groundOf(ID);
 // Leaves, eight tones each.
-const LEAVES = {
+const PLAIN_LEAVES = {
   broad: ['#0d2a2c', '#12382f', '#1a4f3a', '#2a6a40', '#45853f', '#6f9f40', '#9dba48', '#cdd15c'],
   palm: ['#10302e', '#174438', '#1f5a41', '#35793f', '#5a983e', '#86b043', '#b3c64e', '#dfdf7a'],
   gold: ['#43281f', '#643a22', '#8a5226', '#b3712b', '#d79634', '#efb94a', '#fbd76e', '#fff0a8'],
@@ -34,8 +35,9 @@ const LEAVES = {
   pink: ['#4f1d42', '#7f2c56', '#b03f6a', '#d65a80', '#ee7f9a', '#f8a6b4', '#ffcdd0', '#fff0ea'],
   white: ['#46507a', '#6d7cae', '#93a5cc', '#b9cbe0', '#d9e6ea', '#f3fbef', '#fffdf0', '#ffffff'],
   glow: ['#0f4a52', '#157a7c', '#1fa89c', '#3fd0b4', '#7deccb', '#b4f8dc', '#e0fff0', '#ffffff'],
-  ...LEAF_TINTS[ID],
 };
+export const leavesOf = (id) => ({ ...PLAIN_LEAVES, ...LEAF_TINTS[id] });
+const LEAVES = leavesOf(ID);
 export const ROW = Object.fromEntries(Object.keys(LEAVES).map((k, i) => [k, i]));
 // Everything the finished picture may use.
 const PALETTE = [
@@ -109,13 +111,13 @@ const PALETTE = [
   ]),
 ];
 
-const tex = (data, w, h) => {
+export const tex = (data, w, h) => {
   const t = new THREE.DataTexture(data, w, h);
   t.magFilter = t.minFilter = THREE.NearestFilter;
   t.needsUpdate = true;
   return t;
 };
-const bytes = (list) =>
+export const bytes = (list) =>
   new Uint8Array(
     list.flatMap((h) => {
       const c = col(h);
@@ -143,6 +145,26 @@ const smoothTex = (data, type) => {
   t.needsUpdate = true;
   return t;
 };
+// The random numbers behind every pattern in the game, one for each crossing of a grid: hash() below, worked out once
+// instead of for every dot of every picture. It repeats every 512 squares.
+const NOISE = 512,
+  blotches = new Uint16Array(NOISE * NOISE);
+{
+  const F = Math.fround,
+    fract = (v) => F(v - Math.floor(v)),
+    part = Float32Array.from({ length: NOISE }, (_, i) => fract(F((i < NOISE / 2 ? i : i - NOISE) * F(0.1031))));
+  for (let j = 0; j < NOISE; j++)
+    for (let i = 0; i < NOISE; i++) {
+      const x = part[i],
+        y = part[j],
+        d = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+      blotches[j * NOISE + i] = half(fract((x + d + y + d) * (x + d)));
+    }
+}
+const noiseTex = new THREE.DataTexture(blotches, NOISE, NOISE, THREE.RedFormat, THREE.HalfFloatType);
+noiseTex.magFilter = noiseTex.minFilter = THREE.LinearFilter;
+noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping;
+noiseTex.needsUpdate = true;
 const pool = stream[stream.length - 1];
 export const U = {
   // shared by every material
@@ -165,6 +187,7 @@ export const U = {
   uCave: { value: 0 },
   uOpen: { value: 0 },
   uWet: { value: 0 },
+  uNoise: { value: noiseTex },
   uField: { value: smoothTex(field, THREE.HalfFloatType) },
   uSplat: { value: smoothTex(splat, THREE.UnsignedByteType) },
   uFall: { value: new THREE.Vector2(pool.x, pool.z) },
@@ -175,10 +198,10 @@ export const U = {
   uLeaves: { value: tex(bytes(Object.values(LEAVES).flat()), 8, Object.keys(LEAVES).length) },
 };
 export const COMMON = `
-uniform float uFx, uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec4 uPools[9]; uniform vec2 uFall; uniform sampler2D uField, uSplat, uRamps, uLeaves;
+uniform float uFx, uDive, uSurf, uRain, uNight, uWarm; uniform vec4 uLamps[6]; uniform float uTime, uCut, uCave, uOpen, uWet, uPpu; uniform vec3 uRight, uUp, uPlayer; uniform vec2 uSize; uniform vec4 uShake; uniform vec4 uDragon, uGlow; uniform vec4 uTrail[5]; uniform vec4 uPools[9]; uniform vec2 uFall; uniform sampler2D uNoise, uField, uSplat, uRamps, uLeaves;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+  return textureLod(uNoise, (i + f + .5) / 512., 0.).r; }
 vec2 mapUv(vec2 p){ return ((p + ${HALF}.) * ${RES}. + .5) / ${GN}.; }
 vec4 fieldAt(vec2 p){ return textureLod(uField, mapUv(p), 0.); }
 vec3 shade(float row, float t){ return texelFetch(uRamps, ivec2(int(clamp(t, 0., .999) * 6.), int(row + .5)), 0).rgb; }
@@ -209,7 +232,7 @@ vec3 nightly(vec3 c, vec3 w, float own){
   c = mix(c, c * vec3(1.07, .93, .85), e * (1. - n)); float l = dot(c, vec3(.3, .59, .11)); vec3 dim = mix(vec3(l), c, .6) * vec3(.44, .57, .88) + vec3(.012, .026, .06);
   return mix(c, mix(dim, c * vec3(1.06, .9, .68), lit), n * (1. - clamp(own, 0., 1.))); }`;
 // Rock split into tall, broken pillars. Gives: x = distance to the nearest upright crack, y = to the nearest level break, z and w = random numbers for this block.
-const SLABS = `vec4 pillars(vec2 p){
+export const SLABS = `vec4 pillars(vec2 p){
   float x = p.x + (vn(p * vec2(.9, .7)) - .5) * .9 + (vn(p * 3.1 + 5.) - .5) * .16, i = floor(x), best = 9., next = 9., id = i;
   for (int k = -1; k <= 1; k++) { float c = i + float(k), d = abs(x - c - .15 - .7 * hash(vec2(c, 3.))); if (d < best) { next = best; best = d; id = c; } else if (d < next) next = d; }
   float y = p.y * (.7 + .6 * hash(vec2(id, 8.))) + hash(vec2(id, 5.)) * 9. + (vn(p * 2.3 + 30.) - .5) * .35, j = floor(y), f = y - j;
@@ -292,7 +315,7 @@ const v3 = (hex) => {
 const GRAIN = 20; // ground texture dots per unit
 
 // Rock: each block has its own tilt and tone, cracks fade in and out. Expects N and along (distance along the wall); gives rt (tone) and tilt.
-const ROCK = `
+export const ROCK = `
     vec2 w = floor(vec2(along, vW.y) * ${GRAIN}.) / ${GRAIN}.;
     vec4 pl = pillars(w * vec2(.95, .42)), ps = pillars(w * vec2(2.3, 1.15) + 40.);
     float rough = vn(w * vec2(1.3, 4.)), grainy = hash(w * ${GRAIN}.);
@@ -338,18 +361,22 @@ export const terrainMaterial = () =>
     float grit = step(.985, fine);
     float topT = mix(t * .92 + .02, .47 + t * .36 - ripple * .15 - grit * .2, isSand);
     topT += isPath * (step(.8, vn(q * 4.7)) * .22 - .02) + (1. - isSand) * (1. - isPath) * step(.76, small) * .13;
-    // walls
+    // walls: the dearest pattern in the game, so it is worked out only where there is one
+    float steep = step(N.y + (mid - .5) * .16 + (fine - .5) * .08, .76), hard = 0.; vec2 lean = vec2(0.); vec3 c;
+    if (steep < .5) c = shade(row, topT);
+    else {
     float along = mix(vW.x, vW.z, step(abs(N.z), abs(N.x)));
     ${ROCK}
+    lean = tilt;
     float below = vInfo.x - vW.y;
     float fringe = (.18 + .75 * vn(vec2(w.x * 2.2, 4.)) * vn(vec2(w.x * .5, 8.)) + .16 * hash(vec2(floor(w.x * ${GRAIN}.), 2.))) * step(.5, vInfo.x);
     float turf = step(below, fringe), lip = step(below, fringe + .16) * (1. - turf);
     float moss = step(.69, vn(vec2(w.x * .75, w.y * .28 + 60.)) + (vn(w * 2.4) - .5) * .3 - below * .016) * step(1.2, vInfo.x)${LAVA ? ' * 0.' : ''};
-    float steep = step(N.y + (mid - .5) * .16 + (fine - .5) * .08, .76);
     float wallRow = mix(mix(4., 2., moss), 2., turf);
     float wallT = mix(mix(rt - lip * .3, rt * .7 + .12, moss), .3 + (1. - below / max(.05, fringe)) * .45 + (fine - .5) * .3, turf);
-    vec3 c = shade(mix(row, wallRow, steep), mix(topT, wallT, steep));
-    float hard = steep * (1. - turf);
+    c = shade(wallRow, wallT);
+    hard = 1. - turf;
+    }
     c *= mix(vec3(.50, .57, .68), vec3(1.), clamp(vInfo.y + (fine - .5) * .06, 0., 1.));   // tucked-in corners are darker
     c = mix(c, c * vec3(.76, .71, .68), isSand * (1. - steep) * step(vW.y + (small - .5) * .12, .24) * step(-.4, vW.y));     // wet sand
     float lake = step(length(vW.xz - vec2(${POND.x}., ${POND.z}.)), ${(POND.r + 2.5).toFixed(1)});   // beds are tinted here, so shallow water stays clear
@@ -358,8 +385,8 @@ export const terrainMaterial = () =>
     c = mix(c, shade(6., .72 + t * .25), step(vW.y, -.02) * (1. - lake) * .72);
     c = mix(c, shade(7., .5 + t * .3), step(vW.y, ${(POND.level - 0.08).toFixed(2)}) * lake * .75);
 ${COLD ? ICY : ''}    diffuseColor.rgb = mix(c, ${v3('#0d1120')}, step(.5, vCap));`,
-      bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * tilt.x + vec3(0., tilt.y, 0.), 0.)).xyz * hard); }
-    if (uFx > .5) { vec2 g = q * 1.9 + vec2(0., vn(q * .7) * 1.6), k = vec2(vn(g + vec2(.35, 0.)) - vn(g - vec2(.35, 0.)), vn(g + vec2(0., .35)) - vn(g - vec2(0., .35))); normal = normalize(normal - (viewMatrix * vec4(k.x, 0., k.y, 0.)).xyz * (1. - steep) * ${COLD ? '.22 * step(' + (ICE.r + 0.6).toFixed(1) + ', length(vW.xz - vec2(' + ICE.x.toFixed(1) + ', ' + ICE.z.toFixed(1) + ')))' : 'mix(.3, .62, max(isPath, isTop)) * mix(1., .75, isSand) * smoothstep(3., 10., length(vW.xz - vec2(' + (SPAWN.x + 3).toFixed(1) + ', ' + (SPAWN.z - 2).toFixed(1) + ')))'}); }   // low firelight would turn every dent into a stripe
+      bump: `{ vec3 side = normalize(vec3(-N.z, 0., N.x) + 1e-4); normal = normalize(normal + (viewMatrix * vec4(side * lean.x + vec3(0., lean.y, 0.), 0.)).xyz * hard); }
+    if (uFx > .5 && steep < .5) { vec2 g = q * 1.9 + vec2(0., vn(q * .7) * 1.6), k = vec2(vn(g + vec2(.35, 0.)) - vn(g - vec2(.35, 0.)), vn(g + vec2(0., .35)) - vn(g - vec2(0., .35))); normal = normalize(normal - (viewMatrix * vec4(k.x, 0., k.y, 0.)).xyz * (1. - steep) * ${COLD ? '.22 * step(' + (ICE.r + 0.6).toFixed(1) + ', length(vW.xz - vec2(' + ICE.x.toFixed(1) + ', ' + ICE.z.toFixed(1) + ')))' : 'mix(.3, .62, max(isPath, isTop)) * mix(1., .75, isSand) * smoothstep(3., 10., length(vW.xz - vec2(' + (SPAWN.x + 3).toFixed(1) + ', ' + (SPAWN.z - 2).toFixed(1) + ')))'}); }   // low firelight would turn every dent into a stripe
     if (vCap > .5) normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);`,
     },
   );
@@ -588,8 +615,8 @@ export function glowPass() {
     a = small(),
     b = small(),
     pick = make(
-      `uniform sampler2D t; uniform int fine; void main(){ ivec2 p = ivec2(gl_FragCoord.xy) * 4 * fine; vec3 s = vec3(0.); for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) { vec4 c = texelFetch(t, p + ivec2(x, y) * fine, 0); float g = 1. - c.a;${LAVA ? ' g = max(g, smoothstep(.45, .8, c.r - c.b) * step(.62, c.r) * .5);' : ''} s += c.rgb * g; } gl_FragColor = vec4(s / 16., 1.); }`,
-      { t: { value: null }, fine: { value: 1 } },
+      `uniform sampler2D t; uniform ivec2 fine; void main(){ ivec2 p = ivec2(gl_FragCoord.xy) * 4 * fine; vec3 s = vec3(0.); for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) { vec4 c = texelFetch(t, p + ivec2(x, y) * fine, 0); float g = 1. - c.a;${LAVA ? ' g = max(g, smoothstep(.45, .8, c.r - c.b) * step(.62, c.r) * .5);' : ''} s += c.rgb * g; } gl_FragColor = vec4(s / 16., 1.); }`,
+      { t: { value: null }, fine: { value: [1, 1] } },
     ),
     blur = make(
       'uniform sampler2D t; uniform vec2 way; void main(){ vec3 s = vec3(0.); float n = 0.; for (int i = -9; i <= 9; i++) { float w = exp(-float(i * i) / 26.); s += texelFetch(t, clamp(ivec2(gl_FragCoord.xy + way * float(i)), ivec2(0), textureSize(t, 0) - 1), 0).rgb * w; n += w; } gl_FragColor = vec4(s / n, 1.); }',
@@ -628,14 +655,14 @@ export function calmPass() {
       size: { value: new THREE.Vector2() },
       range: { value: 1 },
       calm: { value: 0 },
-      fine: { value: 1 },
+      fine: { value: [1, 1] }, // samples across and down one pixel
       tG: { value: null },
       ppu: { value: 24 },
       fx: { value: 0 }, // the extra light and shade, on or off
       glow: { value: 0 },
     },
     vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform sampler2D tC, tD, tG; uniform vec2 size; uniform float range, calm, ppu, fx, glow; uniform int fine;
+    fragmentShader: `uniform sampler2D tC, tD, tG; uniform vec2 size; uniform float range, calm, ppu, fx, glow; uniform ivec2 fine;
     ivec2 mid(ivec2 p){ return clamp(p, ivec2(0), ivec2(size) - 1) * fine + fine / 2; }
     float D(ivec2 p){ return texelFetch(tD, mid(p), 0).r * range; }
     vec3 at(ivec2 p){ return vec3(vec2(p) / ppu, -D(p)); }
@@ -647,7 +674,7 @@ export function calmPass() {
       return 1. - min(shut / 16. * 2.1, .42); }
     void main(){
       ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = texelFetch(tC, mid(p), 0).rgb;
-      if (calm > .01 && fine > 1) { vec3 all = vec3(0.); for (int x = 0; x < fine; x++) for (int y = 0; y < fine; y++) all += texelFetch(tC, p * fine + ivec2(x, y), 0).rgb; c = mix(c, all / float(fine * fine), calm); }
+      if (calm > .01 && fine.x > 1) { vec3 all = vec3(0.); for (int x = 0; x < fine.x; x++) for (int y = 0; y < fine.y; y++) all += texelFetch(tC, p * fine + ivec2(x, y), 0).rgb; c = mix(c, all / float(fine.x * fine.y), calm); }
       float d = D(p), h = D(p + ivec2(1,0)) + D(p - ivec2(1,0)) - 2.*d, v = D(p + ivec2(0,1)) + D(p - ivec2(0,1)) - 2.*d, e = max(h, v);
       c = e > .7 ? c * mix(vec3(.46,.53,.64), vec3(.62,.68,.76), calm) : e > .13 && e < .55 ? c * (1.12 - .06 * calm) + .015 : c;
       if (fx > .5) {
@@ -712,12 +739,12 @@ export function pixelPass() {
       fine: { value: 1 },
       hurt: { value: 0 },
       calm: { value: 0 },
-      grain: { value: 1 },
+      grain: { value: [1, 1] },
       shade: { value: new THREE.Vector3(1, 1, 1) },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: `#define LOOSE .35   // how far the palette is let go while turning
-    uniform sampler2D tC, tD, tH, lut; uniform vec2 size, off; uniform float range, hurt, fine, calm; uniform int grain; uniform vec3 shade; uniform vec4 view, hero; uniform vec3 line; varying vec2 vUv;
+    uniform sampler2D tC, tD, tH, lut; uniform vec2 size, off; uniform float range, hurt, fine, calm; uniform ivec2 grain; uniform vec3 shade; uniform vec4 view, hero; uniform vec3 line; varying vec2 vUv;
     // hero: feet on screen (x, y), depth of the feet, 1 / (pixels per unit x cos pitch); line: water level above the feet in pixels, how far a pixel's height brings it nearer, 1 = shown
     float D(ivec2 p){ return texelFetch(tD, clamp(p, ivec2(0), ivec2(size) * grain - 1), 0).r * range; }
     vec3 snap(vec3 c){ ivec3 i = ivec3(clamp(c, 0., 1.) * ${S - 1}. + .5); return texelFetch(lut, ivec2(i.r, i.g + i.b * ${S}), 0).rgb; }

@@ -378,6 +378,13 @@ export function makeKit(ctx, out, clips = {}) {
     starcaught: () => pluck([0, 2, 4, 5, 4, 5], 0.12, 0.09),
     letter: () => shot('cloth', { gain: 0.4, rate: 1.2 }),
     gullmob: () => [0, 0.2, 0.35, 0.6].forEach((w) => setTimeout(() => play.gull((Math.random() - 0.5) * 1.4, 1.2), w * 1000)),
+    hauled: () => {
+      shot('thump', { gain: 0.4, rate: 1.1 });
+      shot('splash', { gain: 0.25, rate: 1.3 });
+    },
+    whale: () => [0, 1.1, 2.4].forEach((w, i) => note({ f: 170 + i * 40, to: 90 + i * 60, dur: 1.3, gain: 0.07, attack: 0.3, wait: w })),
+    dolphins: () => [0, 0.12, 0.2, 0.5, 0.6].forEach((w, i) => note({ f: 1800 + i * 220, to: 2600, dur: 0.07, gain: 0.03, wait: w })),
+    roughsea: () => shot('wave', { gain: 0.7, rate: 0.8 }),
     lionlook: () => chime(FIVE[0], 0.1, 0.05, 0.9),
     lionwake: () => {
       shot('rubble', { gain: 0.6, rate: 0.8, low: 3000 });

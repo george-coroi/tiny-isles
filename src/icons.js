@@ -1660,10 +1660,18 @@ export const dots = (kind) => {
 export function pictures() {
   const out = {};
   for (const k of [...DRAWN, ...Object.keys(LIFE).map((q) => 'reef:' + q)]) {
-    const c = document.createElement('canvas');
-    c.width = c.height = DOTS;
-    c.getContext('2d').putImageData(new ImageData(dots(k), DOTS, DOTS), 0, 0);
-    out[k] = c.toDataURL();
+    // Drawn when it is first asked for: an island opens with only a few on screen.
+    let url;
+    Object.defineProperty(out, k, {
+      enumerable: true,
+      get() {
+        if (url) return url;
+        const c = document.createElement('canvas');
+        c.width = c.height = DOTS;
+        c.getContext('2d').putImageData(new ImageData(dots(k), DOTS, DOTS), 0, 0);
+        return (url = c.toDataURL());
+      },
+    });
   }
   return out;
 }

@@ -43,12 +43,14 @@ export const smooth = (a, b, v) => {
 function polyDist(pts, x, z) {
   let best = 1e9;
   for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1],
-      [bx, bz] = pts[i],
-      dx = bx - ax,
-      dz = bz - az;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+    const ax = pts[i - 1][0],
+      az = pts[i - 1][1],
+      dx = pts[i][0] - ax,
+      dz = pts[i][1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1),
+      u = x - ax - dx * t,
+      v = z - az - dz * t;
+    if (u * u + v * v < best * best * 1.000001) best = Math.min(best, Math.hypot(u, v)); // hypot is slow: only for the ones that might win
   }
   return best;
 }

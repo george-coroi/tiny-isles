@@ -404,6 +404,15 @@ export function clickSlot(c, bag, i, half) {
   if (!h.n) c.o = null;
 }
 // Sends a pile to other places: each [bag, from, to]. Tops up piles of the same thing first, then fills gaps. What will not fit stays.
+// Whatever was on the pointer when the bag shut goes back in the pack, or the off-hand it may have come from. Gives back what would not fit.
+export function putBack(o, pack, off) {
+  const bags = [o];
+  sendSlot(bags, 0, [
+    [pack, 0, pack.length],
+    [off, 0, 1],
+  ]);
+  return bags[0];
+}
 export function sendSlot(bag, i, places) {
   const o = bag[i];
   if (!o) return 0;

@@ -56,6 +56,7 @@ export const PLACES = {
     r: 13,
   },
   ice: { name: 'The frozen lake', hint: 'On Pine Isle. Mind your feet.', isle: 'pine', x: ICE.x, z: ICE.z, r: 8 },
+  whale: { name: 'The whale', hint: 'Far out at sea. Keep sailing.', isle: 'sea', x: 0, z: 0, r: 0 },
   spring: {
     name: 'The warm spring',
     hint: 'At the top of the steps on Blossom Isle.',
@@ -228,7 +229,8 @@ export function goals(p) {
   const dish = DISHES.find((k) => !seen(k)),
     fish = FISH.find((k) => !seen(k)),
     place = Object.entries(PLACES).find(
-      ([k, q]) => !seen('at:' + k) && (q.isle === 'home' || p.boat > (['fire', 'pine', 'blossom'].includes(q.isle) ? 1 : 0)),
+      ([k, q]) =>
+        q.isle !== 'sea' && !seen('at:' + k) && (q.isle === 'home' || p.boat > (['fire', 'pine', 'blossom'].includes(q.isle) ? 1 : 0)),
     );
   if (dish) add('Try a new dish', 'Look at what a campfire can make. Food is how you heal.', dish);
   if (fish) add('Catch a new fish', HINTS[fish], 'rod');

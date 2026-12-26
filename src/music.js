@@ -9,10 +9,11 @@ export const TUNES = {
   pine: ['pine1', 'pine2'],
   blossom: ['blossom1', 'blossom2'],
   mine: ['mine1', 'mine2'],
+  sea: ['home2', 'ring1'],
   night: ['night1', 'night2'],
 };
 export const GAP = [70, 170]; // seconds of quiet between two tunes
-export const listFor = (isle, deep, night) => TUNES[deep ? 'mine' : night ? 'night' : isle] || TUNES.home;
+export const listFor = (isle, deep, night, sea) => TUNES[deep ? 'mine' : night ? 'night' : sea ? 'sea' : isle] || TUNES.home;
 export function makeMusic(open = (src) => new Audio(src)) {
   let now = null, // { el, name, set }
     quiet = 14, // the first comes soon after he arrives
@@ -30,9 +31,9 @@ export function makeMusic(open = (src) => new Audio(src)) {
       loud = v / 100;
     },
     // Called every frame. heard: whether sound is on, and he has pressed something, as browsers will not play before that.
-    step(dt, { deep = false, night = false, heard = true, hush = false }) {
+    step(dt, { deep = false, night = false, sea = false, heard = true, hush = false }) {
       on = heard && loud > 0;
-      const set = listFor(ID, deep, night);
+      const set = listFor(ID, deep, night, sea);
       if (now) {
         const wrong = now.set !== set && (deep || now.deep), // down the mine or up again: change. Nightfall lets a tune finish
           want = on && !wrong ? loud * (hush ? 0.35 : 1) : 0;

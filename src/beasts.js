@@ -33,9 +33,21 @@ export class Pic {
   get(x, y) {
     return x < 0 || y < 0 || x >= this.w || y >= this.h ? null : this.g[y * this.w + x];
   }
-  each(f) {
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) f(x, y);
+  each(f, x0 = 0, y0 = 0, x1 = this.w, y1 = this.h) {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) f(x, y);
     return this;
+  }
+  // Only the dots round these points, and d further out: most parts are much smaller than their picture.
+  round(pts, d, f) {
+    const xs = pts.map((p) => p[0]),
+      ys = pts.map((p) => p[1]);
+    return this.each(
+      f,
+      Math.max(0, Math.floor(Math.min(...xs) - d)),
+      Math.max(0, Math.floor(Math.min(...ys) - d)),
+      Math.min(this.w, Math.ceil(Math.max(...xs) + d) + 1),
+      Math.min(this.h, Math.ceil(Math.max(...ys) + d) + 1),
+    );
   }
   // ramp: edge, dark, middle, light, shine
   ell(cx, cy, rx, ry, ramp, rot = 0, lift = 0) {
@@ -44,7 +56,7 @@ export class Pic {
       s = Math.sin(rot + (this.turn || 0)),
       k = this.small,
       q = this.turn === null ? 1 : SQUASH;
-    return this.each((x, y) => {
+    return this.round([[cx, cy]], Math.max(rx, ry) * k + 1, (x, y) => {
       const X = x - cx,
         Y = (y - cy) / q,
         u = (X * c + Y * s) / (rx * k),
@@ -58,7 +70,7 @@ export class Pic {
   line(pts, w, ramp, lift = 0) {
     pts = pts.map((p) => this.at(p));
     const W = (Array.isArray(w) ? w : pts.map(() => w)).map((v) => v * (this.small < 1 ? 0.75 : 1));
-    return this.each((x, y) => {
+    return this.round(pts, Math.max(...W) / 2 + 1, (x, y) => {
       let best = 9,
         t0 = 0;
       for (let i = 0; i < pts.length - 1; i++) {
@@ -80,7 +92,7 @@ export class Pic {
   }
   poly(pts, ramp, tone) {
     pts = pts.map((p) => this.at(p));
-    return this.each((x, y) => {
+    return this.round(pts, 1, (x, y) => {
       let inn = false;
       for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
         const [a, b] = pts[i],

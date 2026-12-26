@@ -1,5 +1,6 @@
 // Saving. Everything is kept in this browser, on this computer. Pure rules: the caller hands in the storage, so tests can too.
 import { ID, ISLES } from './isles.js';
+import { portSpot } from './port.js';
 import { packWild, unpackWild } from './wild.js';
 import { heartsOf, HEART } from './hearts.js';
 import { trees, fruit } from './trees.js';
@@ -69,6 +70,7 @@ export function pack(p, now = Date.now()) {
   return JSON.stringify({
     v: VERSION,
     isle: p.sailing || ID,
+    port: p.port ? [tidy(p.port.x), tidy(p.port.z)] : 0, // moored at the floating port
     health: tidy(p.health),
     max: p.max,
     stones: p.stones,
@@ -113,6 +115,7 @@ export function unpack(text, p, now = Date.now()) {
     all = old ? {} : s.isles,
     h = old ? (ID === 'home' ? s : {}) : plain(all[ID]) ? all[ID] : {}; // saves from before there were other islands kept Home at the top
   p.others = {};
+  p.port = portSpot(s.port);
   for (const k of Object.keys(ISLES)) if (k !== ID && plain(all[k])) p.others[k] = all[k];
   if (old && ID !== 'home') p.others.home = { ...s };
   const away = Math.max(0, (now - num(h.at, 0, 9e15, now)) / 1000),
@@ -172,7 +175,7 @@ export function unpack(text, p, now = Date.now()) {
   for (const k of list(s.seen).slice(0, 300)) if (known(k) || (typeof k === 'string' && /^(at|reef):[a-z]{1,12}$/.test(k))) p.seen[k] = 1;
   p.guide = Math.round(num(s.guide, 0, TASKS.length, TASKS.length));
   p.tips = Array.isArray(s.tips)
-    ? TIPS.map((t) => t.id).filter((k) => s.tips.includes(k))
+    ? [...TIPS.map((t) => t.id), 'sail'].filter((k) => s.tips.includes(k)) // sail: how to steer the raft, told once
     : TIPS.map((t) => t.id).filter((k) => k !== 'journal' && k !== 'dive' && k !== 'map'); // a save from before the guide knows its way about
   p.bags = [];
   for (const b of list(s.bags).slice(0, MOST_BAGS))
