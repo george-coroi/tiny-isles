@@ -1,24 +1,109 @@
-<p align="center">
-  <img src="docs/banner.png" alt="Tiny Isles: wash up with nothing, build a life. A ring of standing stones on a sandy islet in a bright lagoon" width="100%">
-</p>
+<a href="https://george-coroi.github.io/tiny-isles/"><img src="docs/banner.webp" alt="Tiny Isles. Wash up with nothing. Build a life. A green island with waterfalls and orange trees, seen from the air" width="100%"></a>
 
 <p align="center">
-  <a href="https://george-coroi.github.io/tiny-isles/"><b>Play now in your browser</b></a>
-  &nbsp;/&nbsp; <a href="https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe"><b>Download for Windows</b></a>
-  &nbsp;/&nbsp; Free
+  <a href="https://george-coroi.github.io/tiny-isles/"><img src="docs/button-play.png" alt="Play in your browser" height="54"></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/george-coroi/tiny-isles/releases/latest/download/Tiny-Isles-Setup.exe"><img src="docs/button-download.png" alt="Download for Windows" height="54"></a>
 </p>
+
+<p align="center">A cosy pixel art island game. Free, and nothing to sign up for.</p>
+
+You wash up on a tropical beach with nothing. Climb, glide, fish, cook, dig, and rebuild what the old islanders left behind. Then mend your raft and see what is over the horizon.
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Running up the beach past the hut, then gliding off the mountain beside a waterfall" width="80%">
+  <img src="docs/play.webp" alt="Running up a jungle path, gliding over the island, sailing towards Castle Isle, and diving over a coral reef" width="100%">
 </p>
 
-Tiny Isles is a cosy pixel-art island game. You wash up on a tropical beach with nothing. Climb, glide, fish, cook, dig, and rebuild what the old islanders left behind. Then mend your raft and see what is on the next island. Built with Claude (Anthropic).
+<img src="docs/divider.png" alt="" width="100%">
 
-## Play in your browser
+## Six islands
 
-Open **[george-coroi.github.io/tiny-isles](https://george-coroi.github.io/tiny-isles/)**. There is nothing to install. It needs a keyboard, a mouse, and a computer that can draw 3D.
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/isle-home.webp" alt="Home Isle at night, with firelight round the hut and the raft" width="100%"><br>
+Your beach, a jungle, a lake, and a mine that never ends.
+</td>
+<td width="50%" valign="top">
+<img src="docs/isle-castle.webp" alt="Castle Isle: a village of red roofs below an old stone gate" width="100%"><br>
+Old walls above the trees, and a village that is far too quiet.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/isle-ring.webp" alt="Ring Isle: a hut on stilts and standing stones in a bright lagoon" width="100%"><br>
+Thin strips of sand round a lagoon, with a coral reef below.
+</td>
+<td width="50%" valign="top">
+<img src="docs/isle-fire.webp" alt="Fire Isle: a path through bright jungle to a dark volcano" width="100%"><br>
+Black sand, obsidian, and a crater full of lava.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/isle-pine.webp" alt="Pine Isle: snowy pines beside a frozen lake" width="100%"><br>
+Snow, a frozen lake, and a reindeer herd that never stays put.
+</td>
+<td width="50%" valign="top">
+<img src="docs/isle-blossom.webp" alt="Blossom Isle: pink trees and a wooden flume on a stepped hill" width="100%"><br>
+Pink woods, and dry flumes waiting for water.
+</td>
+</tr>
+</table>
 
-The browser and the app each keep their own save. To move yours, press `Esc`, choose **Save to a file**, then **Load from a file** in the other one.
+<img src="docs/divider.png" alt="" width="100%">
+
+## What you can do
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/do-sail.webp" alt="A small raft sailing in to a palm beach" width="100%"><br>
+<b>Sail there yourself.</b> Watch the wind, fish crates out of the water, and look out for company.
+</td>
+<td width="50%" valign="top">
+<img src="docs/do-dive.webp" alt="Diving into a blue hole edged with coral, beside a sunken boat" width="100%"><br>
+<b>Dive the reef.</b> Two shipwrecks to open and five creatures to meet. Watch your breath.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/do-rebuild.webp" alt="A red roofed gate beside a jungle lake and waterfalls" width="100%"><br>
+<b>Rebuild the ruins.</b> There are seven, and each one gives you something new.
+</td>
+<td width="50%" valign="top">
+<img src="docs/do-herd.webp" alt="A herd of reindeer crossing a snowy path" width="100%"><br>
+<b>Follow the herd.</b> Reindeer wander after the lichen. Earn their trust and you can ride one.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/do-lion.webp" alt="Riding a stone lion through a village square" width="100%"><br>
+<b>Wake the stone lion.</b> It is not where you left it.
+</td>
+<td width="50%" valign="top">
+<img src="docs/do-dig.webp" alt="Deep in the mine, with copper and crystal in the walls" width="100%"><br>
+<b>Dig.</b> Every level is different, and the ore gets better as you go down.
+</td>
+</tr>
+</table>
+
+There are also ten dishes to cook, fifteen fish to catch, races against the clock, and a hut to make your own. Prefer it calm? Turn on **Gentle mode** in the settings.
+
+And have a good look around. If something seems a little odd, it probably is.
+
+<details>
+<summary><b>More pictures</b></summary>
+<br>
+<img src="docs/night.png" alt="The beach at night, with fireflies and a warm pool of light round the campfire" width="100%">
+<img src="docs/rain.png" alt="Rain on the beach, with rings spreading on the water" width="100%">
+<img src="docs/animals.png" alt="Crabs squaring up on the beach, with parrots on the palms" width="100%">
+<img src="docs/blossom.png" alt="Sliding down a wooden flume of bright water between pink trees" width="100%">
+<img src="docs/hut.png" alt="Inside the hut: a bed, crates, a workbench, a furnace and a kitchen" width="49%">
+<img src="docs/inventory.png" alt="The inventory, with hand drawn pixel pictures for every item" width="49%">
+</details>
+
+<img src="docs/divider.png" alt="" width="100%">
 
 ## Get the app
 
@@ -28,126 +113,11 @@ The browser and the app each keep their own save. To move yours, press `Esc`, ch
 
 Your browser or Windows may warn you about the file. That is because the game is home-made and not signed (signing costs money). If you are happy to run it, choose **Keep** in the browser, and **More info**, then **Run anyway** in Windows.
 
-It needs 64-bit Windows. Your game saves itself on your own computer. Installing a newer version keeps your save, and so does removing the game.
-
-## Six islands
-
-<p align="center">
-  <img src="docs/isles.png" alt="Home Isle's beach hut and campfire, Castle Isle's red roofs in the jungle, Ring Isle's stones in a lagoon, and Fire Isle's lava crater" width="100%">
-</p>
-
-| Island | What is there |
-| --- | --- |
-| **Home Isle** | Your beach, a jungle, a lake, a mountain to glide from, and a mine that never ends |
-| **Castle Isle** | Old walls and red roofs above the trees |
-| **Ring Isle** | Thin strips of sand round a bright lagoon, with a coral reef below |
-| **Fire Isle** | Black sand, obsidian and a crater full of lava |
-| **Pine Isle** | Snow, pines, a frozen lake, and a reindeer herd that never stays put |
-| **Blossom Isle** | Pink woods, a stepped hill, and dry flumes waiting for water |
-
-## What you can do
-
-| | |
-| --- | --- |
-| **Explore** | Climb any cliff, glide off the top, swim, and sail between islands |
-| **Gather and craft** | Trees, rocks, shells and ore become tools, charms, chests and furniture |
-| **Cook** | Ten dishes, some with effects: swim for ever, run faster, glow in the dark |
-| **Fish** | Fifteen fish. Every island has its own, and some only bite at night or in the rain |
-| **Dig** | Every mine level is different, with better ore the deeper you go |
-| **Rebuild** | Seven ruins, three stages each. Every one gives you something new, and an extra heart |
-
-## Sail there yourself
-
-<p align="center">
-  <img src="docs/sea.png" alt="Steering a small raft towards Castle Isle, with its cliffs and palm trees standing up over the horizon" width="100%">
-</p>
-
-Mend your raft and choose **Out to sea**. Steer with `W`, `A`, `S` and `D`, watch the wind, fish crates out of the water, and look out for company. If you would rather not, the raft still knows the way to any island you have been to.
+It needs 64-bit Windows. Installing a newer version keeps your save. The browser and the app each keep their own: to move yours, press `Esc`, choose **Save to a file**, then **Load from a file** in the other one.
 
 ## Two ways to see it
 
-<p align="center">
-  <img src="docs/look.png" alt="The village on Castle Isle in the new look: a low camera, warm evening light and a soft background" width="100%">
-</p>
-
-The usual view looks down from above. The **new look** has a low camera, sunbeams and glow. Turn it on in **Settings**, under Picture. It needs a bit more from your computer.
-
-## Under the lagoon
-
-<p align="center">
-  <img src="docs/reef.png" alt="Diving over a bright coral reef beside a sunken ship, with an octopus, shoals of fish and a deep blue hole" width="100%">
-</p>
-
-Rebuild the fishing shack on Ring Isle and you learn to dive. There is a coral garden, a deep blue hole, two shipwrecks to open and five creatures to meet. One of them only comes up at night. Watch your breath.
-
-## An island that looks after itself
-
-<p align="center">
-  <img src="docs/pine.png" alt="Reindeer grazing on pale lichen between snowy pines, beside a frozen lake" width="100%">
-</p>
-
-On Pine Isle, lichen creeps over bare rock and slowly turns it into soil, until berry bushes grow. Reindeer follow the thickest lichen, and wander off when there is too little. Now and then wolves chase the herd somewhere new, but they never catch one. It all carries on while you are away, and you can help: plant lichen, scare the wolves with a torch, and pick up the wool that happy reindeer drop. Wrap up warm.
-
-## Wake the stone lion
-
-<p align="center">
-  <img src="docs/village.png" alt="Riding a stone lion past the well in a village of red tiled roofs, while Gran looks on" width="100%">
-</p>
-
-On Castle Isle a stone lion sits at the edge of an empty village. It is not where you left it. Catch it moving, chase it over the roofs, and ride it home, and people begin to come back, one lit window at a time. More of the story is being written.
-
-Rumble is our own character, inspired by the shisa of Okinawa: the lion-dogs that guard its houses and villages.
-
-## Bring back the water
-
-<p align="center">
-  <img src="docs/blossom.png" alt="Sliding down a wooden flume of bright water between pink trees" width="100%">
-</p>
-
-The hill on Blossom Isle has gone dry. Open the gates one by one, and wherever the water arrives the trees come into flower. Then ride it all the way down.
-
-## Ride a reindeer
-
-<p align="center">
-  <img src="docs/ride.png" alt="Riding a reindeer through snowy pines, just after winning the reindeer race in 24.9 seconds" width="100%">
-</p>
-
-Feed a reindeer until it trusts you, and you can climb on. **Trial stones** start short races against the clock: a gallop round the island, a slide across the frozen lake, and a long glide from the peak. Win all three on an island for a new heart, then go back and beat your times. There are three each on Home, Castle, Ring, Fire and Pine Isle.
-
-And on Home Isle, have a good look at the waterfall. There are plenty of other things nobody will tell you about. If something looks a little odd, it probably is.
-
-## Neighbours
-
-<p align="center">
-  <img src="docs/animals.png" alt="Crabs squaring up on the beach, with parrots on the palms and in the air" width="100%">
-</p>
-
-Crabs guard their patch and make off with things you drop. Seagulls strut about the beach and steal your lunch. Parrots go about in pairs, copy what they hear, and will ride on your shoulder for a piece of fruit.
-
-## Rain and moonlight
-
-<p align="center">
-  <img src="docs/night.png" alt="The beach at night: a warm pool of light round the campfire and the hut, fireflies, and a crescent moon on the clock" width="90%">
-</p>
-
-<p align="center">
-  <img src="docs/rain.png" alt="Rain on the beach, with rings spreading on the shallow water" width="90%">
-</p>
-
-A day lasts 20 minutes. Some days it rains, which gardens love and fish like. Moonflowers only open at night. Take a torch out at night, or sleep in your hut until morning. Hearts only come back a little by themselves, so eat well, and watch the roof in the deep mine. If you fall, half your materials wait for you in a bag. Prefer it cosy? Turn on **Gentle mode** in the settings.
-
-## A home base
-
-<p align="center">
-  <img src="docs/hut.png" alt="Inside the hut: a bed, a stash piled with crates, a workbench with a tool rack, a furnace with copper bands and a kitchen" width="90%">
-</p>
-
-Rebuild the beach hut and make it your base. It has one workbench, one furnace, one kitchen and one big stash, and every station can use what is in the stash. Upgrade each of them twice to make things cheaper, faster or bigger, then add furniture and choose the walls and floor.
-
-<p align="center">
-  <img src="docs/inventory.png" alt="The inventory, with hand-drawn pixel pictures for every item" width="49%">
-  <img src="docs/mine.png" alt="Down the mine, with copper and coal glowing in the rock" width="49%">
-</p>
+The usual view looks down from above. The **new look**, used in most of these pictures, has a low camera, sunbeams and glow. Turn it on in **Settings**, under Picture. It needs a bit more from your computer.
 
 ## Controls
 
@@ -164,11 +134,9 @@ Rebuild the beach hut and make it your base. It has one workbench, one furnace, 
 | `R`, `J`, `Esc` | Inventory, journal, settings |
 | `F11` | Full screen |
 
-## Licence
-
-The code is under the [MIT licence](LICENSE): use it as you like, and keep the name on it. The sounds are public domain.
-
-## Run it from the code
+<details>
+<summary><b>Run it from the code</b></summary>
+<br>
 
 You need [Node.js](https://nodejs.org). There is nothing to build.
 
@@ -187,4 +155,10 @@ node tools/check-all.mjs    plays through every island and checks the rules
 
 The app runs on [Electron](https://www.electronjs.org). Nothing you do in the game is sent anywhere.
 
-If you like it, a star on this page helps other people find it.
+</details>
+
+<img src="docs/divider.png" alt="" width="100%">
+
+Built with Claude (Anthropic). Rumble the stone lion is our own character, inspired by the shisa of Okinawa: the lion-dogs that guard its houses and villages.
+
+The code is under the [MIT licence](LICENSE): use it as you like, and keep the name on it. The sounds are public domain. If you like the game, a star on this page helps other people find it.
